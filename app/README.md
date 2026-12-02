@@ -241,7 +241,7 @@ Risultati con i valori predefiniti:
 - **Dal deposito**: l'ingresso coincide con il foro anatomico con la testa flessa in avanti di ~20° e quasi senza rotazione (variante a ingresso alto: testa leggermente all'indietro).
 - **Dalla staccionata**: nessuna postura rende coerente l'ingresso. Il minimo è 25° di scarto e richiede la testa girata di 90° verso sinistra; a testa diritta lo scarto è 106–117°.
 - **Parabrezza**: considerare l'anatomia **non** avvicina i frammenti alla traccia. L'uscita è sul lato destro e la traccia sul lato sinistro del vetro: con le posture coerenti l'asse della rosa arriva a ~35 in dalla traccia (vetro 64 × 24 in) e quasi nessuna rottura simulata la raggiunge (≤ 0,5% entro 6 in). Il perché è nella sezione «Direzione dei frammenti».
-- **Ipotesi da verificare**: un frammento di un altro colpo. I rimbalzi nell'abitacolo sono in «Rimbalzi nell'abitacolo».
+- **Ipotesi provate**: rimbalzi nell'abitacolo e frammenti di un altro colpo, nelle sezioni omonime.
 
 ## Rimbalzi dei frammenti
 
@@ -297,6 +297,35 @@ Monte Carlo, 2000 rotture per riga:
 - **Bordo della portiera destra**: è l'unico percorso che parte verso destra, dal lato dell'uscita documentata, e torna a sinistra fino a 6 in dalla traccia. Richiede però una partenza a 34° dall'asse e un urto ripido (40°, oltre l'angolo critico) che lascia il frammento a ~420 ft/s. È poco probabile: nessuna delle 2000 rotture lo realizza.
 - **Conclusione**: un rimbalzo nell'abitacolo non rende la traccia più probabile del percorso diretto. Lo scarto di direzione resta il punto aperto, e il rimbalzo sulla cornice spiega al più l'ammaccatura e la traccia insieme, non perché il frammento andò a sinistra.
 - **Effetto sulla valutazione**: l'indice della tesi A passa da 85 a 84. Il criterio «frammenti grandi sul sedile» si calcola su poche rotture; con 2000 rotture la quota resta circa la stessa (1,7% → 2,1%).
+
+### Frammento di un altro colpo
+
+`src/forense/othershot.ts` e `shedFragments` in `src/forense/body.ts`. È il riquadro «Frammento di un altro colpo» nell'Analisi dello scarto, calcolato per tutti i colpi delle due tesi che non sono il colpo al capo.
+
+- **Passaggio**: la distanza minima del percorso del proiettile dalla traccia di Frazier.
+- **Particelle staccate**: in ogni corpo attraversato il proiettile può perdere 4 particelle da 0,2–0,6 grani, disperse di 20° attorno alla sua direzione, con il 70–100% della sua velocità. Volano con le stesse regole dei frammenti del colpo al capo: corpi, rimbalzi, vetro, cornice. Per il colpo al dorso il polso è dove il banco lo deduce.
+- **Bilancio documentato** (Rapporto Warren, cap. III): il proiettile della barella pesa 158,6 grani contro 160–161 di uno intero, quindi perse al più 1,4–2,4 grani; nel polso del Governatore restarono frammenti di metallo. Le 4 particelle stanno dentro quel bilancio.
+
+![Frammento di un altro colpo](docs/frammento-altro-colpo.png)
+
+Risultati, 2000 prove per punto:
+
+| Colpo | Passa dalla traccia a | Punto di distacco | Deviazione verso la traccia | Entro 6 in | Crepe in media (dall'alto / da sinistra) |
+|---|---|---|---|---|---|
+| Dorso, Z210 (tesi A) | 41 in | uscita dal collo del Presidente, 1776 ft/s | 28° | 0% | 8 / 44 in; fora il vetro nel 3,8% |
+| | | costola del Governatore, 1383 ft/s | 40° | 0% | 3 / 43 in |
+| | | polso del Governatore, 976 ft/s | 42° | 0% | nessuna crepa |
+| Mancato, Z255 (tesi A) | 330 in | nessun corpo attraversato | — | — | — |
+| Dorso, Z223 (tesi B) | 40 in | come sopra | 27–41° | 0% | 4–8 / 45 in |
+
+**Lettura**:
+- Nessun altro colpo delle due tesi porta una particella sulla traccia.
+- Le particelle che incrinano il vetro cadono tutte a destra della traccia, a ~42–45 in dal lato guida contro i 23 misurati. Lo stesso vale per i frammenti del colpo al capo (~54 in).
+- Ogni sorgente modellata sta a destra e dietro la traccia. La traccia resta a sinistra di tutto ciò che la ricostruzione fa passare nell'abitacolo.
+- Le spiegazioni che restano sono fuori dalle tesi provate, oppure nelle posizioni schematiche dell'abitacolo:
+  - un colpo non incluso;
+  - una posizione degli occupanti diversa da quella del modello.
+- **Nota sul modello**: nel percorso del colpo al dorso, dopo il polso il proiettile attraversa l'agente sul sedile anteriore (addome, coscia) invece di fermarsi nella coscia del Governatore. È un limite delle posizioni schematiche dei sedili anteriori, non un reperto: vedi «Polso e coscia del Governatore».
 
 ## Postura del Governatore
 

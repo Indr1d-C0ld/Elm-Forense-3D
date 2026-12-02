@@ -1209,6 +1209,64 @@ function fragmentOnce(start: Start, brk: { p: Vec; dir: Vec; v: number }, parts:
   return { origin: brk.p, vAtBreak: brk.v, fragments };
 }
 
+export interface ShedStats {
+  runs: number;
+  /** rotture con almeno una particella che incrina il vetro entro nearIn dalla traccia */
+  pNear: number;
+  pCrack: number;
+  pPierce: number;
+  /** punto medio delle crepe sul vetro: dal bordo superiore e dal bordo sinistro, pollici */
+  glassMean: { fromTop: number; fromLeft: number; n: number } | null;
+}
+
+/**
+ * Particelle staccate da un proiettile in un punto qualunque del suo percorso (per esempio sull'osso):
+ * count particelle di massa fra grains[0] e grains[1], disperse di spreadDeg attorno alla direzione del
+ * proiettile, con 70–100% della sua velocità. Volo, rimbalzi e reperti come per i frammenti del colpo al capo.
+ */
+export function shedFragments(
+  shot: ShotResult,
+  env: Environment,
+  tp: TerminalParams,
+  src: { p: Vec; dir: Vec; v: number },
+  opts: { runs?: number; count?: number; grains?: [number, number]; spreadDeg?: number; seed?: number; nearIn?: number } = {},
+): ShedStats {
+  const { runs = 1000, count = 4, grains = [0.2, 0.8], spreadDeg = 20, seed = 77, nearIn = 6 } = opts;
+  const parts = allParts(shot.frame, env);
+  const start = approach(shot, env, parts, tp);
+  const g = start.glass;
+  const sImpact = station(shot.frame);
+  const skip = mediumAt(src.p, parts, tp)?.part ?? null;
+  const rand = rng(seed);
+  let near = 0, crack = 0, pierce = 0;
+  const hits: [number, number][] = [];
+  for (let i = 0; i < runs; i++) {
+    let n = false, c = false, pc = false;
+    for (let k = 0; k < count; k++) {
+      const gr = grains[0] + (grains[1] - grains[0]) * rand();
+      const dir = rotateRandom(src.dir, (spreadDeg * Math.PI) / 180, rand);
+      const f = flyFragment(src.p, dir, src.v * (0.7 + 0.3 * rand()), gr, start, parts, tp, sImpact, skip, rand);
+      for (const e of f.events) {
+        if (e.kind === "fora il parabrezza") pc = true;
+        if (e.kind !== "incrina il parabrezza") continue;
+        c = true;
+        if (e.toMarkIn <= nearIn) n = true;
+        hits.push([((g.top.s - e.point.s) * g.u.s + (g.top.z - e.point.z) * g.u.z) * 12, (e.point.y - g.cy + g.halfW) * 12]);
+      }
+    }
+    if (n) near++;
+    if (c) crack++;
+    if (pc) pierce++;
+  }
+  return {
+    runs,
+    pNear: near / runs,
+    pCrack: crack / runs,
+    pPierce: pierce / runs,
+    glassMean: hits.length ? { fromTop: hits.reduce((a, h) => a + h[0], 0) / hits.length, fromLeft: hits.reduce((a, h) => a + h[1], 0) / hits.length, n: hits.length } : null,
+  };
+}
+
 /** Punto di rottura, asse della rosa e volumi dei corpi per un colpo: base comune delle analisi sui frammenti. */
 export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS) {
   const parts = allParts(shot.frame, env);

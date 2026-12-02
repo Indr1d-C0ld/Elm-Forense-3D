@@ -2,6 +2,7 @@ import { useState } from "react";
 import { backProject, directionBudget, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
 import { deduceWrist, fragmentStats, thighStats, type ThighStats, type TerminalParams } from "@/forense/body";
 import { bounceSearch, type BounceSearch } from "@/forense/ricochet";
+import { SHED, otherShotSources, type OtherShotRow } from "@/forense/othershot";
 import { evaluateThesis, n, plazaOf, type Environment, type Thesis, type Vec } from "@/forense/model";
 
 export function GapAnalysis({
@@ -24,6 +25,7 @@ export function GapAnalysis({
   const [rows, setRows] = useState<SensRow[]>([]);
   const [near, setNear] = useState<{ p: number; pierce: number; crack: number; via: { via: string; share: number }[] } | null>(null);
   const [bounces, setBounces] = useState<BounceSearch | null>(null);
+  const [others, setOthers] = useState<OtherShotRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [poses, setPoses] = useState<PoseSearch | null>(null);
   const [budget, setBudget] = useState<DirectionBudget | null>(null);
@@ -39,6 +41,7 @@ export function GapAnalysis({
     setPoses(poseSearch(shot, env, tp));
     setBudget(directionBudget(shot, env, tp));
     setBounces(bounceSearch(shot, env, tp));
+    setOthers(null);
     onLine({ frame: shot.frame, pts: b.line });
     window.setTimeout(() => {
       const f = fragmentStats(shot, env, tp, 400, 99, 6);
@@ -47,7 +50,19 @@ export function GapAnalysis({
       const step = () => {
         const r = it.next();
         if (r.done) {
-          setBusy(false);
+          // Poi gli altri colpi delle due tesi, uno alla volta.
+          const oth = otherShotSources(theses.map((t) => t.thesis), env, tp, 400);
+          setOthers([]);
+          const stepO = () => {
+            const o = oth.next();
+            if (o.done) {
+              setBusy(false);
+              return;
+            }
+            setOthers((prev) => [...(prev ?? []), o.value]);
+            window.setTimeout(stepO, 0);
+          };
+          stepO();
           return;
         }
         setRows((prev) => [...prev, r.value]);
@@ -117,6 +132,7 @@ export function GapAnalysis({
       )}
       {budget && <DirectionCard b={budget} />}
       {bounces && <BounceCard b={bounces} near={near} cabin={tp.cabinSurfaces >= 0.5 && tp.ricochet >= 0.5} />}
+      {others && <OtherShotCard rows={others} />}
       {poses && <PoseMap ps={poses} current={{ yaw: tp.headYawDeg, pitch: tp.headPitchDeg }} onApply={setTp ? (yaw, pitch) => setTp({ ...tp, headYawDeg: yaw, headPitchDeg: pitch }) : undefined} />}
       {rows.length > 0 && (
         <div className="mt-3 overflow-x-auto">
@@ -498,6 +514,69 @@ function BounceCard({ b, near, cabin }: { b: BounceSearch; near: { p: number; vi
         Superfici schematiche: bordi delle portiere sulla linea di cintura, montanti del parabrezza, cornice cromata, specchietto; i pannelli imbottiti
         delle portiere fermano i frammenti. Le posizioni sono quelle della scena, non misure documentate.
       </p>
+    </div>
+  );
+}
+
+function OtherShotCard({ rows }: { rows: OtherShotRow[] }) {
+  return (
+    <div className="border-rule mt-4 border-t pt-3 text-sm">
+      <p className="font-medium">Frammento di un altro colpo</p>
+      <p className="text-mute mt-0.5">
+        Per ogni colpo delle due tesi che non è quello al capo: quanto passa vicino alla traccia, e le particelle che il proiettile può staccare in ogni
+        corpo attraversato ({SHED.count} particelle da {n(SHED.grains[0], 1)}–{n(SHED.grains[1], 1)} grani, dispersione {SHED.spreadDeg}°, 400 prove per punto).
+        Il bilancio è documentato: il proiettile della barella perse al più 1,4–2,4 grani, e frammenti di metallo restarono nel polso del Governatore.
+        Il polso è dove il banco lo deduce.
+      </p>
+      {rows.length === 0 && <p className="text-mute mt-1">Calcolo…</p>}
+      {rows.map((r) => (
+        <div key={r.thesis + r.shotId} className="mt-2">
+          <p>
+            <b>
+              {r.thesis} · Z{r.frame}
+            </b>{" "}
+            {r.label}: il percorso passa a {n(r.closestIn, 0)} in dalla traccia.
+          </p>
+          {r.sources.length > 0 ? (
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full min-w-[44rem] tabular-nums">
+                <thead className="text-mute text-left text-xs">
+                  <tr>
+                    <th className="py-1 font-normal">Punto di distacco</th>
+                    <th className="font-normal">Velocità</th>
+                    <th className="font-normal">Deviazione verso la traccia</th>
+                    <th className="font-normal">Entro 6 in</th>
+                    <th className="font-normal">Incrina / fora</th>
+                    <th className="font-normal">Crepe in media (dall'alto / da sinistra)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.sources.map((s) => (
+                    <tr key={s.label} className="border-rule border-t align-top">
+                      <td className="py-1 pr-3">
+                        {s.label}
+                        {s.documented && <span className="text-mute block text-xs">{s.documented}</span>}
+                      </td>
+                      <td className="pr-3">{n(s.vOut, 0)} ft/s</td>
+                      <td className="pr-3">
+                        {n(s.deviationDeg, 0)}° a {n(s.distFt, 1)} ft
+                      </td>
+                      <td className="pr-3">{n(100 * s.stats.pNear, 1)}%</td>
+                      <td className={`pr-3 ${s.stats.pPierce > 0.01 ? "text-oxide" : ""}`}>
+                        {n(100 * s.stats.pCrack, 1)}% / {n(100 * s.stats.pPierce, 1)}%
+                      </td>
+                      <td>{s.stats.glassMean ? `${n(s.stats.glassMean.fromTop, 0)} / ${n(s.stats.glassMean.fromLeft, 0)} in` : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-mute">Non attraversa nessun corpo: nessun punto di distacco nell'auto.</p>
+          )}
+        </div>
+      ))}
+      <p className="text-mute mt-1 text-xs">Traccia di Frazier: 13 ½ in dall'alto, 23 in da sinistra. Una particella che fora il vetro contraddice il reperto.</p>
     </div>
   );
 }
