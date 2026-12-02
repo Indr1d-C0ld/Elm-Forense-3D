@@ -84,6 +84,18 @@ export interface Environment {
   tagueZ: number;
 }
 
+/**
+ * Versioni della posizione del Governatore al colpo al dorso, da applicare al banco.
+ * HSCA (valori predefiniti): busto girato di 30° a destra (vol. VI), sedili 3 in (Kelley; HSCA 8 cm).
+ * Connally (deposizione, vol. IV pp. 132–133): si era girato a destra, poi tornava verso sinistra e fu colpito rivolto
+ * «un po' a sinistra del centro»; sedile posteriore «circa 6 in» più alto degli strapuntini.
+ */
+export const GOVERNOR_POSTURES: { id: string; label: string; env: Partial<Environment> }[] = [
+  { id: "hsca", label: "HSCA (predefinita): busto 30° a destra, sedili 3 in", env: { connallyYawDeg: 30, connallyLeanDeg: 5, connallyDn: 0.5, connallyLat: -0.15 } },
+  { id: "connally", label: "Secondo Connally: busto 5° a sinistra, sedili 6 in", env: { connallyYawDeg: -5, connallyLeanDeg: 5, connallyDn: 0.75, connallyLat: -0.15 } },
+  { id: "connally3", label: "Connally, ma sedili 3 in (Kelley, HSCA)", env: { connallyYawDeg: -5, connallyLeanDeg: 5, connallyDn: 0.5, connallyLat: -0.15 } },
+];
+
 export const DEFAULT_ENV: Environment = {
   fps: 18.3,
   v0: 2160,

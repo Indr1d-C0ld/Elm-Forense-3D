@@ -99,6 +99,15 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Busto del Governatore girato di 30°; criterio «Posizione relativa dei due uomini (HSCA)» su spostamento laterale, distanza e dislivello fra le ferite; variante «ingresso alto» del capo con le misure HSCA.",
   },
   {
+    id: "connallytestimony",
+    title: "Il Governatore nella sua deposizione: rivolto un po' a sinistra del centro",
+    what: "Al primo colpo si girò a destra per guardare indietro sopra la spalla destra; non vide il Presidente e stava tornando a girarsi per guardare sopra la spalla sinistra, ma fu colpito quando era all'incirca rivolto in avanti, «un po' a sinistra del centro». Sedile posteriore «circa 6 pollici» più alto degli strapuntini, probabilmente sollevato.",
+    status: "documentato",
+    source: "Udienze della Commissione Warren, vol. IV pp. 129–146, deposizione di John B. Connally",
+    url: "https://www.jfk-assassination.net/russ/testimony/conn_j.htm",
+    use: "Variante «Secondo Connally» nel banco: busto 5° a sinistra, ferita 9 in più bassa di quella del Presidente (6 in di sedile + 3 di anatomia). Kelley e l'HSCA danno invece 3 in / 8 cm di sedile, con il sedile posteriore abbassato.",
+  },
+  {
     id: "connallypose",
     title: "Postura del Governatore al colpo al dorso",
     what: "Frazier: fra Z207 e Z225 il Governatore era in posizione per ricevere le ferite; nella ricostruzione il suo sostituto «girato leggermente a destra». I 25° furono misurati «da seduto eretto»; la Commissione spiega la differenza con la traiettoria con una deviazione sulla quinta costola o un'inclinazione all'indietro. Foro sul dorso della giacca a 7 ¼ in a destra della mediana.",

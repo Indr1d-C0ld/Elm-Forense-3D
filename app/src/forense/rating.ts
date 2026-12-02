@@ -307,6 +307,20 @@ export function rateThesis(
         }
       }
       const cc = connallyCheck(body, shot.frame, env);
+      // Il colpo al dorso deve attraversare il torace del Governatore (Rapporto Warren: quinta costola, uscita sotto il
+      // capezzolo destro). Senza questo criterio, una ricostruzione che lo manca perderebbe solo i criteri che non si
+      // possono più calcolare e salirebbe di indice.
+      c.push(
+        crit({
+          group: tag,
+          label: "Torace del Governatore attraversato",
+          value: cc ? "sì" : "mancato: il proiettile non attraversa il torace del Governatore",
+          reference: "ferita d'ingresso sul dorso, quinta costola fratturata, uscita sotto il capezzolo destro",
+          dev: cc ? 0 : 3,
+          weight: 2,
+          hard: false,
+        }),
+      );
       if (cc) {
         c.push(
           crit({

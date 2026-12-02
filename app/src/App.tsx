@@ -14,6 +14,7 @@ import type { SceneState } from "@/scene/plaza3d";
 import {
   ANCHORS,
   DEFAULT_ENV,
+  GOVERNOR_POSTURES,
   PRESET_COMMISSION,
   PRESET_DALTEX,
   PRESET_FENCE,
@@ -790,6 +791,14 @@ export function App() {
               <Field label="Anteriore, avanti" unit="ft" value={env.connallyFwd} step={0.1} onChange={(connallyFwd) => patchEnv({ connallyFwd })} />
               <Field label="Anteriore, verso nord" unit="ft" value={env.connallyLat} step={0.05} onChange={(connallyLat) => patchEnv({ connallyLat })} />
               <Field label="Anteriore, più basso" unit="ft" value={env.connallyDn} step={0.05} onChange={(connallyDn) => patchEnv({ connallyDn })} />
+              <div className="col-span-full flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-mute">Posizione del Governatore:</span>
+                {GOVERNOR_POSTURES.map((p) => (
+                  <button key={p.id} type="button" className="border-rule min-h-9 border px-2.5" onClick={() => patchEnv(p.env)}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
               <Field label="Governatore: rotazione del busto (+ a destra)" unit="°" value={env.connallyYawDeg ?? 0} step={5} onChange={(connallyYawDeg) => patchEnv({ connallyYawDeg })} />
               <Field label="Governatore: inclinazione (+ indietro)" unit="°" value={env.connallyLeanDeg ?? 0} step={5} onChange={(connallyLeanDeg) => patchEnv({ connallyLeanDeg })} />
               <Field label="Governatore: ferita a destra della mediana" unit="in" value={env.connallyWoundRightIn ?? 7.25} step={0.25} onChange={(connallyWoundRightIn) => patchEnv({ connallyWoundRightIn })} />

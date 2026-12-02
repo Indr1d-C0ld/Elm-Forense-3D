@@ -527,6 +527,25 @@ Fonte: House Select Committee on Assassinations, vol. VI, [«The Trajectory Anal
 - **Nuovo criterio**: «Posizione relativa dei due uomini (HSCA)». Tesi A dentro (scarto 0,46). Tesi B al bordo (1,28), perché il colpo al dorso a Z223 fa un percorso di 68 cm invece di 60; il suo indice scende a 77.
 - **Variante «ingresso alto» del capo**: ora usa le misure HSCA (9,0 cm sopra la protuberanza occipitale, 1,8 cm a destra) invece dello schema a 10 cm. Dal deposito, a testa diritta l'ingresso è a 32° dal foro; il minimo è 3°, con la testa flessa all'indietro di 30°. Con l'ingresso di Bethesda il minimo è 2°, con la testa flessa in avanti di 15°.
 
+### Posizione del Governatore secondo Connally
+
+Fonte: [deposizione di John B. Connally](https://www.jfk-assassination.net/russ/testimony/conn_j.htm), udienze della Commissione Warren, vol. IV pp. 129–146.
+- **Postura**: al primo colpo si girò a destra per guardare indietro sopra la spalla destra, senza vedere il Presidente. Poi stava tornando a girarsi verso sinistra, e fu colpito quando era all'incirca rivolto in avanti, «un po' a sinistra del centro».
+- **Sedili**: secondo lui il sedile posteriore era «circa 6 pollici» più alto degli strapuntini, probabilmente sollevato. Kelley invece dice 3 in con il sedile nella posizione più bassa, e l'HSCA misura 8 cm sulle foto.
+
+Nel banco, il pulsante «Posizione del Governatore» della scheda Banco applica una di tre versioni:
+
+| Versione | Busto | Ferita del Governatore più bassa di | Indice A / B | Monte Carlo A / B | Tesi A: ingresso nel dorso (giacca 7 ¼) |
+|---|---|---|---|---|---|
+| HSCA (predefinita) | 30° a destra | 6 in (3 di sedile + 3 di anatomia) | **86 / 78** | 139 / 163 | 4,6 in |
+| Connally, sedili 3 in | 5° a sinistra | 6 in | 85 / 79 | 139 / 163 | 2,4 in |
+| Secondo Connally, sedili 6 in | 5° a sinistra | 9 in | 84 / 76 | 161 / 163 | 2,4 in |
+
+**Lettura**:
+- La postura descritta da Connally regge se i sedili differiscono di 3 in. L'ingresso nel dorso cade però più vicino alla linea mediana (2,4 in contro i 7 ¼ della giacca).
+- Con i suoi 6 in il proiettile sfiora il torace del Governatore nella tesi A (perde solo ~90 ft/s) e lo manca nella tesi B. Questo contraddice le ferite documentate.
+- **Nuovo criterio**: «Torace del Governatore attraversato». Prima, se il proiettile mancava il Governatore, i criteri che lo riguardano sparivano e l'indice saliva (fino a 87). Ora una ricostruzione che manca la ferita perde punti. Con questo criterio soddisfatto, gli indici predefiniti salgono di un punto, a 86 e 78.
+
 ## Polso e coscia del Governatore
 
 Dal Rapporto Warren (cap. III):
