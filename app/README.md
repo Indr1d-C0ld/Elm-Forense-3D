@@ -454,7 +454,7 @@ Risultato con la strada dritta (valori precedenti): con il Governatore girato di
 - **Ristima** dentro la fascia, per entrambe le tesi: ferita **0,15 ft a sinistra** del dorso del Presidente, cioè linea mediana a 18 in, appena dentro il bordo interno; busto 20° a destra, 5° indietro.
 - **Altezza**: la ferita del Governatore resta 0,35 ft (4,2 in) più bassa di quella del Presidente. I 3 in del sedile di Kelley sono un minimo, perché la ferita del Governatore è anche più in basso sul corpo (quinta costola, contro il margine superiore della scapola). Con soli 3 in l'allineamento peggiora e il Monte Carlo della tesi A scende a 118 su 200.
 - **Scena**: i due strapuntini (seduta e schienale) sono disegnati con queste misure, sotto il Governatore e la moglie.
-- **Fore-aft**: gli 8 ½ in fra i sedili non si usano ancora. Servirebbe la profondità del sedile posteriore, che non è documentata.
+- **Fore-aft**: vedi «Distanza fra i sedili».
 
 | | Prima (fuori dallo strapuntino) | Dentro lo strapuntino |
 |---|---|---|
@@ -465,6 +465,25 @@ Risultato con la strada dritta (valori precedenti): con il Governatore girato di
 | Tesi B: ingresso nel dorso, uscita | 5,6 / 4,4 in | 5,5 / 3,6 in |
 
 Il Governatore seduto sul bordo interno dello strapuntino è coerente con l'idea, diffusa nelle ricostruzioni, che sedesse più verso il centro dell'auto rispetto al Presidente. Qui la sua linea mediana è ~6,7 in più a sinistra di quella del Presidente.
+
+### Distanza fra i sedili
+
+`backToBackBand` in `src/forense/body.ts`. Kelley misura 8 ½ in fra lo schienale dello strapuntino e il bordo anteriore del sedile posteriore. Per passare alla distanza fra i dorsi dei due uomini servono anche:
+- lo schienale dello strapuntino, ~1 in (disegno Hess & Eisenhardt, seconda mano);
+- la profondità del sedile posteriore, che non è documentata in nessuna fonte trovata; schema: 16–21 in.
+
+Con entrambi appoggiati agli schienali, i dorsi distano **25,5–30,5 in**. Il banco usava 24 in, cioè 1,5 in sotto il minimo.
+
+- **Nuovo criterio**: «Distanza fra i dorsi del Presidente e del Governatore».
+- **Nuovo valore**: 27,6 in (2,3 ft), a metà della fascia, con un sedile posteriore di ~18 in.
+- **Altezza**: spostando il Governatore in avanti, il proiettile in discesa lo raggiunge più in basso. Con la differenza d'altezza precedente (4,2 in) l'allineamento peggiorava e il Monte Carlo della tesi A scendeva a 102 su 200. La differenza fra le due ferite al dorso è ora **6 in**: 3 in perché lo strapuntino è più basso (Kelley) e ~3 in perché la ferita del Governatore è più in basso sul corpo (quinta costola, contro il margine superiore della scapola del Presidente; schema).
+
+| Distanza fra i dorsi / differenza d'altezza | Indice A / B | Monte Carlo A / B | Tesi A: perdita nel torace (prove ~400) |
+|---|---|---|---|
+| 24 in / 4,2 in (prima) | 85 / 78 | 146 / 163 | 391 ft/s |
+| 27,6 in / 4,2 in | 85 / 80 | 102 / 141 | 488 ft/s |
+| **27,6 in / 6 in** | **85 / 78** | **139 / 163** | **392 ft/s** |
+| 27,6 in / ≥ 7,2 in | — | — | nella tesi B il proiettile manca il torace |
 
 ## Polso e coscia del Governatore
 

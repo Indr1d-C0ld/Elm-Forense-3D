@@ -590,7 +590,18 @@ export const JFK_FROM_CENTER = 2.25;
  * Larghezza 20,5 in e profondità 22 in: disegno di carrozzeria Hess & Eisenhardt, letto da terzi (seconda mano).
  * Metà bacino seduto 7 in: schema.
  */
-export const JUMP_SEAT = { rightClearanceIn: 6, widthIn: 20.5, depthIn: 22, gapToRearSeatIn: 8.5, lowerThanRearIn: 3, hipHalfIn: 7 };
+export const JUMP_SEAT = { rightClearanceIn: 6, widthIn: 20.5, depthIn: 22, gapToRearSeatIn: 8.5, lowerThanRearIn: 3, hipHalfIn: 7, backIn: 1 };
+
+/**
+ * Distanza fra il dorso del Presidente e quello del Governatore, pollici: profondità del sedile posteriore (non
+ * documentata: 16–21 in, schema) + 8 ½ in fra i sedili (Kelley) + schienale dello strapuntino (~1 in, disegno Hess &
+ * Eisenhardt), con entrambi appoggiati agli schienali.
+ */
+export const REAR_SEAT_DEPTH_IN = { min: 16, max: 21 };
+export function backToBackBand() {
+  const fixed = JUMP_SEAT.gapToRearSeatIn + JUMP_SEAT.backIn;
+  return { minIn: REAR_SEAT_DEPTH_IN.min + fixed, maxIn: REAR_SEAT_DEPTH_IN.max + fixed };
+}
 
 /** Strapuntino destro nel sistema dell'auto: bordi e fascia ammessa per la linea mediana del Governatore, pollici a destra dell'asse. */
 export function jumpSeatBand() {

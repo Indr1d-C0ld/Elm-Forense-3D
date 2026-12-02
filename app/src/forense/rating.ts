@@ -8,7 +8,7 @@
  * È un indice di coerenza con i vincoli scelti, non una probabilità di verità.
  */
 import { ENGINE_2004, shot2004 } from "./engine2004.ts";
-import { TERMINAL_DEFAULTS, connallyCheck, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
+import { TERMINAL_DEFAULTS, backToBackBand, connallyCheck, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
 import { EVIDENCE_REF } from "./evidence.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg } from "./head.ts";
@@ -265,6 +265,24 @@ export function rateThesis(
             weight: 1,
             hard: false,
             note: "interno largo ~74,8 in (schema dalla larghezza esterna del museo)",
+          }),
+        );
+      }
+      // Distanza fra i due dorsi lungo l'auto: sedile posteriore + 8 ½ in fra i sedili (Kelley) + schienale dello strapuntino.
+      {
+        const bb = backToBackBand();
+        const d = env.connallyFwd * 12;
+        const out = d < bb.minIn ? bb.minIn - d : d > bb.maxIn ? d - bb.maxIn : 0;
+        c.push(
+          crit({
+            group: tag,
+            label: "Distanza fra i dorsi del Presidente e del Governatore",
+            value: `${f(d, 1)} in${out > 0 ? `, ${f(out, 1)} in fuori` : ""}`,
+            reference: `${f(bb.minIn, 1)}–${f(bb.maxIn, 1)} in: sedile posteriore 16–21 in (non documentato) + 8 ½ in fra i sedili (Kelley) + schienale dello strapuntino ~1 in`,
+            dev: out / 2,
+            weight: 1,
+            hard: false,
+            note: "con entrambi appoggiati agli schienali",
           }),
         );
       }

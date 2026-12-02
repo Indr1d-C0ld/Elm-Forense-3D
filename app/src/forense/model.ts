@@ -96,15 +96,17 @@ export const DEFAULT_ENV: Environment = {
   hRef: 4,
   headUp: 0.85,
   yTrack: 1.6,
-  connallyFwd: 2,
+  // Dorso del Governatore davanti a quello del Presidente: sedile posteriore (~18 in, non documentato) + 8 ½ in fra i
+  // sedili (Kelley) + schienale dello strapuntino (~1 in) = 27,6 in. Prima: 2 ft, sotto il minimo della fascia 25,5–30,5 in.
+  connallyFwd: 2.3,
   // Ferita al dorso del Governatore rispetto al dorso del Presidente, ristimata con la curva di Elm e la larghezza
   // dello strapuntino (Kelley; disegno Hess & Eisenhardt): −0,15 ft, linea mediana 18 in a destra dell'asse dell'auto,
   // appena dentro il bordo interno della fascia ammessa (17,9–24,4 in). Prima: 0,1, poi −0,2.
   connallyLat: -0.15,
-  // Ferita al dorso del Governatore più bassa di quella del Presidente: lo strapuntino è 3 in più basso del sedile
-  // posteriore (Kelley) e la ferita del Governatore è più in basso sul corpo (quinta costola, contro il margine della scapola).
-  // 0,35 ft = 4,2 in, cioè almeno i 3 in del sedile.
-  connallyDn: 0.35,
+  // Ferita al dorso del Governatore più bassa di quella del Presidente: 3 in perché lo strapuntino è più basso del sedile
+  // posteriore (Kelley) + ~3 in perché la ferita è più in basso sul corpo (quinta costola, contro il margine superiore
+  // della scapola: tre o quattro vertebre, schema) = 6 in. Prima 0,35 ft, tarato con i dorsi a 24 in.
+  connallyDn: 0.5,
   slumpFrame: 290,
   slumpLeft: 0.9,
   slumpDown: 1.0,

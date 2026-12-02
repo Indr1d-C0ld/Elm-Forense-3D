@@ -87,7 +87,7 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "misto",
     source: "Udienze della Commissione Warren, vol. V pp. 131–132, deposizione di Thomas J. Kelley; disegno Hess & Eisenhardt (seconda mano)",
     url: "https://www.jfk-assassination.net/russ/testimony/kelley1.htm",
-    use: "Strapuntino da 10,9 a 31,4 in a destra dell'asse dell'auto (interno ~74,8 in, schema); con il bacino a ±7 in, linea mediana del Governatore fra 17,9 e 24,4 in. Criterio «Governatore seduto sullo strapuntino». Posizione ristimata a 18 in. La ferita del Governatore resta 4,2 in più bassa di quella del Presidente: almeno i 3 in del sedile, più la differenza fra quinta costola e margine della scapola.",
+    use: "Strapuntino da 10,9 a 31,4 in a destra dell'asse dell'auto (interno ~74,8 in, schema); con il bacino a ±7 in, linea mediana del Governatore fra 17,9 e 24,4 in. Criterio «Governatore seduto sullo strapuntino». Posizione ristimata a 18 in. Lungo l'auto: dorsi a 27,6 in (sedile posteriore ~18 in, non documentato, + 8 ½ + 1), criterio con fascia 25,5–30,5 in. Ferita del Governatore 6 in più bassa: 3 in di sedile + ~3 in perché più in basso sul corpo (quinta costola).",
   },
   {
     id: "connallypose",
