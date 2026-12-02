@@ -7,6 +7,9 @@
  * sono controlli di chiusura, non dati di taratura.
  */
 import { ELM_CHORD_BEARING_DEG, elmPose } from "./elmcurve.ts";
+import { backWoundGeometry } from "./autopsy.ts";
+
+const JFK_BACK = backWoundGeometry();
 
 export interface Vec {
   s: number;
@@ -61,6 +64,9 @@ export interface Environment {
   connallyWrist?: Vec;
   /** 1 = l'auto segue la curva vera di Elm (OpenStreetMap, posata sul rilievo); 0 = retta del banco */
   elmCurve?: number;
+  /** Presidente: centro del capo sopra la ferita al dorso e linea mediana a sinistra della ferita, ft (referto d'autopsia) */
+  jfkHeadUpFt?: number;
+  jfkMidlineLeftFt?: number;
   /** cosce del Governatore: rotazione verso destra attorno alle anche e salita verso il ginocchio, gradi (dedotte dal tragitto; assenti = in avanti, orizzontali) */
   connallyLegYawDeg?: number;
   connallyKneeRiseDeg?: number;
@@ -104,6 +110,9 @@ export const DEFAULT_ENV: Environment = {
   connallyYawDeg: 20,
   connallyLeanDeg: 5,
   connallyWoundRightIn: 7.25,
+  // Referto d'autopsia: ferita 14 cm sotto la mastoide e 14 cm dall'acromion → capo 18,5 cm sopra, linea mediana 5,8 cm a sinistra.
+  jfkHeadUpFt: +JFK_BACK.headAboveFt.toFixed(3),
+  jfkMidlineLeftFt: +JFK_BACK.midlineLeftFt.toFixed(3),
   foliageScale: 1,
   curbS: 420,
   curbY: -20,
@@ -349,7 +358,7 @@ export function dorsoCar(frame: number, env: Environment): Vec {
 
 export function capoCar(frame: number, env: Environment): Vec {
   const p = dorsoCar(frame, env);
-  return { s: p.s, y: p.y, z: p.z + env.headUp };
+  return { s: p.s, y: p.y - (env.jfkMidlineLeftFt ?? 0), z: p.z + (env.jfkHeadUpFt ?? env.headUp) };
 }
 
 export function anterioreCar(frame: number, env: Environment): Vec {
@@ -537,6 +546,8 @@ function cacheKey(env: Environment): string {
   return [
     env.hRef,
     env.headUp,
+    env.jfkHeadUpFt ?? 0,
+    env.jfkMidlineLeftFt ?? 0,
     env.yTrack,
     env.foliageScale,
     env.tempF,

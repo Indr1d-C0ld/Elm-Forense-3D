@@ -18,6 +18,9 @@ const WCR3_URL = "https://www.archives.gov/research/jfk/warren-commission-report
 const FRAZIER = "Udienze della Commissione Warren, vol. V, deposizione di Robert A. Frazier (FBI)";
 const FRAZIER_URL = "https://www.jfk-assassination.net/russ/testimony/frazr2.htm";
 
+const AUT = "Referto d'autopsia (Bethesda, 22 novembre 1963; Humes, Boswell, Finck), CE 387, Appendice IX del Rapporto Warren";
+const AUT_URL = "https://www.archives.gov/research/jfk/warren-commission-report/appendix9.html";
+
 const HF = "The Henry Ford, scheda del 1961 Lincoln Continental Presidential Limousine (SS-100-X)";
 const HF_URL = "https://www.thehenryford.org/collections/explore/artifact/375708";
 
@@ -61,12 +64,21 @@ export const EVIDENCE: EvidenceItem[] = [
   },
   {
     id: "headwounds",
-    title: "Capo del Presidente: ingresso dietro, uscita a destra",
-    what: "I tre patologi conclusero che il foro piccolo nella parte posteriore del cranio era l'ingresso e la grande apertura sul lato destro della testa l'uscita; foro d'ingresso 6 × 15 mm, colpo «da dietro e dall'alto», tangente.",
+    title: "Capo del Presidente: ingresso dietro a destra, grande difetto parietale destro",
+    what: "Referto d'autopsia: ferita lacera di 15 × 6 mm nel cuoio capelluto posteriore, ~2,5 cm a destra e poco sopra la protuberanza occipitale esterna, con smussatura interna dell'osso (ingresso); grande difetto di cuoio capelluto e osso a destra, soprattutto parietale ma esteso a temporale e occipitale, ~13 cm. Il riesame HSCA collocò l'ingresso ~10 cm più in alto.",
     status: "misto",
-    source: WCR3,
-    url: WCR3_URL,
-    use: "Coerenza dell'ingresso per ogni postura della testa; asse della rosa dei frammenti piegato verso il percorso ingresso → uscita. Le direzioni anatomiche precise sono uno schema (variante con ingresso più alto disponibile).",
+    source: `${AUT}; ${WCR3}`,
+    url: AUT_URL,
+    use: "Direzioni anatomiche di ingresso e uscita nel sistema della testa (autopsy.ts), con la protuberanza occipitale 10° sotto il centro del capo e il centro del difetto a destra, 10° dietro e 30° in alto (punti di repere stimati). Variante «ingresso alto» = HSCA. Coerenza dell'ingresso per ogni postura; asse della rosa dei frammenti.",
+  },
+  {
+    id: "backwound",
+    title: "Ferita al dorso: 14 cm sotto la mastoide, 14 cm dall'acromion",
+    what: "Referto d'autopsia: ferita ovale di 7 × 4 mm sul dorso superiore destro, appena sopra il margine superiore della scapola, a 14 cm dalla punta dell'acromion destro e 14 cm sotto la punta della mastoide destra. Uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale; contusione dell'apice della pleura destra. Statura 72 ½ in.",
+    status: "misto",
+    source: AUT,
+    url: AUT_URL,
+    use: "Centro del capo 18,5 cm sopra la ferita e linea mediana 5,8 cm a sinistra, con mastoide e acromion in posizioni stimate per quella statura. Corpo del Presidente centrato sulla linea mediana; base del collo larga ~11 in. Criterio: uscita dal collo sulla linea mediana.",
   },
   {
     id: "connallypose",

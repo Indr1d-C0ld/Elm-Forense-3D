@@ -71,6 +71,8 @@ export function occupantAnchor(o: Occupant, frame: number, env: Environment): Ve
 /** Volumi di un occupante seduto, rivolto verso +s, con il dorso nel punto d'ancoraggio. */
 export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
   let d = occupantAnchor(o, frame, env);
+  // Presidente: il punto d'ancoraggio è la ferita al dorso; il corpo è centrato sulla linea mediana, più a sinistra (referto d'autopsia).
+  if (o.anchor === "dorso") d = add(d, 0, -(env.jfkMidlineLeftFt ?? 0), 0);
   let head = o.anchor === "dorso" ? capoPoint(frame, env) : add(d, 0, 0, env.headUp);
   if (o.anchor === "anteriore" && frame >= (env.slumpFrame ?? 9999)) {
     // Ipotesi di postura: busto e capo piegati verso sinistra e in basso; nessuna misura dietro questi valori.
@@ -82,7 +84,14 @@ export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
     P("capo", { kind: "sfera", c: add(head, 0.05, 0, 0), r: 0.31 }),
     P("collo", { kind: "capsula", a: add(head, 0.08, 0, -0.62), b: add(head, 0.05, 0, -0.3), r: 0.17 }),
     // Base del collo e torace alto: la ferita al dorso del banco sta qui (tragitto di pochi pollici).
-    P("torace alto", { kind: "capsula", a: add(d, 0.23, 0, -0.15), b: add(d, 0.23, 0, 0.12), r: 0.23 }),
+    ...(o.anchor === "dorso"
+      ? [
+          // Presidente: base del collo e torace alto più larghi (~11 in × 5,5 in), il tragitto passa a destra della linea mediana
+          // (referto: muscoli del lato destro del collo, apice della pleura destra).
+          P("torace alto", { kind: "capsula", a: add(d, 0.23, 0.12, -0.15), b: add(d, 0.23, 0.12, 0.12), r: 0.23 }),
+          P("torace alto", { kind: "capsula", a: add(d, 0.23, -0.12, -0.15), b: add(d, 0.23, -0.12, 0.12), r: 0.23 }),
+        ]
+      : [P("torace alto", { kind: "capsula", a: add(d, 0.23, 0, -0.15), b: add(d, 0.23, 0, 0.12), r: 0.23 })]),
     // Torace ellittico (~14 in di larghezza, ~8 in di profondità): due capsule affiancate.
     P("torace", { kind: "capsula", a: add(d, 0.36, 0.25, -1.0), b: add(d, 0.36, 0.25, -0.72), r: 0.33 }),
     P("torace", { kind: "capsula", a: add(d, 0.36, -0.25, -1.0), b: add(d, 0.36, -0.25, -0.72), r: 0.33 }),

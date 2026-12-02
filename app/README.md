@@ -262,9 +262,49 @@ Effetto sui reperti (colpo alla testa dal deposito, 300 rotture per riga):
 - In orizzontale, nessuna dimensione plausibile chiude lo scarto: i frammenti incrinano il vetro ~30 in più a destra della traccia, davanti al Presidente. Lo scarto viene dalla direzione dei frammenti, non dalla misura del vetro.
 - Con il vetro inclinato i frammenti grandi arrivano meno sul sedile anteriore (~2% invece di ~8–12%), perché i rimbalzi sul vetro inclinato vanno più in alto. Anche questo dipende dall'inclinazione, che non è documentata.
 
+## Ferite dal referto d'autopsia
+
+`src/forense/autopsy.ts`. Fonte: referto d'autopsia di Bethesda (Humes, Boswell, Finck), CE 387, riprodotto nell'[Appendice IX del Rapporto Warren](https://www.archives.gov/research/jfk/warren-commission-report/appendix9.html) (lettura dalla [trascrizione](https://www.jfk-assassination.net/russ/jfkinfo/app9.htm)). È un documento del governo federale.
+
+**Misure del referto** (documentate):
+- **Capo**: ferita lacera di 15 × 6 mm nel cuoio capelluto posteriore, ~2,5 cm a destra e «leggermente sopra» la protuberanza occipitale esterna. L'osso è smussato dall'interno, quindi è un ingresso. Grande difetto a destra, soprattutto parietale ma esteso a temporale e occipitale, ~13 cm.
+- **Dorso**: ferita ovale di 7 × 4 mm sul dorso superiore destro, appena sopra il margine superiore della scapola, a 14 cm dalla punta dell'acromion destro e 14 cm sotto la punta della mastoide destra.
+- **Collo**: uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale (poi tracheotomia). Contusione dell'apice della pleura destra.
+- **Statura**: 72 ½ in.
+
+**Punti di repere stimati** (schema, non nel referto, per un uomo di 72 ½ in, in `LANDMARKS`):
+- protuberanza occipitale 10° sotto il centro del capo;
+- «leggermente sopra» = 1 cm;
+- punta della mastoide 4,5 cm sotto il centro del capo e 5 cm a destra della mediana;
+- punta dell'acromion 19,5 cm a destra della mediana e 17 cm sotto la mastoide;
+- centro del difetto a destra, 10° dietro il piano frontale e 30° in alto.
+
+**Che cosa cambia nel modello**:
+
+| | Prima (schema) | Dal referto |
+|---|---|---|
+| Centro del capo sopra la ferita al dorso | 0,85 ft (26 cm) | **0,61 ft (18,5 cm)** |
+| Ferita al dorso a destra della linea mediana | 0 (capo sopra la ferita) | **5,8 cm** |
+| Ingresso nel capo (avanti, destra, alto) | −0,95, 0,15, −0,10 | −0,96, 0,26, −0,07 |
+| Centro del grande difetto (avanti, destra, alto) | +0,25, 0,75, 0,45 (davanti all'orecchio) | −0,15, 0,85, 0,50 (dietro l'orecchio) |
+| Variante a ingresso alto | schema | HSCA: 10 cm sopra la protuberanza |
+
+- Il corpo del Presidente è centrato sulla linea mediana, 5,8 cm a sinistra della ferita, che resta il bersaglio del colpo al dorso.
+- La base del collo e il torace alto sono più larghi (~11 × 5,5 in, due capsule): con la ferita a destra della mediana il tragitto resta di ~6 in (Rapporto: ~5½) e l'uscita a 1777 ft/s (Commissione: 1772–1779).
+- **Nuovo criterio**: «Uscita dal collo sulla linea mediana». Il proiettile esce ~1 in a destra della mediana nella tesi A e ~1,4 in nella tesi B, coerente con gli anelli tracheali.
+- Le altezze degli altri occupanti non cambiano (`headUp`).
+
+**Effetti**:
+- **Indici**: 85 e 77, invariati.
+- **Tesi A, colpo alla testa dal deposito**: a testa diritta l'ingresso è a 19° dal foro. La postura più coerente è testa girata di 10° verso destra e flessa di 15° (2°).
+- **Tesi B, colpo alla testa dalla staccionata**: a testa diritta lo scarto scende da 113° a 69°. Un ingresso coerente (2°) ora esiste, ma solo con la testa girata di ~70° verso sinistra. Prima il minimo era 25°, con la testa girata di 90°.
+- **Parabrezza**: la testa è 24,7 in a destra dell'asse dell'auto (prima 27) e lo scarto di direzione verso la traccia scende a ~19°. I due frammenti grandi arrivano entrambi sul sedile anteriore nel ~6% delle rotture (prima ~2%).
+
+**Limiti**: il referto misura le distanze sul corpo disteso. Le posizioni dei punti di repere sono stime, e l'ingresso nel capo è oggetto di controversia (Bethesda contro HSCA): il banco permette di provarle entrambe.
+
 ## Postura della testa
 
-`src/forense/head.ts`. Dal Rapporto Warren (cap. III, «The President's Head Wounds»): ingresso nel foro piccolo nella parte posteriore del cranio, uscita nella grande apertura sul lato destro, colpo «da dietro e dall'alto». Le direzioni anatomiche precise sono uno schema, con una variante a ingresso più alto per confronto.
+`src/forense/head.ts`. Dal Rapporto Warren (cap. III, «The President's Head Wounds»): ingresso nel foro piccolo nella parte posteriore del cranio, uscita nella grande apertura sul lato destro, colpo «da dietro e dall'alto». Le direzioni anatomiche vengono ora dal referto d'autopsia (vedi «Ferite dal referto d'autopsia»); la variante a ingresso alto è quella del riesame HSCA.
 
 - **Postura** (parametri terminali o mappa nella scheda di analisi): rotazione (+ verso la sua sinistra), flessione (+ mento in basso), inclinazione. Nella scena la testa mostra il volto e i due fori.
 - **Coerenza dell'ingresso**: angolo fra il punto in cui la traiettoria entra nel capo e il foro anatomico. È il criterio "Ingresso nel cranio coerente con l'autopsia".

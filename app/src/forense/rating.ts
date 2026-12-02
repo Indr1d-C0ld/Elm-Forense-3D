@@ -233,6 +233,23 @@ export function rateThesis(
           note: "taratura del modello terminale: Cd stabile 0,26 su un tragitto di ~6 in (Rapporto: ~5½ in)",
         }),
       );
+      // Uscita dal collo: il referto la pone sul 3°–4° anello tracheale, cioè sulla linea mediana (trachea larga ~1 in).
+      if (body.passages[0].occupant.includes("JFK")) {
+        const midY = env.yTrack - (env.jfkMidlineLeftFt ?? 0);
+        const exitIn = (body.passages[0].exit.y - midY) * 12;
+        c.push(
+          crit({
+            group: tag,
+            label: "Uscita dal collo sulla linea mediana",
+            value: `${f(Math.abs(exitIn), 1)} in a ${exitIn >= 0 ? "destra" : "sinistra"} della linea mediana`,
+            reference: "referto d'autopsia: collo anteriore basso, al livello del 3° e 4° anello tracheale (poi tracheotomia)",
+            dev: Math.max(0, Math.abs(exitIn) - 0.5) / 1.5,
+            weight: 1,
+            hard: false,
+            note: "linea mediana 5,8 cm a sinistra della ferita al dorso: dalle distanze del referto da mastoide e acromion, con punti di repere stimati",
+          }),
+        );
+      }
       const cc = connallyCheck(body, shot.frame, env);
       if (cc) {
         c.push(

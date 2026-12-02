@@ -4,12 +4,13 @@
  * Documentato (Rapporto Warren, cap. III, «The President's Head Wounds»): foro piccolo nella parte
  * posteriore del cranio = ingresso; grande apertura sul lato destro della testa = uscita; colpo «da
  * dietro e dall'alto», tangente. Le direzioni anatomiche precise qui sotto sono uno schema regolabile
- * (il referto d'autopsia non è stato letto in questa sede).
+ * dal referto d'autopsia (CE 387, autopsy.ts), con i punti di repere anatomici stimati.
  *
  * Sistema della testa: F avanti, R destra, U alto. Postura: rotazione (+ = volto verso la sua sinistra),
  * flessione (+ = mento in basso), inclinazione (+ = orecchio sinistro verso la spalla sinistra).
  */
 import type { Vec } from "./model.ts";
+import { AUTOPSY, autopsyAnatomy } from "./autopsy.ts";
 
 export interface HeadPose {
   yawDeg: number;
@@ -28,9 +29,10 @@ export interface HeadAnatomy {
   exitU: number;
 }
 
-export const ANATOMY_DEFAULT: HeadAnatomy = { entryF: -0.95, entryR: 0.15, entryU: -0.1, exitF: 0.25, exitR: 0.75, exitU: 0.45 };
-/** variante con l'ingresso più alto (come proposto in riesami successivi), per confronto */
-export const ANATOMY_HIGH: HeadAnatomy = { ...ANATOMY_DEFAULT, entryU: 0.45, entryF: -0.85 };
+/** Dal referto d'autopsia (CE 387): ingresso ~2,5 cm a destra e poco sopra la protuberanza occipitale; uscita nel grande difetto parietale destro (autopsy.ts). */
+export const ANATOMY_DEFAULT: HeadAnatomy = autopsyAnatomy();
+/** variante del riesame HSCA: ingresso ~10 cm sopra la protuberanza occipitale, per confronto */
+export const ANATOMY_HIGH: HeadAnatomy = autopsyAnatomy(AUTOPSY.hscaEntryAboveEopCm);
 
 const R = Math.PI / 180;
 const norm = (a: Vec): Vec => {

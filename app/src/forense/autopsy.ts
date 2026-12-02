@@ -1,0 +1,80 @@
+/**
+ * Ferite del Presidente dal referto d'autopsia (Bethesda, 22 novembre 1963; Humes, Boswell, Finck), Commission
+ * Exhibit 387, riprodotto nell'Appendice IX del Rapporto Warren. Documento del governo federale.
+ * https://www.archives.gov/research/jfk/warren-commission-report/appendix9.html
+ *
+ * Le misure del referto stanno in AUTOPSY. Per posarle sui volumi semplificati del banco servono punti di repere
+ * anatomici (protuberanza occipitale, mastoide, acromion) che il referto non colloca: le loro posizioni sono in
+ * LANDMARKS, una stima antropometrica per un uomo di 72 ½ in, dichiarata come schema.
+ */
+import type { HeadAnatomy } from "./head.ts";
+
+export const AUTOPSY = {
+  statureIn: 72.5,
+  head: {
+    /** foro d'ingresso nel cuoio capelluto posteriore: ~2,5 cm a destra e «leggermente sopra» la protuberanza occipitale esterna */
+    entryRightOfEopCm: 2.5,
+    entryMm: [15, 6] as const,
+    /** grande difetto a destra, soprattutto parietale, esteso a temporale e occipitale */
+    defectCm: 13,
+  },
+  back: {
+    /** ferita ovale sul dorso superiore destro, appena sopra il margine superiore della scapola */
+    mm: [7, 4] as const,
+    belowMastoidCm: 14,
+    fromAcromionCm: 14,
+  },
+  /** uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale (poi tracheotomia) */
+  neckExit: "3° e 4° anello tracheale",
+  /** riesame del comitato della Camera (HSCA): ingresso ~10 cm sopra la protuberanza occipitale */
+  hscaEntryAboveEopCm: 10,
+};
+
+/** Schema antropometrico (non nel referto): posizioni dei punti di repere sui volumi del banco. */
+export const LANDMARKS = {
+  /** raggio della sfera del capo nel banco (0,31 ft) */
+  headRadiusCm: 0.31 * 30.48,
+  /** «leggermente sopra» la protuberanza: 1 cm */
+  entryAboveEopCm: 1,
+  /** protuberanza occipitale: dietro, 10° sotto l'orizzontale per il centro della sfera */
+  eopElevationDeg: -10,
+  /** punta della mastoide: 4,5 cm sotto il centro del capo, 5 cm a destra della linea mediana */
+  mastoidBelowCenterCm: 4.5,
+  mastoidRightCm: 5,
+  /** punta dell'acromion: 19,5 cm a destra della linea mediana, 17 cm sotto la punta della mastoide */
+  acromionRightCm: 19.5,
+  acromionBelowMastoidCm: 17,
+  /** centro del grande difetto: a destra, 10° dietro il piano frontale, 30° sopra l'orizzontale (parietale) */
+  defectBehindDeg: 10,
+  defectElevationDeg: 30,
+};
+
+const R = Math.PI / 180;
+
+/** Direzione dal centro del capo verso un punto della sfera: azimut verso destra dal dietro, elevazione. */
+function onSphereFromBack(rightDeg: number, elevDeg: number) {
+  return { F: -Math.cos(elevDeg * R) * Math.cos(rightDeg * R), R: Math.cos(elevDeg * R) * Math.sin(rightDeg * R), U: Math.sin(elevDeg * R) };
+}
+
+/** Ingresso e uscita nel sistema della testa dalle misure del referto (aboveEopCm: «leggermente sopra» o 10 cm per l'HSCA). */
+export function autopsyAnatomy(aboveEopCm: number = LANDMARKS.entryAboveEopCm): HeadAnatomy {
+  const r = LANDMARKS.headRadiusCm;
+  const entry = onSphereFromBack(AUTOPSY.head.entryRightOfEopCm / r / R, LANDMARKS.eopElevationDeg + aboveEopCm / r / R);
+  const ex = { F: -Math.cos(LANDMARKS.defectElevationDeg * R) * Math.sin(LANDMARKS.defectBehindDeg * R), R: Math.cos(LANDMARKS.defectElevationDeg * R) * Math.cos(LANDMARKS.defectBehindDeg * R), U: Math.sin(LANDMARKS.defectElevationDeg * R) };
+  return { entryF: entry.F, entryR: entry.R, entryU: entry.U, exitF: ex.F, exitR: ex.R, exitU: ex.U };
+}
+
+/**
+ * Ferita al dorso rispetto al capo e alla linea mediana: 14 cm sotto la punta della mastoide, 14 cm dalla punta
+ * dell'acromion. Restituisce di quanto il centro del capo sta sopra la ferita e di quanto la linea mediana sta a
+ * sinistra, in piedi.
+ */
+export function backWoundGeometry() {
+  const L = LANDMARKS;
+  const B = AUTOPSY.back;
+  const aboveAcromion = L.acromionBelowMastoidCm - B.belowMastoidCm;
+  const lateralFromAcromion = Math.sqrt(Math.max(0, B.fromAcromionCm ** 2 - aboveAcromion ** 2));
+  const rightOfMidlineCm = L.acromionRightCm - lateralFromAcromion;
+  const headAboveCm = B.belowMastoidCm + L.mastoidBelowCenterCm;
+  return { rightOfMidlineCm, headAboveCm, headAboveFt: headAboveCm / 30.48, midlineLeftFt: rightOfMidlineCm / 30.48 };
+}
