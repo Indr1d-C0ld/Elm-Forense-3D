@@ -6,6 +6,7 @@
  * 23–24 maggio 1964) fissano pendenza e volata. Z207 e l'angolo a Z210
  * sono controlli di chiusura, non dati di taratura.
  */
+import { ELM_CHORD_BEARING_DEG, elmPose } from "./elmcurve.ts";
 
 export interface Vec {
   s: number;
@@ -58,6 +59,8 @@ export interface Environment {
   connallyWoundRightIn?: number;
   /** polso destro del Governatore: posizione rispetto al punto «anteriore», ft (dedotta dal tragitto; assente = schema) */
   connallyWrist?: Vec;
+  /** 1 = l'auto segue la curva vera di Elm (OpenStreetMap, posata sul rilievo); 0 = retta del banco */
+  elmCurve?: number;
   /** cosce del Governatore: rotazione verso destra attorno alle anche e salita verso il ginocchio, gradi (dedotte dal tragitto; assenti = in avanti, orizzontali) */
   connallyLegYawDeg?: number;
   connallyKneeRiseDeg?: number;
@@ -82,7 +85,7 @@ export const DEFAULT_ENV: Environment = {
   pressureInHg: 29.35,
   windMph: 16,
   windFromDeg: 250,
-  elmAzimuthDeg: 240,
+  elmAzimuthDeg: ELM_CHORD_BEARING_DEG,
   boltMinS: 2.3,
   hRef: 4,
   headUp: 0.85,
@@ -328,23 +331,81 @@ export function pavementZ(s: number, env: Environment): number {
   return -s * ANCHORS.tanGrade;
 }
 
-export function dorsoPoint(frame: number, env: Environment): Vec {
+// ---------------------------------------------------------------- auto: sistema dell'auto e sistema della piazza
+//
+// Sistema dell'auto: l'auto procede lungo +s alla stazione del fotogramma, alla distanza yTrack dalla retta del
+// banco. È il sistema in cui stanno corpi, parabrezza e abitacolo (body.ts).
+// Sistema della piazza: la stessa auto posata sulla curva vera di Elm (elmcurve.ts), spostata di lato e ruotata
+// della rotta. Ai due fotogrammi del rilievo (Z225, Z313) i due sistemi coincidono quasi esattamente.
+
+/** Punto «dorso» nel sistema dell'auto. */
+export function dorsoCar(frame: number, env: Environment): Vec {
   const s = station(frame);
   return { s, y: env.yTrack, z: env.hRef + pavementZ(s, env) };
 }
 
-export function capoPoint(frame: number, env: Environment): Vec {
-  const p = dorsoPoint(frame, env);
+export function capoCar(frame: number, env: Environment): Vec {
+  const p = dorsoCar(frame, env);
   return { s: p.s, y: p.y, z: p.z + env.headUp };
 }
 
-export function anteriorePoint(frame: number, env: Environment): Vec {
-  const p = dorsoPoint(frame, env);
+export function anterioreCar(frame: number, env: Environment): Vec {
+  const p = dorsoCar(frame, env);
   return {
     s: p.s + env.connallyFwd,
     y: p.y + env.connallyLat,
     z: p.z - env.connallyDn,
   };
+}
+
+export interface CarPose {
+  /** punto dorso nel sistema dell'auto e nella piazza */
+  car: Vec;
+  world: Vec;
+  /** rotta dell'auto rispetto all'asse s, radianti (+ verso destra) */
+  psi: number;
+}
+
+export function carPose(frame: number, env: Environment): CarPose {
+  const car = dorsoCar(frame, env);
+  if ((env.elmCurve ?? 1) < 0.5) return { car, world: car, psi: 0 };
+  const e = elmPose(car.s);
+  return { car, world: { s: e.s, y: env.yTrack + e.y, z: car.z }, psi: e.psi };
+}
+
+const rotXY = (v: Vec, a: number): Vec => ({ s: v.s * Math.cos(a) - v.y * Math.sin(a), y: v.s * Math.sin(a) + v.y * Math.cos(a), z: v.z });
+
+/** Dal sistema dell'auto (al fotogramma) alla piazza. */
+export function carToWorld(frame: number, env: Environment, q: Vec, pose = carPose(frame, env)): Vec {
+  const d = rotXY({ s: q.s - pose.car.s, y: q.y - pose.car.y, z: q.z - pose.car.z }, pose.psi);
+  return { s: pose.world.s + d.s, y: pose.world.y + d.y, z: pose.world.z + d.z };
+}
+
+/** Dalla piazza al sistema dell'auto (al fotogramma). */
+export function worldToCar(frame: number, env: Environment, p: Vec, pose = carPose(frame, env)): Vec {
+  const d = rotXY({ s: p.s - pose.world.s, y: p.y - pose.world.y, z: p.z - pose.world.z }, -pose.psi);
+  return { s: pose.car.s + d.s, y: pose.car.y + d.y, z: pose.car.z + d.z };
+}
+
+/** Direzioni: dalla piazza all'auto e viceversa (solo la rotta). */
+export function dirToCar(frame: number, env: Environment, v: Vec): Vec {
+  return rotXY(v, -carPose(frame, env).psi);
+}
+export function dirToWorld(frame: number, env: Environment, v: Vec): Vec {
+  return rotXY(v, carPose(frame, env).psi);
+}
+
+/** Punti dell'auto nella piazza, sulla curva di Elm: bersagli dei colpi, testimoni, scena. */
+export function dorsoPoint(frame: number, env: Environment): Vec {
+  return carPose(frame, env).world;
+}
+
+export function capoPoint(frame: number, env: Environment): Vec {
+  return carToWorld(frame, env, capoCar(frame, env));
+}
+
+export function anteriorePoint(frame: number, env: Environment): Vec {
+  return carToWorld(frame, env, anterioreCar(frame, env));
 }
 
 export function curbPoint(env: Environment): Vec {
@@ -479,6 +540,7 @@ function cacheKey(env: Environment): string {
     env.pressureInHg,
     env.fps,
     env.v0,
+    env.elmCurve ?? 1,
   ].join("|");
 }
 
@@ -824,9 +886,10 @@ function energyFtLb(speed: number, grains = 160): number {
   return (speed * speed * grains) / 450437;
 }
 
-function streetAxis(): Vec {
+function streetAxis(frame: number, env: Environment): Vec {
   const g = Math.atan(ANCHORS.tanGrade);
-  return { s: Math.cos(g), y: 0, z: -Math.sin(g) };
+  const psi = carPose(frame, env).psi;
+  return { s: Math.cos(g) * Math.cos(psi), y: Math.cos(g) * Math.sin(psi), z: -Math.sin(g) };
 }
 
 export function evaluateThesis(thesis: Thesis, env: Environment, plaza: Plaza): ThesisResult {
@@ -864,7 +927,7 @@ export function evaluateThesis(thesis: Thesis, env: Environment, plaza: Plaza): 
       const miss = len(sub(rel, mul(dir, along)));
       connallyMissIn = along > 0 ? miss * 12 : -miss * 12;
     }
-    const axis = streetAxis();
+    const axis = streetAxis(shot.frame, env);
     const angleToStreetDeg =
       (angleBetween(solved.impactVel, axis) * 180) / Math.PI;
     const hearings = [

@@ -11,7 +11,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 ## Cosa fa
 
 - **Scena 3D esplorabile** (Babylon.js): prima persona con collisioni, orbita libera e camere sui punti di vista documentati (finestra del sesto piano, mirino 4×, Zapruder, staccionata, dietro l'auto, testimoni, segui il proiettile). Sole calcolato per Dallas all'ora dell'evento, ombre a cascata, PBR, profondità di campo, modalità «pellicola 1963».
-- **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964.
+- **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964, e l'auto segue la curva vera di Elm Street presa da OpenStreetMap e posata sul rilievo.
 - **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
 - **Esplora qualunque postazione**: una griglia di punti di sparo, con ostacoli degli edifici, valutata per compatibilità con le ferite e i reperti.
@@ -29,7 +29,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 ## Cosa dice oggi il banco
 
-Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 85, contro 77 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
+Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 82, contro 75 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
 
 - **la traccia di piombo sul parabrezza**: i frammenti simulati incrinano il vetro all'altezza giusta (13,4 in dall'alto contro 13,5), ma ~30 in più a destra del segno di Frazier, con qualunque misura plausibile del vetro;
 - **la ferita alla coscia del Governatore**: il percorso arriva nel punto documentato, ma a ~975 ft/s, contro i 118–138 ft/s compatibili con una puntura che si ferma subito dopo la pelle.
@@ -69,6 +69,8 @@ I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&f
 - [Rapporto della Commissione Warren, cap. III](https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html) (National Archives)
 - [Deposizione di Robert A. Frazier, FBI](https://www.jfk-assassination.net/russ/testimony/frazr2.htm), udienze della Commissione Warren, vol. V
 - [The Henry Ford, 1961 Lincoln Continental Presidential Limousine (SS-100-X)](https://www.thehenryford.org/collections/explore/artifact/375708)
+
+- Tracciato di Elm Street: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 
 L'elenco completo, valore per valore, è nel registro dei reperti (`app/src/forense/evidence.ts`) e nella scheda «Valutazione» dell'applicazione.
 

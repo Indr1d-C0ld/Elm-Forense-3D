@@ -45,7 +45,10 @@ import { ENGINE_2004 } from "@/forense/engine2004";
 import {
   ANCHORS,
   anteriorePoint,
+  capoCar,
   capoPoint,
+  carPose,
+  carToWorld,
   curbPoint,
   dorsoPoint,
   footprintOf,
@@ -110,6 +113,7 @@ export interface LensState {
 
 const W = (v: Vec) => new Vector3(v.s, v.z, -v.y);
 import { STREET_HALF, smooth, terrainZ } from "@/forense/terrain";
+import { elmAtChord, onElm } from "@/forense/elmcurve";
 export { terrainZ };
 
 export class PlazaScene {
@@ -124,6 +128,8 @@ export class PlazaScene {
   private skyMat: SkyMaterial;
   private dynamic: TransformNode;
   private car: TransformNode;
+  /** sistema dell'auto: i figli stanno nelle coordinate dell'auto (body.ts), il nodo li posa sulla curva di Elm */
+  private carFrame: TransformNode;
   private followCar: TransformNode;
   private bikes: TransformNode[] = [];
   private bodyMeshes: { occ: (typeof OCCUPANTS)[number]; meshes: Mesh[] }[] = [];
@@ -259,7 +265,9 @@ export class PlazaScene {
 
     this.static_ = new TransformNode("statico", scene);
     this.dynamic = new TransformNode("dinamico", scene);
+    this.carFrame = new TransformNode("sistema dell'auto", scene);
     this.car = new TransformNode("auto", scene);
+    this.car.parent = this.carFrame;
     this.followCar = new TransformNode("auto di scorta", scene);
 
     this.buildVehicles();
@@ -312,7 +320,7 @@ export class PlazaScene {
     const prev = this.state;
     this.state = state;
     const e = state.env;
-    const staticKey = [e.hRef, e.headUp, e.yTrack, e.foliageScale, e.tempF, e.pressureInHg, e.fps, e.v0, e.daltexS, e.daltexY, e.daltexZ, e.curbS, e.curbY, e.tagueS, e.tagueY, e.tagueZ, e.elmAzimuthDeg, state.showCrown].join("|");
+    const staticKey = [e.hRef, e.headUp, e.yTrack, e.foliageScale, e.tempF, e.pressureInHg, e.fps, e.v0, e.daltexS, e.daltexY, e.daltexZ, e.curbS, e.curbY, e.tagueS, e.tagueY, e.tagueZ, e.elmAzimuthDeg, e.elmCurve ?? 1, state.showCrown].join("|");
     if (staticKey !== this.lastStaticKey) {
       this.lastStaticKey = staticKey;
       this.buildStatic(state);
@@ -479,10 +487,10 @@ export class PlazaScene {
     const target = W(dorsoPoint(frame, st.env)).add(new Vector3(0, 0.5, 0));
     const m = this.mode;
     if (m === "auto") {
-      const hp = capoPoint(frame, st.env);
+      const hp = capoCar(frame, st.env);
       const cy = carCenterY(st.env);
-      this.free.position = W({ s: hp.s - 6.5, y: cy, z: hp.z + 1.6 });
-      this.free.setTarget(W({ s: hp.s + 30, y: cy, z: hp.z - 1 }));
+      this.free.position = W(carToWorld(frame, st.env, { s: hp.s - 6.5, y: cy, z: hp.z + 1.6 }));
+      this.free.setTarget(W(carToWorld(frame, st.env, { s: hp.s + 30, y: cy, z: hp.z - 1 })));
     } else if (m === "proiettile") {
       const b = this.bullets.find((x) => x.isEnabled());
       if (b) {
@@ -693,27 +701,39 @@ export class PlazaScene {
         const ny = ds;
         const a = { s: s + ns * half, y: y + ny * half };
         const b = { s: s - ns * half, y: y - ny * half };
-        left.push(W({ s: a.s, y: a.y, z: terrainZ(a.s, Math.sign(a.y) * Math.min(Math.abs(a.y), STREET_HALF + 6), over) + lift }));
-        right.push(W({ s: b.s, y: b.y, z: terrainZ(b.s, Math.sign(b.y) * Math.min(Math.abs(b.y), STREET_HALF + 6), over) + lift }));
+        // quota della strada: dentro la fascia di Elm (curva) resta sul piano stradale
+        const clampY = (q: { s: number; y: number }) => {
+          const yc = elmAtChord(q.s).y;
+          const d = q.y - yc;
+          return yc + Math.sign(d) * Math.min(Math.abs(d), STREET_HALF + 6);
+        };
+        left.push(W({ s: a.s, y: a.y, z: terrainZ(a.s, clampY(a), over) + lift }));
+        right.push(W({ s: b.s, y: b.y, z: terrainZ(b.s, clampY(b), over) + lift }));
       }
       const m = MeshBuilder.CreateRibbon(name, { pathArray: [left, right], sideOrientation: Mesh.DOUBLESIDE }, scene);
       m.material = asphalt;
       return this.add(m, { shadow: false });
     };
     const line = (a: number, b: number, n = 60) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
-    ribbon("Elm", line(-70, over + 120).map((s) => [s, 0] as [number, number]), STREET_HALF);
+    const curveOn = (env.elmCurve ?? 1) >= 0.5;
+    // Elm segue la curva vera (OpenStreetMap posata sul rilievo); l'asse della strada è la retta y = 0 spostata come la corsia.
+    const elm = (s: number, y: number) => onElm(s, y, curveOn);
+    ribbon("Elm", line(-70, over + 150, 120).map((s) => { const q = elm(s, 0); return [q.s, q.y] as [number, number]; }), STREET_HALF);
     ribbon("Houston", line(-160, 200, 20).map((y) => [-46, y] as [number, number]), 18);
     // Main: dall'incrocio con Houston verso il sottopasso, convergendo verso Elm (schema).
-    ribbon("Main", line(-46, over + 120).map((s) => [s, -150 + 85 * smooth(-46, over, s)] as [number, number]), 22);
+    const elmAtOver = curveOn ? elmAtChord(over).y : 0;
+    ribbon("Main", line(-46, over + 120).map((s) => [s, -150 + (85 + elmAtOver) * smooth(-46, over, s)] as [number, number]), 22);
 
     // Cordoli e marciapiedi lungo Elm.
     const curbMat = this.mat("cemento", "#b9b2a4", 0.85);
     for (const side of [1, -1]) {
       for (let s = -60; s < over; s += 20) {
-        const z = terrainZ(s + 10, 0, over);
+        const q = elm(s + 10, side * (STREET_HALF + 3));
+        const z = terrainZ(q.s, q.y, over);
         const k = MeshBuilder.CreateBox("marciapiede", { width: 20.2, height: 0.55, depth: 6 }, scene);
-        k.position = W({ s: s + 10, y: side * (STREET_HALF + 3), z: z + 0.22 });
+        k.position = W({ s: q.s, y: q.y, z: z + 0.22 });
         k.rotation.z = -Math.atan(ANCHORS.tanGrade);
+        k.rotation.y = q.psi;
         k.material = curbMat;
         this.add(k, { shadow: false, collide: true });
       }
@@ -803,7 +823,7 @@ export class PlazaScene {
     deck.material = conc;
     this.add(deck, { collide: true });
     for (let y = -200; y <= 180; y += 30) {
-      if (Math.abs(y) < STREET_HALF + 2 || Math.abs(y + 90) < 22) continue;
+      if (Math.abs(y - elmAtOver) < STREET_HALF + 2 || Math.abs(y + 90) < 22) continue;
       const pier = MeshBuilder.CreateBox("pilone", { width: 4, depth: 4, height: 22 }, scene);
       pier.position = W({ s: over + 12, y, z: deckZ - 9 });
       pier.material = conc;
@@ -855,8 +875,10 @@ export class PlazaScene {
     for (const y of [-6.7, 6.7]) {
       for (let s0 = -40; s0 < over - 10; s0 += 25) {
         const d = MeshBuilder.CreateBox("linea", { width: 10, depth: 0.4, height: 0.02 }, scene);
-        d.position = W({ s: s0 + 5, y, z: terrainZ(s0 + 5, 0, over) + 0.08 });
+        const q = elm(s0 + 5, y);
+        d.position = W({ s: q.s, y: q.y, z: terrainZ(q.s, q.y, over) + 0.08 });
         d.rotation.z = -Math.atan(ANCHORS.tanGrade);
+        d.rotation.y = q.psi;
         d.material = paintMat;
         this.add(d, { shadow: false });
       }
@@ -907,8 +929,12 @@ export class PlazaScene {
     let cs = 5;
     const cr = () => ((cs = (cs * 16807) % 2147483647) / 2147483647);
     const place = (ss: number, yy: number) => crowd.push(W({ s: ss, y: yy, z: terrainZ(ss, yy, over) }));
-    for (let ss = 20; ss < 300; ss += 2.2) if (cr() > 0.35) place(ss + cr(), -(STREET_HALF + 5 + cr() * 4));
-    for (let ss = 60; ss < 135; ss += 2.4) if (cr() > 0.4) place(ss + cr(), STREET_HALF + 7 + cr() * 3);
+    const placeElm = (ss: number, yy: number) => {
+      const q = onElm(ss, yy, (env.elmCurve ?? 1) >= 0.5);
+      place(q.s, q.y);
+    };
+    for (let ss = 20; ss < 300; ss += 2.2) if (cr() > 0.35) placeElm(ss + cr(), -(STREET_HALF + 5 + cr() * 4));
+    for (let ss = 60; ss < 135; ss += 2.4) if (cr() > 0.4) placeElm(ss + cr(), STREET_HALF + 7 + cr() * 3);
     for (let yy = -140; yy < -28; yy += 2.2) {
       if (cr() > 0.3) place(-68 - cr() * 3, yy + cr());
       if (cr() > 0.4) place(-24 + cr() * 3, yy + cr());
@@ -946,10 +972,10 @@ export class PlazaScene {
     const pole = this.mat("palo", "#5d5f60", 0.5, 0.6);
     for (let s = 20; s < over - 20; s += 70) {
       for (const side of [1, -1]) {
-        const y = side * (STREET_HALF + 5);
-        const z = terrainZ(s, y, over);
+        const q = onElm(s, side * (STREET_HALF + 5), (env.elmCurve ?? 1) >= 0.5);
+        const z = terrainZ(q.s, q.y, over);
         const p = MeshBuilder.CreateCylinder("lampione", { diameter: 0.45, height: 16 }, scene);
-        p.position = W({ s, y, z: z + 8 });
+        p.position = W({ s: q.s, y: q.y, z: z + 8 });
         p.material = pole;
         this.add(p, { collide: true });
       }
@@ -1022,6 +1048,7 @@ export class PlazaScene {
       this.bodyMats.push(m);
       const meshes = partsOf(occ, 200, { ...this.defaultEnvForBuild() }).map((part) => {
         const mesh = this.shapeMesh(`${occ.label} · ${part.part}`, part.shape, m);
+        mesh.parent = this.carFrame;
         this.shadows.addShadowCaster(mesh);
         mesh.receiveShadows = true;
         return mesh;
@@ -1039,15 +1066,24 @@ export class PlazaScene {
   private placeMotorcade(st: SceneState, frame: number) {
     const env = st.env;
     const pitch = Math.atan(ANCHORS.tanGrade);
-    const rear = dorsoPoint(frame, env);
+    // Sistema dell'auto posato sulla curva di Elm: rotta psi e spostamento laterale (model.ts, elmcurve.ts).
+    const pose = carPose(frame, env);
+    this.carFrame.rotation.y = pose.psi;
+    this.carFrame.computeWorldMatrix(true);
+    const rotCar = Vector3.TransformCoordinates(W(pose.car), Matrix.RotationY(pose.psi));
+    this.carFrame.position = W(pose.world).subtract(rotCar);
+    const rear = pose.car;
+    const curve = (env.elmCurve ?? 1) >= 0.5;
     // L'auto: retro 7 ft dietro il punto dorso, muso 14 ft avanti (come nella pianta del banco).
     const cs = rear.s + 3.5;
     const cy = carCenterY(env);
     this.car.position = W({ s: cs, y: cy, z: -cs * ANCHORS.tanGrade });
     this.car.rotation.z = -pitch;
     const fcS = cs - 28;
-    this.followCar.position = W({ s: fcS, y: cy, z: -fcS * ANCHORS.tanGrade });
+    const fc = onElm(fcS, cy - env.yTrack, curve);
+    this.followCar.position = W({ s: fc.s, y: env.yTrack + fc.y, z: -fcS * ANCHORS.tanGrade });
     this.followCar.rotation.z = -pitch;
+    this.followCar.rotation.y = fc.psi;
     const offsets: [number, number][] = [
       [-9, 9],
       [-9, -9],
@@ -1057,8 +1093,10 @@ export class PlazaScene {
     this.bikes.forEach((b, i) => {
       const [ds, dy] = offsets[i]!;
       const s = rear.s + ds;
-      b.position = W({ s, y: cy + dy, z: -s * ANCHORS.tanGrade });
+      const q = onElm(s, cy + dy - env.yTrack, curve);
+      b.position = W({ s: q.s, y: env.yTrack + q.y, z: -s * ANCHORS.tanGrade });
       b.rotation.z = -pitch;
+      b.rotation.y = q.psi;
     });
     this.placeHeadMarks(st, frame);
     for (const b of this.bodyMeshes) {
@@ -1067,6 +1105,7 @@ export class PlazaScene {
     }
     const shift = station(frame);
     for (const w of [...this.woundNodes, ...this.fragNodes]) {
+      if (w.node.name === "retroproiezione") continue; // retta nella piazza, non segue l'auto
       const d = shift - station(w.frame);
       w.node.position.x = d;
       w.node.position.y = -d * ANCHORS.tanGrade;
@@ -1094,10 +1133,11 @@ export class PlazaScene {
       const nose = MeshBuilder.CreateCylinder("volto", { diameterTop: 0, diameterBottom: 0.12, height: 0.18, tessellation: 8 }, this.scene);
       nose.material = this.mat("volto", "#d6c3a8", 0.7);
       this.headMarks = { entry: mk("foro d'ingresso", new Color3(1, 0.3, 0.2), 0.07), exit: mk("foro d'uscita", new Color3(0.3, 1, 0.4), 0.12), nose };
+      for (const m of [this.headMarks.entry, this.headMarks.exit, nose]) m.parent = this.carFrame;
     }
     const tp = st.terminal;
     const pose = { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg };
-    const c = capoPoint(frame, st.env);
+    const c = capoCar(frame, st.env);
     const center = { s: c.s + 0.05, y: c.y, z: c.z };
     const r = 0.31;
     const { entry, exit } = anatomicalDirs(pose, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT);
@@ -1115,7 +1155,7 @@ export class PlazaScene {
   }
 
   private defaultEnvForBuild() {
-    return this.state?.env ?? { fps: 18.3, v0: 2160, tempF: 65, pressureInHg: 29.35, windMph: 16, windFromDeg: 250, elmAzimuthDeg: 240, boltMinS: 2.3, hRef: 4, headUp: 0.85, yTrack: 1.6, connallyFwd: 2, connallyLat: -0.5, connallyDn: 0.35, foliageScale: 1, curbS: 420, curbY: -20, toleranceIn: 8, daltexS: -90, daltexY: 8, daltexZ: 24, tagueS: 460, tagueY: -70, tagueZ: 2, slumpFrame: 290, slumpLeft: 0.9, slumpDown: 1.0 };
+    return this.state?.env ?? { fps: 18.3, v0: 2160, tempF: 65, pressureInHg: 29.35, windMph: 16, windFromDeg: 250, elmAzimuthDeg: 212.5, boltMinS: 2.3, hRef: 4, headUp: 0.85, yTrack: 1.6, connallyFwd: 2, connallyLat: -0.5, connallyDn: 0.35, foliageScale: 1, curbS: 420, curbY: -20, toleranceIn: 8, daltexS: -90, daltexY: 8, daltexZ: 24, tagueS: 460, tagueY: -70, tagueZ: 2, slumpFrame: 290, slumpLeft: 0.9, slumpDown: 1.0 };
   }
 
   /** Mesh unitaria per una forma: le dimensioni reali si applicano in placeShape. */
@@ -1220,6 +1260,7 @@ export class PlazaScene {
     const addWounds = (traces: BodyTrace[], color: Color3) => {
       for (const tr of traces) {
         const node = new TransformNode(`ferite Z${tr.frame}`, scene);
+        node.parent = this.carFrame;
         for (const p of tr.passages) {
           const e = MeshBuilder.CreateSphere("entrata", { diameter: 0.16, segments: 8 }, scene);
           e.position = W(p.entry);
@@ -1335,6 +1376,7 @@ export class PlazaScene {
     for (const f of st.fragments) {
       if ((f.side === "a" && st.show === "b") || (f.side === "b" && st.show === "a")) continue;
       const node = new TransformNode(`frammenti Z${f.frame}`, this.scene);
+      node.parent = this.carFrame;
       for (const fr of f.run.fragments) {
         const col = colors[fr.outcome] ?? new Color3(1, 1, 1);
         if (fr.path.length > 1) {

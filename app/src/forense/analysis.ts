@@ -9,7 +9,7 @@
  *  3. Sensibilità: un parametro alla volta, punto medio d'impatto dei frammenti sul vetro.
  */
 import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
-import { capoPoint, evaluateThesis, plazaOf, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
+import { capoCar as capoPoint, carToWorld, dirToCar, evaluateThesis, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
 import { buildingBoxes } from "./obstacles.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg, sprayAxis } from "./head.ts";
 import { terrainZ } from "./terrain.ts";
@@ -76,12 +76,16 @@ function firstObstacle(from: Vec, dir: Vec, env: Environment, maxFt = 1200): Bac
 export function backProject(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, seed = 5): BackProjection {
   const g = carGlass(shot.frame, env, tp);
   const plaza = plazaOf(env);
-  const head = capoPoint(shot.frame, env);
-  const mark = g.crack;
-  const toMark = norm(sub(mark, head));
-  const back = { s: -toMark.s, y: -toMark.y, z: -toMark.z };
+  // Deviazione nel sistema dell'auto; retta all'indietro e ostacoli nella piazza.
+  const headCar = capoPoint(shot.frame, env);
+  const markCar = g.crack;
+  const toMark = norm(sub(markCar, headCar));
   const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
-  const bulletDir = norm(last);
+  const bulletDir = norm(dirToCar(shot.frame, env, last));
+  const head = carToWorld(shot.frame, env, headCar);
+  const mark = carToWorld(shot.frame, env, markCar);
+  const toMarkW = norm(sub(mark, head));
+  const back = { s: -toMarkW.s, y: -toMarkW.y, z: -toMarkW.z };
   const deflection = deg(Math.acos(Math.max(-1, Math.min(1, dot(bulletDir, toMark)))));
   const azB = Math.atan2(bulletDir.y, bulletDir.s);
   const azM = Math.atan2(toMark.y, toMark.s);
@@ -219,7 +223,8 @@ export function poseSearch(shot: ShotResult, env: Environment, tp: TerminalParam
   const c = capoPoint(shot.frame, env);
   const center = { s: c.s + 0.05, y: c.y, z: c.z };
   const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
-  const bd = norm(last);
+  const bd = norm(dirToCar(shot.frame, env, last));
+  const targetCar = worldToCar(shot.frame, env, shot.target);
   const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
   const yaws: number[] = [];
   const pitches: number[] = [];
@@ -229,7 +234,7 @@ export function poseSearch(shot: ShotResult, env: Environment, tp: TerminalParam
   for (const pitch of pitches) {
     for (const yaw of yaws) {
       const pose = { yawDeg: yaw, pitchDeg: pitch, rollDeg: tp.headRollDeg };
-      const entryDeg = entryMismatchDeg(bd, shot.target, center, 0.31, pose, anat);
+      const entryDeg = entryMismatchDeg(bd, targetCar, center, 0.31, pose, anat);
       const ax = sprayAxis(bd, pose, tp.sprayWeight, anat);
       // intersezione dell'asse con il piano del vetro
       const dn = ax.s * g.n.s + ax.z * g.n.z;
@@ -343,7 +348,8 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
   const center = { s: c.s + 0.05, y: c.y, z: c.z };
   const cy = carCenterY(env);
   const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
-  const bd = norm(last);
+  const bd = norm(dirToCar(shot.frame, env, last));
+  const targetCar = worldToCar(shot.frame, env, shot.target);
   const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
   const pose = { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg };
   const axis = sprayAxis(bd, pose, tp.sprayWeight, anat);
@@ -355,7 +361,7 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
   const aheadFt = toMark.s;
   const markLat = g.crack.y - cy;
   const headLat = center.y - cy;
-  const entryNow = entryMismatchDeg(bd, shot.target, center, 0.31, pose, anat);
+  const entryNow = entryMismatchDeg(bd, targetCar, center, 0.31, pose, anat);
   const levers: DirectionLever[] = [];
 
   // 1. Presidente più a sinistra (verso il centro dell'auto): la testa che serve perché la rosa arrivi alla traccia.
@@ -378,7 +384,7 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
     const d = Math.abs(a - need);
     if (d < bestYaw.d) bestYaw = { yaw: y, d };
   }
-  const entryYaw = entryMismatchDeg(bd, shot.target, center, 0.31, { ...pose, yawDeg: bestYaw.yaw }, anat);
+  const entryYaw = entryMismatchDeg(bd, targetCar, center, 0.31, { ...pose, yawDeg: bestYaw.yaw }, anat);
   levers.push({
     label: `Rotazione della testa (piega ${it(tp.sprayWeight, 2)})`,
     needs: `${bestYaw.yaw > 0 ? "verso sinistra" : "verso destra"} di ${Math.abs(bestYaw.yaw)}°`,
@@ -392,7 +398,7 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
     for (let w = 0; w <= 1.0001; w += 0.05) {
       const a = azOf(sprayAxis(bd, { ...pose, yawDeg: y }, w, anat));
       if (Math.abs(a - need) > 2) continue;
-      const e = entryMismatchDeg(bd, shot.target, center, 0.31, { ...pose, yawDeg: y }, anat);
+      const e = entryMismatchDeg(bd, targetCar, center, 0.31, { ...pose, yawDeg: y }, anat);
       if (!best || e < best.entry) best = { yaw: y, w, entry: e };
     }
   }
@@ -407,10 +413,10 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
 
   // 4. Assetto dell'auto: muso ruotato verso destra rispetto all'asse di Elm.
   levers.push({
-    label: "Auto non parallela a Elm",
-    needs: `muso ${gap > 0 ? "verso destra" : "verso sinistra"} di ~${it(Math.abs(gap))}° rispetto alla strada`,
+    label: "Auto non parallela alla sua corsia",
+    needs: `muso ${gap > 0 ? "verso destra" : "verso sinistra"} di altri ~${it(Math.abs(gap))}° rispetto alla strada`,
     closesDeg: gap,
-    cost: "la ricostruzione tiene l'auto parallela all'asse di Elm; una deviazione di più di pochi gradi a 11 mph andrebbe vista nel filmato",
+    cost: "l'auto segue già la curva vera di Elm (rotta della corsia al fotogramma); uno sbandamento di più di pochi gradi a 11 mph andrebbe visto nel filmato",
   });
 
   return {

@@ -42,6 +42,15 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Larghezza 64 in e altezza 24 in lungo l'inclinazione (grezzo meno i bordi). Bordo superiore e linea di cintura fissi: l'altezza dà l'inclinazione (~47° dalla verticale). Intervallo provato 60–66 × 17,4–28 in nell'analisi dello scarto.",
   },
   {
+    id: "elmcurve",
+    title: "Elm Street: curva doppia, rotta ~212° nel tratto degli spari",
+    what: "Asse stradale di Elm Street in OpenStreetMap (vie 143940200, 102686403, 102686354, 9991197): da Houston la strada va verso sud-ovest (~235°), piega a sinistra fino a ~212° e poi a destra fino a ~255° verso il sottopasso. Dealey Plaza è un monumento storico nazionale: la carreggiata è quella del 1963.",
+    status: "misto",
+    source: "© OpenStreetMap contributors, ODbL; posa sulla curva con le distanze del rilievo FBI a Z225 e Z313",
+    url: "https://www.openstreetmap.org/copyright",
+    use: "Posizione laterale e rotta dell'auto a ogni fotogramma (corsia 3,1 ft a destra dell'asse OSM); azimut della corda Z225–Z313 per sole e vento (212,5°). Controllo: la finestra ricavata cade a 0,7 ft da quella del banco; le misure del rilievo a Z161, Z207 e Z210 migliorano.",
+  },
+  {
     id: "seating",
     title: "Posti: Presidente all'estrema destra, strapuntino destro a 6 in dalla porta",
     what: "«Il Presidente sedeva all'estrema destra»; «il bordo destro dello strapuntino in cui sedeva il Governatore è a 6 pollici dalla porta destra»; il Governatore sedeva subito davanti al Presidente; entrambi eretti (busto con corsetto il Presidente, poco spazio per le gambe il Governatore). CE 697.",

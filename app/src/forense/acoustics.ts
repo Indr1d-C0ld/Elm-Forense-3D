@@ -12,7 +12,7 @@
  * Livelli e soglie sono stime di letteratura generale, non misure fatte a Dealey Plaza.
  * Le posizioni dei testimoni sono schematiche salvo dove indicato.
  */
-import { ANCHORS, capoPoint, dorsoPoint, anteriorePoint, footprintOf, station, type Environment, type Plaza, type ShotResult, type Vec } from "./model.ts";
+import { ANCHORS, capoPoint, carToWorld, dorsoCar, dorsoPoint, anteriorePoint, footprintOf, station, type Environment, type Plaza, type ShotResult, type Vec } from "./model.ts";
 
 export type ArrivalKind = "schiocco" | "volata" | "eco schiocco" | "eco volata";
 
@@ -292,8 +292,8 @@ export function witnesses(plaza: Plaza, env: Environment, frame: number): Witnes
     { id: "zapruder", label: "Zapruder, piedistallo", pos: plaza.camera.pos, source: "banco", note: "posizione della cinepresa del banco (vincolo laser 71 ft)" },
     { id: "jfk", label: "Posteriore destro (JFK)", pos: ear(capoPoint(frame, env), 0), source: "banco" },
     { id: "connally", label: "Strapuntino destro (Connally)", pos: ear(anteriorePoint(frame, env), env.headUp), source: "banco" },
-    { id: "autista", label: "Autista", pos: ear({ ...dorsoPoint(frame, env), s: dorsoPoint(frame, env).s + 4.6, y: dorsoPoint(frame, env).y - 3.7 }, env.headUp - 0.3), source: "schema" },
-    { id: "scorta", label: "Agenti sull'auto di scorta", pos: { s: station(frame) - 26, y: 4, z: street(station(frame) - 26) + 7 }, source: "schema" },
+    { id: "autista", label: "Autista", pos: ear(carToWorld(frame, env, { ...dorsoCar(frame, env), s: dorsoCar(frame, env).s + 4.6, y: dorsoCar(frame, env).y - 3.7 }), env.headUp - 0.3), source: "schema" },
+    { id: "scorta", label: "Agenti sull'auto di scorta", pos: carToWorld(frame, env, { ...dorsoCar(frame, env), s: dorsoCar(frame, env).s - 26, y: 4, z: street(station(frame) - 26) + 7 }), source: "schema" },
     { id: "newman", label: "Famiglia Newman, cordolo nord", pos: g(238, 27, 4.5), source: "schema" },
     { id: "moorman", label: "Moorman e Hill, prato sud", pos: g(236, -30, 5), source: "schema" },
     { id: "brennan", label: "Brennan, muretto Houston/Elm", pos: g(-5, -32, 7.5), source: "schema" },

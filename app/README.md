@@ -51,6 +51,38 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 
 Il banco lavora in piedi: `s` corre lungo Elm dalla stazione C, `y` punta verso il knoll, `z` verso l'alto. Visto dall'alto, `y` sta a destra di `s`. Per non ottenere la piazza specchiata, la conversione nel mondo di Babylon (sinistrorso, con y in alto) è `x = s, y = z, z = −y`.
 
+### Curva di Elm Street
+
+`src/forense/elmcurve.ts`. Fino al 2 dicembre 2026 il banco trattava Elm come una retta: la corda fra le posizioni dell'auto a Z225 e Z313, ricavate dal rilievo FBI. La strada vera è una curva doppia. Lascia Houston verso sud-ovest (rotta ~235°), piega a sinistra fino a ~212° nel tratto degli spari, poi a destra fino a ~255° verso il sottopasso.
+
+- **Fonte del tracciato**: asse stradale di Elm Street in [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, ODbL), vie 143940200, 102686403, 102686354 e 9991197. Dealey Plaza è un monumento storico nazionale e la carreggiata è quella del 1963.
+- **Posa sul rilievo**: le due misure del rilievo (distanze e angoli dalla finestra a Z225 e Z313) fissano la corsia sulla curva, 3,1 ft a destra dell'asse OSM. Controllo: la finestra (angolo SE del deposito in OSM, 5 ft verso ovest) cade a 0,7 ft da quella che il banco ricava con la strada dritta.
+- **Controlli indipendenti**: le misure del rilievo non usate per tarare il banco migliorano tutte.
+
+| Controllo | Misura | Retta | Curva |
+|---|---|---|---|
+| Distanza a Z161 | 137,4 ft | 135,62 | **136,98** |
+| Angolo a Z161 | 26,967° | 27,419 | **27,125** |
+| Distanza a Z207 | 174,9 ft | 174,09 | 174,15 |
+| Angolo a Z210 | 21,567° | 21,583 | 21,578 |
+
+- **Nel modello**: due sistemi di riferimento (`model.ts`). Corpi, parabrezza e abitacolo stanno nel sistema dell'auto, che procede lungo +s come prima. I bersagli dei colpi, i testimoni e la scena stanno nella piazza, dove l'auto è spostata di lato e ruotata della rotta della curva. I percorsi dei proiettili passano dalla piazza all'auto istante per istante (`approach` in `body.ts`). La curva si spegne nel banco con «Curva di Elm» = 0.
+- **Rotta dell'auto rispetto alla retta**: ~11° a destra a Z161, ~6° a Z210, ~3° a Z225, ~2° a Z313. Lo scarto laterale è ~8 ft a Z161 e meno di 1 ft fra Z210 e Z313.
+- **Azimut di Elm**: la corda Z225–Z313 ha rotta 212,5°, non 240° come nel valore precedente. L'azimut orienta sole, ombre e vento; il vento sul colpo mancato passa da 2,1 a 4,6 MOA. Chi aveva salvato 240° nel browser viene portato al nuovo valore.
+- **Scena 3D**: Elm, marciapiedi, corsie, lampioni, pubblico lungo Elm e terreno ai lati seguono la curva. L'auto, i corpi, le ferite e i frammenti sono posati sulla curva con la rotta della corsia. Il resto della piazza (Houston, Main, edifici, staccionata, pergola) resta uno schema nel sistema del banco.
+
+Effetti principali (tesi A):
+
+| | Retta | Curva |
+|---|---|---|
+| Indice tesi A / tesi B | 85 / 77 | **82 / 75** |
+| Ingresso nel dorso del Governatore, a destra della linea mediana (giacca: 7 ¼ in) | 4,4 in | 1,5 in |
+| Perdita di velocità nel torace del Governatore (prove: ~400 ft/s) | 373 ft/s | 430 ft/s |
+| Deviazione dedotta sull'osso del polso per arrivare alla coscia | ~24° | ~14° |
+| Scarto di direzione dei frammenti verso la traccia sul parabrezza | 22,0° | 19,9° |
+
+**Lettura**: a Z210 l'auto è ruotata di ~6° verso destra rispetto alla retta, quindi il proiettile dal deposito attraversa l'abitacolo un po' più da destra verso sinistra. Con la postura del Governatore stimata sulla retta (busto 15° a destra, 5° indietro) il proiettile entra nel dorso più vicino alla linea mediana. Per tornare ai 7 ¼ in della giacca servirebbe un Governatore più girato, oppure seduto ~5 in più a sinistra (la larghezza dello strapuntino è uno schema). Polso e coscia diventano invece più facili, e la direzione dei frammenti verso il parabrezza migliora di 2°.
+
 ## Resa grafica
 
 - **Luce**: sole calcolato per l'ora scelta, ombre a cascata, luce ambientale ricavata dal cielo (sonda cubica che illumina i materiali PBR), occlusione ambientale (SSAO2), tone mapping ACES.

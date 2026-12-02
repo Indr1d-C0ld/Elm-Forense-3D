@@ -13,10 +13,12 @@
  *    passeggiata casuale nel tessuto più un salto a ogni strato d'osso, e si valuta col Monte Carlo.
  * Nessuna ferita è simulata: entrate, uscite, velocità ed energia ceduta.
  */
+// Corpi, parabrezza e abitacolo stanno nel sistema dell'auto: i punti d'ancoraggio sono quelli «Car».
 import {
-  anteriorePoint,
-  capoPoint,
-  dorsoPoint,
+  anterioreCar as anteriorePoint,
+  capoCar as capoPoint,
+  carPose,
+  dorsoCar as dorsoPoint,
   station,
   type Environment,
   type ShotResult,
@@ -710,17 +712,30 @@ interface Start {
 /** Percorso fino al primo ingresso in un corpo, nel riferimento dell'auto. */
 function approach(shot: ShotResult, env: Environment, parts: Part[], tp: TerminalParams): Start {
   const sImpact = station(shot.frame);
-  const carShift = (t: number) => station(shot.frame + (t - shot.tof) * env.fps) - sImpact;
+  // Dalla piazza al sistema dell'auto al fotogramma d'impatto: a ogni istante l'auto sta sulla curva di Elm con la
+  // sua rotta; il punto si riporta rispetto all'auto di quell'istante e poi all'auto del fotogramma d'impatto.
+  const impact = carPose(shot.frame, env);
+  const toCar = (t: number, p: Vec): Vec => {
+    const pose = carPose(shot.frame + (t - shot.tof) * env.fps, env);
+    const dx = p.s - pose.world.s;
+    const dy = p.y - pose.world.y;
+    const c = Math.cos(-pose.psi);
+    const sn = Math.sin(-pose.psi);
+    return { s: impact.car.s + dx * c - dy * sn, y: impact.car.y + dx * sn + dy * c, z: impact.car.z + (p.z - pose.world.z) };
+  };
   const pts: { t: number; p: Vec; v: number }[] = [];
   for (const smp of shot.samples) {
     if (smp.t > shot.tof) break;
     pts.push({ t: smp.t, p: smp.pos, v: Math.hypot(smp.vel.s, smp.vel.y, smp.vel.z) });
   }
   pts.push({ t: shot.tof, p: shot.target, v: shot.impactSpeed });
-  const car = pts.map(({ t, p, v }) => ({ t, v, p: { s: p.s - carShift(t), y: p.y, z: p.z } }));
+  const car = pts.map(({ t, p, v }) => ({ t, v, p: toCar(t, p) }));
   // Velocità dell'auto nel punto d'impatto: la direzione relativa all'auto ne tiene conto.
   const seg = env.fps * (station(shot.frame + 0.5) - station(shot.frame - 0.5));
-  const last = shot.samples[shot.samples.length - 1]?.vel ?? { s: 1, y: 0, z: 0 };
+  const lastW = shot.samples[shot.samples.length - 1]?.vel ?? { s: 1, y: 0, z: 0 };
+  const cI = Math.cos(-impact.psi);
+  const sI = Math.sin(-impact.psi);
+  const last = { s: lastW.s * cI - lastW.y * sI, y: lastW.s * sI + lastW.y * cI, z: lastW.z };
   const rel = { s: last.s - seg, y: last.y, z: last.z };
   const rl = Math.hypot(rel.s, rel.y, rel.z) || 1;
   const relDir = { s: rel.s / rl, y: rel.y / rl, z: rel.z / rl };

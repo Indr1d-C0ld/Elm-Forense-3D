@@ -1,5 +1,6 @@
 /** Quota del terreno nel sistema del banco (senza dipendenze dalla grafica, usabile nei worker). */
 import { ANCHORS } from "./model.ts";
+import { elmAtChord } from "./elmcurve.ts";
 
 export const STREET_HALF = 20;
 
@@ -9,8 +10,10 @@ export function smooth(e0: number, e1: number, x: number) {
 }
 
 /** Quota del terreno nel sistema del banco. Elm è un piano inclinato; il knoll è uno schema. */
-export function terrainZ(s: number, y: number, overpassS: number): number {
+export function terrainZ(s: number, y0: number, overpassS: number): number {
   const street = -s * ANCHORS.tanGrade;
+  // distanza dall'asse della strada curva (Elm segue la curva vera; il resto della piazza è uno schema)
+  const y = y0 - elmAtChord(s).y;
   if (Math.abs(y) <= STREET_HALF + 6) return street;
   if (y > 0) {
     const knollTop = 4;

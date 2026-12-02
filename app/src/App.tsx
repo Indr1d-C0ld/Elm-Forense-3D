@@ -168,7 +168,8 @@ export function App() {
           b?: Thesis;
           frame?: number;
         };
-        if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env });
+        // Fino al 2 dicembre 2026 l'azimut di Elm predefinito era 240°: la corda vera (OpenStreetMap) è ~212,5°.
+        if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env, ...(saved.env.elmAzimuthDeg === 240 ? { elmAzimuthDeg: DEFAULT_ENV.elmAzimuthDeg } : {}) });
         if (saved.a?.shots?.length) setThesisA(saved.a);
         if (saved.b?.shots?.length) setThesisB(saved.b);
         if (typeof saved.frame === "number") setFrame(saved.frame);
@@ -774,7 +775,8 @@ export function App() {
               <Field label="Pressione" unit="inHg" value={env.pressureInHg} step={0.01} onChange={(pressureInHg) => patchEnv({ pressureInHg })} />
               <Field label="Vento" unit="mph" value={env.windMph} step={1} min={0} max={40} onChange={(windMph) => patchEnv({ windMph })} />
               <Field label="Vento da" unit="°" value={env.windFromDeg} step={5} onChange={(windFromDeg) => patchEnv({ windFromDeg })} />
-              <Field label="Azimut di Elm" unit="°" value={env.elmAzimuthDeg} step={1} onChange={(elmAzimuthDeg) => patchEnv({ elmAzimuthDeg })} />
+              <Field label="Azimut di Elm (corda Z225–Z313)" unit="°" value={env.elmAzimuthDeg} step={0.5} onChange={(elmAzimuthDeg) => patchEnv({ elmAzimuthDeg })} />
+              <Field label="Curva di Elm (1 = vera, 0 = retta)" unit="" value={env.elmCurve ?? 1} step={1} min={0} max={1} onChange={(elmCurve) => patchEnv({ elmCurve })} />
               <Field label="Soglia otturatore" unit="s" value={env.boltMinS} step={0.1} min={0.5} max={6} onChange={(boltMinS) => patchEnv({ boltMinS })} />
               <Field label="Quota del dorso" unit="ft" value={env.hRef} step={0.1} onChange={(hRef) => patchEnv({ hRef })} />
               <Field label="Capo sopra il dorso" unit="ft" value={env.headUp} step={0.05} onChange={(headUp) => patchEnv({ headUp })} />

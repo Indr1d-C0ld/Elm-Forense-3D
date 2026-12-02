@@ -12,7 +12,7 @@ import { TERMINAL_DEFAULTS, connallyCheck, connallySequence, deduceWrist, fragme
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
 import { EVIDENCE_REF } from "./evidence.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg } from "./head.ts";
-import { capoPoint } from "./model.ts";
+import { capoCar as capoPoint, dirToCar, worldToCar } from "./model.ts";
 import {
   ANCHORS,
   PUBLISHED,
@@ -201,9 +201,9 @@ export function rateThesis(
     );
     if (shot.aim === "capo") {
       const c0 = capoPoint(shot.frame, env);
-      const v = shot.samples[shot.samples.length - 1]?.vel ?? { s: 1, y: 0, z: 0 };
+      const v = dirToCar(shot.frame, env, shot.samples[shot.samples.length - 1]?.vel ?? { s: 1, y: 0, z: 0 });
       const vl = Math.hypot(v.s, v.y, v.z) || 1;
-      const mis = entryMismatchDeg({ s: v.s / vl, y: v.y / vl, z: v.z / vl }, shot.target, { s: c0.s + 0.05, y: c0.y, z: c0.z }, 0.31, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT);
+      const mis = entryMismatchDeg({ s: v.s / vl, y: v.y / vl, z: v.z / vl }, worldToCar(shot.frame, env, shot.target), { s: c0.s + 0.05, y: c0.y, z: c0.z }, 0.31, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT);
       c.push(
         crit({
           group: tag,
