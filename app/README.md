@@ -81,6 +81,8 @@ Effetti principali (tesi A):
 | Deviazione dedotta sull'osso del polso per arrivare alla coscia | ~24° | ~14° |
 | Scarto di direzione dei frammenti verso la traccia sul parabrezza | 22,0° | 19,9° |
 
+Questi effetti sono calcolati con la postura del Governatore stimata sulla retta. La postura ristimata con la curva riporta gli indici a 85 e 77: vedi «Postura del Governatore».
+
 **Lettura**: a Z210 l'auto è ruotata di ~6° verso destra rispetto alla retta, quindi il proiettile dal deposito attraversa l'abitacolo un po' più da destra verso sinistra. Con la postura del Governatore stimata sulla retta (busto 15° a destra, 5° indietro) il proiettile entra nel dorso più vicino alla linea mediana. Per tornare ai 7 ¼ in della giacca servirebbe un Governatore più girato, oppure seduto ~5 in più a sinistra (la larghezza dello strapuntino è uno schema). Polso e coscia diventano invece più facili, e la direzione dei frammenti verso il parabrezza migliora di 2°.
 
 ## Resa grafica
@@ -371,11 +373,28 @@ Dal Rapporto Warren (cap. III):
 Nel modello:
 - **Torace**: è ora ellittico (~14 × 8 in, due capsule affiancate). Prima era un cilindro di 9 in, troppo stretto.
 - **Ferita al dorso**: il punto «anteriore» del banco è la ferita; la linea mediana sta 7 ¼ in più a sinistra.
-- **Posizione laterale**: è ricavata dallo strapuntino con una larghezza di sedile schematica (18 in). La ferita sta 0,1 ft a destra del dorso del Presidente; l'intervallo plausibile è 0–0,35 ft. Il valore di partenza del banco Elm (0,5 ft a sinistra) è incompatibile con queste misure: con esso il proiettile manca il torace in ogni postura.
+- **Posizione laterale**: lo strapuntino ha il bordo destro a 6 in dalla porta, ma la larghezza non è documentata (schema: 18 in). Con la strada dritta la ferita stava 0,1 ft a destra del dorso del Presidente. Con la curva di Elm è ristimata insieme alla postura: 0,2 ft a sinistra, cioè linea mediana ~17 in a destra dell'asse dell'auto, ~3,6 in a sinistra del centro schematico dello strapuntino (vedi sotto). Il valore di partenza del banco Elm (0,5 ft a sinistra) è incompatibile con queste misure: con esso il proiettile manca il torace in ogni postura.
 - **Postura**: rotazione e inclinazione del busto attorno alle anche, nel Banco o con un clic sulla mappa "Postura del Governatore al colpo al dorso".
 - **Criteri**: declinazione rispetto al corpo, ingresso a destra della mediana, uscita sotto il capezzolo destro, polso e coscia. Polso e coscia sono volumi schematici, quindi al massimo "bordo".
 
-Risultato: con il Governatore girato di ~15–25° a destra e inclinato ~5° all'indietro, la declinazione rispetto al corpo è 26–26,5° (25° documentati), l'ingresso 4,4–5,0 in a destra della mediana (7 ¼ dalla giacca) e l'uscita ~2 in a destra, sotto il capezzolo destro. Seduto dritto la declinazione resta ~22°. È la combinazione indicata dalla Commissione (girato a destra, forse inclinato all'indietro). Le due tesi non si distinguono qui: in entrambe il colpo al dorso viene dalla finestra. Il proiettile, dopo il torace, nel modello prosegue verso l'agente seduto davanti invece di fermarsi su polso e coscia, perché quei volumi sono schematici. Le valutazioni salvate nel browser sono ripartite dai nuovi valori predefiniti (chiave di salvataggio v2).
+**Ristima con la curva di Elm** (dicembre 2026). Con l'auto sulla curva vera, a Z210 il proiettile attraversa l'abitacolo ~6° più da destra verso sinistra. Con i vecchi valori entrava nel dorso a 1,5 in dalla mediana. Una ricerca congiunta su posizione laterale (−0,6…+0,4 ft), rotazione (0–60°) e inclinazione (−5…25°) per le due tesi mostra che:
+- la rotazione del busto conta poco (15–30° quasi equivalenti);
+- conta la posizione sullo strapuntino: il miglior accordo sta fra 0,15 e 0,3 ft a sinistra del dorso del Presidente.
+
+Valori predefiniti ora: **ferita 0,2 ft a sinistra, busto 20° a destra, 5° indietro**. Più a sinistra la tesi B guadagna punti solo perché un criterio non si può più calcolare, quindi quei valori sono scartati.
+
+| | Strada dritta, vecchi valori | Curva, vecchi valori | Curva, ristima |
+|---|---|---|---|
+| Indice tesi A / B | 85 / 77 | 82 / 75 | **85 / 77** |
+| Monte Carlo, tesi chiuse su 200 | ~155 | — | 161 / 162 |
+| Tesi A: declinazione nel corpo, ingresso, uscita | 26,5°, 4,4 in, 2,2 in | 26,2°, 1,5 in, −1,7 in | **26,0°, 5,4 in, 2,1 in** |
+| Tesi A: perdita nel torace (prove ~400) | 373 ft/s | 430 ft/s | 375 ft/s |
+| Tesi A: gambe e deviazione sul polso dedotte | 2° / 10°, ~24° | 8° / 10°, ~14° | 0° / 10°, ~21° |
+| Tesi B: declinazione, ingresso, uscita | 25,2°, 4,3 in, 2,4 in | 25,1°, 2,9 in, 0,7 in | 24,9°, 5,6 in, 4,4 in |
+
+Nella tesi B (colpo al dorso a Z223) il proiettile ora sfiora il torace del Governatore: perde solo ~100 ft/s. La postura delle gambe dedotta esce dai limiti (ginocchia alzate di 20°, deviazione ~22°).
+
+Risultato con la strada dritta (valori precedenti): con il Governatore girato di ~15–25° a destra e inclinato ~5° all'indietro, la declinazione rispetto al corpo è 26–26,5° (25° documentati), l'ingresso 4,4–5,0 in a destra della mediana (7 ¼ dalla giacca) e l'uscita ~2 in a destra, sotto il capezzolo destro. Seduto dritto la declinazione resta ~22°. È la combinazione indicata dalla Commissione (girato a destra, forse inclinato all'indietro). Le due tesi non si distinguono qui: in entrambe il colpo al dorso viene dalla finestra. Il proiettile, dopo il torace, nel modello prosegue verso l'agente seduto davanti invece di fermarsi su polso e coscia, perché quei volumi sono schematici. Le valutazioni salvate nel browser sono ripartite dai nuovi valori predefiniti (chiave di salvataggio v2).
 
 ## Polso e coscia del Governatore
 

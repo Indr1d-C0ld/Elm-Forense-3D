@@ -91,14 +91,17 @@ export const DEFAULT_ENV: Environment = {
   headUp: 0.85,
   yTrack: 1.6,
   connallyFwd: 2,
-  // Ferita al dorso del Governatore rispetto al dorso del Presidente: ricavata dallo strapuntino (bordo destro a 6 in dalla porta, larghezza schematica) e dal foro della giacca (7 ¼ in a destra della mediana). Intervallo plausibile 0–0,35 ft.
-  connallyLat: 0.1,
+  // Ferita al dorso del Governatore rispetto al dorso del Presidente. Con la curva di Elm (dicembre 2026) è ristimata
+  // insieme alla postura: −0,2 ft, cioè linea mediana ~17 in a destra dell'asse dell'auto, ~3,6 in più a sinistra
+  // del centro schematico dello strapuntino (bordo destro a 6 in dalla porta, larghezza non documentata). Prima: 0,1.
+  connallyLat: -0.2,
   connallyDn: 0.35,
   slumpFrame: 290,
   slumpLeft: 0.9,
   slumpDown: 1.0,
   // Postura stimata: miglior accordo con declinazione, ingresso e uscita documentati (Frazier: «girato leggermente a destra»; Rapporto: forse inclinato all'indietro).
-  connallyYawDeg: 15,
+  // Ristimata con la curva di Elm per entrambe le tesi: 20° a destra, 5° indietro (prima 15°).
+  connallyYawDeg: 20,
   connallyLeanDeg: 5,
   connallyWoundRightIn: 7.25,
   foliageScale: 1,

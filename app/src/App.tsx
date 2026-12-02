@@ -169,7 +169,13 @@ export function App() {
           frame?: number;
         };
         // Fino al 2 dicembre 2026 l'azimut di Elm predefinito era 240°: la corda vera (OpenStreetMap) è ~212,5°.
-        if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env, ...(saved.env.elmAzimuthDeg === 240 ? { elmAzimuthDeg: DEFAULT_ENV.elmAzimuthDeg } : {}) });
+        // Valori predefiniti cambiati nel dicembre 2026 (curva di Elm): chi li aveva salvati invariati passa ai nuovi.
+        const old = saved.env;
+        const migrate = {
+          ...(old?.elmAzimuthDeg === 240 ? { elmAzimuthDeg: DEFAULT_ENV.elmAzimuthDeg } : {}),
+          ...(old?.connallyLat === 0.1 && (old.connallyYawDeg ?? 15) === 15 ? { connallyLat: DEFAULT_ENV.connallyLat, connallyYawDeg: DEFAULT_ENV.connallyYawDeg } : {}),
+        };
+        if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env, ...migrate });
         if (saved.a?.shots?.length) setThesisA(saved.a);
         if (saved.b?.shots?.length) setThesisB(saved.b);
         if (typeof saved.frame === "number") setFrame(saved.frame);

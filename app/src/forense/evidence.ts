@@ -75,7 +75,7 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "misto",
     source: WCR3,
     url: WCR3_URL,
-    use: "Postura stimata dalla ricerca rotazione × inclinazione: 15° a destra, 5° all'indietro (valori predefiniti). Posizione laterale ricavata dallo strapuntino (larghezza schematica): ferita 0,1 ft a destra del dorso del Presidente, intervallo plausibile 0–0,35 ft.",
+    use: "Postura e posizione stimate insieme, con l'auto sulla curva vera di Elm, per entrambe le tesi: busto 20° a destra, 5° all'indietro; ferita 0,2 ft a sinistra del dorso del Presidente, cioè linea mediana ~17 in a destra dell'asse dell'auto (~3,6 in a sinistra del centro schematico dello strapuntino). Ingresso risultante ~5,5 in a destra della mediana contro i 7 ¼ della giacca.",
   },
   {
     id: "wristthigh",
