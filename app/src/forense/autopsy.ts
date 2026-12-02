@@ -61,6 +61,30 @@ function onSphereFromBack(rightDeg: number, elevDeg: number) {
   return { F: -Math.cos(elevDeg * R) * Math.cos(rightDeg * R), R: Math.cos(elevDeg * R) * Math.sin(rightDeg * R), U: Math.sin(elevDeg * R) };
 }
 
+/**
+ * Lettura dei rapporti di Parkland (Appendice VIII del Rapporto Warren). I medici di Dallas non girarono il Presidente
+ * e non descrissero un ingresso nel capo. Descrissero una grande ferita «nella regione occipito-parietale destra»
+ * (Clark), «del cranio posteriore destro», con ossa temporale e occipitale destre mancanti e cervelletto esposto, e una
+ * piccola ferita penetrante sulla linea mediana del collo. L'unico accenno a un ingresso è nella nota di McClelland:
+ * causa di morte «ferita d'arma da fuoco della tempia sinistra», menzione isolata e di solito ritenuta un errore.
+ * Variante: grande ferita = uscita dietro a destra; ingresso = tempia sinistra. Direzioni: schema.
+ */
+export const PARKLAND = {
+  /** centro della grande ferita: a destra, 50° dietro il piano frontale, 15° sopra l'orizzontale (occipito-parietale) */
+  defectBehindDeg: 50,
+  defectElevationDeg: 15,
+  /** tempia sinistra: 55° davanti al piano frontale, a sinistra, 10° sopra l'orizzontale */
+  templeForwardDeg: 55,
+  templeElevationDeg: 10,
+};
+
+export function parklandAnatomy(): HeadAnatomy {
+  const P = PARKLAND;
+  const e = { F: Math.cos(P.templeElevationDeg * R) * Math.sin(P.templeForwardDeg * R), R: -Math.cos(P.templeElevationDeg * R) * Math.cos(P.templeForwardDeg * R), U: Math.sin(P.templeElevationDeg * R) };
+  const x = { F: -Math.cos(P.defectElevationDeg * R) * Math.sin(P.defectBehindDeg * R), R: Math.cos(P.defectElevationDeg * R) * Math.cos(P.defectBehindDeg * R), U: Math.sin(P.defectElevationDeg * R) };
+  return { entryF: e.F, entryR: e.R, entryU: e.U, exitF: x.F, exitR: x.R, exitU: x.U };
+}
+
 /** Ingresso e uscita nel sistema della testa dalle misure del referto (aboveEopCm: «leggermente sopra» o 10 cm per l'HSCA). */
 export function autopsyAnatomy(aboveEopCm: number = LANDMARKS.entryAboveEopCm, rightCm: number = AUTOPSY.head.entryRightOfEopCm): HeadAnatomy {
   const r = LANDMARKS.headRadiusCm;

@@ -487,7 +487,7 @@ const TERMINAL_FIELDS: { key: keyof TerminalParams; label: string; unit: string;
   { key: "headPitchDeg", label: "Testa: flessione (+ mento in basso)", unit: "°", step: 5 },
   { key: "headRollDeg", label: "Testa: inclinazione (+ verso la spalla sinistra)", unit: "°", step: 5 },
   { key: "sprayWeight", label: "Rosa piegata dal percorso nel cranio", unit: "0–1", step: 0.1 },
-  { key: "entryHigh", label: "Ingresso nel capo: 0 = referto di Bethesda, 1 = HSCA (Humes 1978), 2 = Humes all'HSCA 1977", unit: "", step: 1 },
+  { key: "entryHigh", label: "Ingresso nel capo: 0 = referto di Bethesda, 1 = HSCA (Humes 1978), 2 = Humes all'HSCA 1977, 3 = lettura di Parkland", unit: "", step: 1 },
   { key: "fragAtExit", label: "Rottura all'uscita dal cranio (1 = sì)", unit: "", step: 1 },
   { key: "wsWidthIn", label: "Larghezza del parabrezza (non documentata; grezzo 66 in)", unit: "in", step: 1 },
   { key: "wsHeightIn", label: "Altezza del parabrezza lungo l'inclinazione (non documentata; grezzo 30 in)", unit: "in", step: 0.5 },

@@ -322,6 +322,17 @@ Coerenza dell'ingresso (colpo alla testa a Z313):
 | Humes all'HSCA, 1977 | 36° | 1°, testa flessa di 35°, girata di 10° a destra | 1°, testa flessa di 30°, girata di 70° a sinistra |
 | HSCA (Humes in udienza, 1978) | 32° | 3°, testa piegata indietro di 30°, girata di 5° a destra | 9°, testa piegata indietro di 30°, girata di 75° a sinistra |
 
+**Lettura di Parkland** (valore 3). I [rapporti di Parkland](https://www.jfk-assassination.net/russ/jfkinfo/app8.htm) (Appendice VIII) non descrivono un ingresso nel capo: i medici non girarono il Presidente. Descrivono una grande ferita «occipito-parietale destra», dietro e a destra, con cervelletto esposto, e una piccola ferita penetrante sulla linea mediana del collo. L'unico accenno a un ingresso è la «tempia sinistra» nella nota di McClelland, menzione isolata e di solito ritenuta un errore.
+
+La variante prende la grande ferita come uscita (a destra, 50° dietro il piano frontale, 15° in alto) e la tempia sinistra come ingresso (55° davanti, 10° in alto); le direzioni sono uno schema. Con la testa girata fino a 90° da una parte o dall'altra, nessuna postura rende coerente l'ingresso:
+
+| Tesi | A testa diritta | Postura più coerente (rotazione ±90°) |
+|---|---|---|
+| Deposito | 143° | 52°, testa girata di 90° a sinistra e piegata indietro di 30° |
+| Staccionata | 130° | 41°, testa girata di 90° a destra |
+
+L'ingresso alla tempia sinistra è lontano da tutte e due le postazioni: dal deposito il proiettile arriva da dietro a destra, dalla staccionata da davanti a destra.
+
 Le versioni basse chiedono una testa flessa in avanti: 15° per il referto, 35° per Humes nel 1977. Quella alta (HSCA) chiede una testa piegata indietro di 30°. Dalla staccionata ogni versione richiede la testa girata di 70–75° verso sinistra. Il valore predefinito resta il referto di Bethesda.
 
 ## Postura della testa

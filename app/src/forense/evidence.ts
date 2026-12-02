@@ -72,6 +72,15 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Direzioni anatomiche di ingresso e uscita nel sistema della testa (autopsy.ts), con la protuberanza occipitale 10° sotto il centro del capo e il centro del difetto a destra, 10° dietro e 30° in alto (punti di repere stimati). Tre varianti dell'ingresso (parametro entryHigh): 0 = referto; 1 = gruppo HSCA, accettato da Humes in udienza nel 1978 (9,0 cm sopra la protuberanza, 1,8 cm a destra); 2 = Humes al gruppo dell'HSCA il 16 settembre 1977 («a destra e inferiore» alla protuberanza: 2 cm sotto, schema). Coerenza dell'ingresso per ogni postura; asse della rosa dei frammenti.",
   },
   {
+    id: "parkland",
+    title: "Rapporti di Parkland: grande ferita occipito-parietale destra, nessun ingresso descritto nel capo",
+    what: "Appendice VIII del Rapporto Warren: «grande ferita nella regione occipito-parietale destra» (Clark), «del cranio posteriore destro», ossa temporale e occipitale destre mancanti, tessuto cerebellare esposto; piccola ferita penetrante sulla linea mediana del collo, nel terzo inferiore. I medici non girarono il Presidente e non descrissero un ingresso nel capo. La nota di McClelland indica come causa di morte una ferita «della tempia sinistra»: è una menzione isolata, di solito ritenuta un errore.",
+    status: "misto",
+    source: "Rapporto Warren, Appendice VIII, rapporti medici del Parkland Memorial Hospital",
+    url: "https://www.jfk-assassination.net/russ/jfkinfo/app8.htm",
+    use: "Variante 3 dell'ingresso nel capo, «lettura di Parkland»: grande ferita come uscita, a destra 50° dietro il piano frontale e 15° in alto; ingresso alla tempia sinistra, 55° davanti e 10° in alto (direzioni: schema).",
+  },
+  {
     id: "backwound",
     title: "Ferita al dorso: 14 cm sotto la mastoide, 14 cm dall'acromion",
     what: "Referto d'autopsia: ferita ovale di 7 × 4 mm sul dorso superiore destro, appena sopra il margine superiore della scapola, a 14 cm dalla punta dell'acromion destro e 14 cm sotto la punta della mastoide destra. Uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale; contusione dell'apice della pleura destra. Statura 72 ½ in.",

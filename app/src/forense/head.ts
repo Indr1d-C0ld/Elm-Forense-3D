@@ -10,7 +10,7 @@
  * flessione (+ = mento in basso), inclinazione (+ = orecchio sinistro verso la spalla sinistra).
  */
 import type { Vec } from "./model.ts";
-import { AUTOPSY, autopsyAnatomy } from "./autopsy.ts";
+import { AUTOPSY, autopsyAnatomy, parklandAnatomy } from "./autopsy.ts";
 
 export interface HeadPose {
   yawDeg: number;
@@ -35,17 +35,20 @@ export const ANATOMY_DEFAULT: HeadAnatomy = autopsyAnatomy();
 export const ANATOMY_HIGH: HeadAnatomy = autopsyAnatomy(AUTOPSY.hscaEntryAboveEopCm, AUTOPSY.hscaEntryRightCm);
 /** variante di Humes al gruppo dell'HSCA nel 1977: ingresso sotto la protuberanza occipitale (2 cm, schema), 2,5 cm a destra come nel referto */
 export const ANATOMY_HUMES_1977: HeadAnatomy = autopsyAnatomy(AUTOPSY.humes1977AboveEopCm);
+/** lettura dei rapporti di Parkland: grande ferita dietro a destra come uscita, tempia sinistra (McClelland) come ingresso */
+export const ANATOMY_PARKLAND: HeadAnatomy = parklandAnatomy();
 
 /**
  * Posizione dell'ingresso nel capo secondo il parametro terminale entryHigh:
  * 0 = referto di Bethesda (1963); 1 = gruppo HSCA, accettata da Humes in udienza nel 1978 («cowlick»);
- * 2 = Humes al gruppo dell'HSCA nel 1977 (sotto la protuberanza occipitale, a destra).
+ * 2 = Humes al gruppo dell'HSCA nel 1977 (sotto la protuberanza occipitale, a destra);
+ * 3 = lettura dei rapporti di Parkland (grande ferita dietro a destra come uscita, tempia sinistra come ingresso).
  */
 export function anatomyFor(variant: number): HeadAnatomy {
-  return variant >= 1.5 ? ANATOMY_HUMES_1977 : variant >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+  return variant >= 2.5 ? ANATOMY_PARKLAND : variant >= 1.5 ? ANATOMY_HUMES_1977 : variant >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
 }
 export function anatomyLabel(variant: number): string {
-  return variant >= 1.5 ? "Humes all'HSCA, 1977" : variant >= 0.5 ? "HSCA (Humes in udienza, 1978)" : "referto di Bethesda";
+  return variant >= 2.5 ? "lettura di Parkland" : variant >= 1.5 ? "Humes all'HSCA, 1977" : variant >= 0.5 ? "HSCA (Humes in udienza, 1978)" : "referto di Bethesda";
 }
 
 const R = Math.PI / 180;
