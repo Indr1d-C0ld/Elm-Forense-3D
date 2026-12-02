@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { backProject, poseSearch, sensitivity, torsoSearch, type BackProjection, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
+import { backProject, directionBudget, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
 import { deduceWrist, fragmentStats, thighStats, type ThighStats, type TerminalParams } from "@/forense/body";
 import { evaluateThesis, n, plazaOf, type Environment, type Thesis, type Vec } from "@/forense/model";
 
@@ -24,6 +24,7 @@ export function GapAnalysis({
   const [near, setNear] = useState<{ p: number; pierce: number; crack: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [poses, setPoses] = useState<PoseSearch | null>(null);
+  const [budget, setBudget] = useState<DirectionBudget | null>(null);
 
   const run = () => {
     if (!head) return;
@@ -34,6 +35,7 @@ export function GapAnalysis({
     const b = backProject(shot, env, tp);
     setBp(b);
     setPoses(poseSearch(shot, env, tp));
+    setBudget(directionBudget(shot, env, tp));
     onLine({ frame: shot.frame, pts: b.line });
     window.setTimeout(() => {
       const f = fragmentStats(shot, env, tp, 400, 99, 6);
@@ -110,6 +112,7 @@ export function GapAnalysis({
           </div>
         </div>
       )}
+      {budget && <DirectionCard b={budget} />}
       {poses && <PoseMap ps={poses} current={{ yaw: tp.headYawDeg, pitch: tp.headPitchDeg }} onApply={setTp ? (yaw, pitch) => setTp({ ...tp, headYawDeg: yaw, headPitchDeg: pitch }) : undefined} />}
       {rows.length > 0 && (
         <div className="mt-3 overflow-x-auto">
@@ -370,5 +373,68 @@ export function TorsoAnalysis({
         </>
       )}
     </article>
+  );
+}
+
+const side = (az: number) => (Math.abs(az) < 0.5 ? "dritto avanti" : `${n(Math.abs(az), 1)}° a ${az < 0 ? "sinistra" : "destra"}`);
+
+function DirectionCard({ b }: { b: DirectionBudget }) {
+  const rows: [string, number, string][] = [
+    ["Proiettile all'impatto", b.bulletAzDeg, "dal colpo simulato"],
+    ["Percorso ingresso → uscita nel cranio", b.pathAzDeg, "uscita sul lato destro (schema anatomico)"],
+    ["Asse della rosa dei frammenti", b.axisAzDeg, "fra proiettile e percorso, secondo la piega"],
+    ["Direzione che porta alla traccia", b.needAzDeg, `traccia ${n(Math.abs(b.markLatIn), 0)} in a ${b.markLatIn < 0 ? "sinistra" : "destra"} dell'asse, ${n(b.aheadFt, 1)} ft avanti`],
+  ];
+  return (
+    <div className="border-rule mt-4 border-t pt-3 text-sm">
+      <p className="font-medium">Direzione dei frammenti</p>
+      <p className="text-mute mt-0.5">
+        Azimut nel sistema dell'auto (0 = dritto avanti). La testa del Presidente è {n(Math.abs(b.headLatIn), 0)} in a {b.headLatIn < 0 ? "sinistra" : "destra"}{" "}
+        dell'asse: un frammento che va dritto incrina il vetro davanti alla testa, non sulla traccia. Scarto dell'asse della rosa:{" "}
+        <b>{n(Math.abs(b.gapDeg), 1)}°</b> {b.gapDeg > 0 ? "troppo a destra" : "troppo a sinistra"}; in elevazione {n(b.axisElDeg, 1)}° contro {n(b.needElDeg, 1)}°.
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[36rem] tabular-nums">
+          <tbody>
+            {rows.map(([k, az, note]) => (
+              <tr key={k} className="border-rule border-t">
+                <td className="py-1 pr-3">{k}</td>
+                <td className="pr-3 whitespace-nowrap">{side(az)}</td>
+                <td className="text-mute text-xs">{note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 font-medium">Che cosa servirebbe per chiudere lo scarto</p>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full min-w-[40rem] tabular-nums">
+          <thead className="text-mute text-left text-xs">
+            <tr>
+              <th className="py-1 font-normal">Leva</th>
+              <th className="font-normal">Valore necessario</th>
+              <th className="font-normal">Chiude</th>
+              <th className="font-normal">Prezzo sugli altri reperti</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.levers.map((l) => (
+              <tr key={l.label} className="border-rule border-t align-top">
+                <td className="py-1 pr-3">{l.label}</td>
+                <td className="pr-3">{l.needs}</td>
+                <td className="pr-3 whitespace-nowrap">
+                  {n(Math.abs(l.closesDeg), 1)}° su {n(Math.abs(b.gapDeg), 1)}°
+                </td>
+                <td className="text-mute text-xs">{l.cost}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-mute mt-1 text-xs">
+        Resta la dispersione: un frammento piccolo che devia per caso dalla rosa (probabilità sopra, «Deviazione richiesta»), un rimbalzo, o un frammento di un
+        altro colpo.
+      </p>
+    </div>
   );
 }

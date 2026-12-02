@@ -165,6 +165,39 @@ Risultati per la tesi Commissione a Z313, con i valori predefiniti:
 
 **Lettura**: la traccia è compatibile con un piccolo frammento molto deviato, ma nel modello attuale è un evento poco probabile (0,3–3,5% secondo le ipotesi). La media dei frammenti grandi non dice nulla sulla traccia: quei frammenti, secondo i reperti, finirono sul sedile anteriore. Il criterio "Traccia nel punto misurato da Frazier" ha sostituito quello sul punto medio. Restano non modellate la rotazione e l'inclinazione della testa, la forma reale del cranio tutte capaci di spostare la rosa di molti gradi.
 
+### Direzione dei frammenti
+
+`directionBudget` in `src/forense/analysis.ts`, riquadro «Direzione dei frammenti» nell'Analisi dello scarto. Scompone la direzione nel sistema dell'auto (azimut: 0 = dritto avanti) e chiede che cosa servirebbe per mandare la rosa sulla traccia.
+
+![Bilancio della direzione dei frammenti](docs/direzione-frammenti.png)
+
+Colpo alla testa dal deposito a Z313, valori predefiniti:
+
+| Direzione | Azimut |
+|---|---|
+| Proiettile all'impatto | 3,9° a sinistra |
+| Percorso ingresso → uscita nel cranio (uscita a destra) | 28° a destra |
+| Asse della rosa (piega 0,1) | 0,9° a sinistra |
+| **Verso la traccia di Frazier** | **23° a sinistra** |
+
+La testa del Presidente è 27 in a destra dell'asse dell'auto, la traccia 9 in a sinistra e 7,1 ft più avanti. Un frammento che prosegue con il proiettile incrina il vetro davanti alla testa: lo scarto di ~30 in sul vetro è uno scarto di **~22° di direzione**, non di misura del vetro.
+
+Che cosa servirebbe per chiuderlo, una leva alla volta:
+
+| Leva | Valore necessario | Prezzo |
+|---|---|---|
+| Presidente più verso il centro | testa 8 in a sinistra dell'asse (35 in più a sinistra) | oltre lo spazio del sedile destro |
+| Rotazione della testa, piega attuale | anche a 90° chiude solo ~8° | ingresso a ~97° dal foro anatomico |
+| Rotazione e piega verso l'uscita | testa 50° a sinistra, piega 0,95 | ingresso a ~58° dal foro; i frammenti grandi non arrivano più sul sedile anteriore |
+| Auto non parallela a Elm | muso ~22° verso destra | incompatibile con un'auto che procede lungo la strada |
+
+**Lettura**: nessuna leva geometrica plausibile porta la rosa sulla traccia. L'anatomia documentata spinge anzi i frammenti a destra (uscita sul lato destro). Anche il frammento di punta, trovato sul sedile accanto all'autista, sta a sinistra della traiettoria. Nel modello i due frammenti grandi arrivano sul sedile anteriore solo nel ~2% delle rotture, e mai con la punta a sinistra e la base a destra (0%). Restano tre spiegazioni, nessuna geometrica:
+- un frammento piccolo deviato per caso, cioè la coda della dispersione (≤ 0,5% entro 6 in);
+- un rimbalzo dentro l'abitacolo;
+- un frammento di un altro colpo.
+
+Il modello non contiene ancora una fisica che pieghi sistematicamente i frammenti verso sinistra, per esempio una rottura asimmetrica del cranio. È il punto aperto più netto della ricostruzione.
+
 ### Dimensioni del parabrezza
 
 Nessuna fonte consultata dà larghezza e altezza del vetro dell'SS-100-X:
@@ -201,14 +234,14 @@ Effetto sui reperti (colpo alla testa dal deposito, 300 rotture per riga):
 
 - **Postura** (parametri terminali o mappa nella scheda di analisi): rotazione (+ verso la sua sinistra), flessione (+ mento in basso), inclinazione. Nella scena la testa mostra il volto e i due fori.
 - **Coerenza dell'ingresso**: angolo fra il punto in cui la traiettoria entra nel capo e il foro anatomico. È il criterio "Ingresso nel cranio coerente con l'autopsia".
-- **Rosa dei frammenti**: il suo asse va dalla direzione del proiettile (peso 0) al percorso anatomico ingresso → uscita (peso 1). Il valore predefinito 0,5 è un'ipotesi.
+- **Rosa dei frammenti**: il suo asse va dalla direzione del proiettile (peso 0) al percorso anatomico ingresso → uscita (peso 1). Il valore predefinito 0,1 è stimato sui reperti dell'auto (vedi «Rimbalzi dei frammenti»).
 - **Mappa rotazione × flessione** nell'"Analisi dello scarto": per ogni postura mostra la coerenza dell'ingresso e quanto l'asse della rosa arriva vicino alla traccia sul vetro. Un clic sulla mappa applica la postura.
 
 Risultati con i valori predefiniti:
 - **Dal deposito**: l'ingresso coincide con il foro anatomico con la testa flessa in avanti di ~20° e quasi senza rotazione (variante a ingresso alto: testa leggermente all'indietro).
 - **Dalla staccionata**: nessuna postura rende coerente l'ingresso. Il minimo è 25° di scarto e richiede la testa girata di 90° verso sinistra; a testa diritta lo scarto è 106–117°.
-- **Parabrezza**: considerare l'anatomia **non** avvicina i frammenti alla traccia. L'uscita è sul lato destro e la traccia sul lato sinistro del vetro: con le posture coerenti l'asse della rosa arriva a ~47–51 in dalla traccia e nessuna rottura simulata la raggiunge (0% entro 6 in su 400).
-- **Ipotesi da verificare**: un frammento che rimbalzi su cornice o specchietto prima di toccare il vetro; un frammento di un altro colpo; dimensioni reali del vetro.
+- **Parabrezza**: considerare l'anatomia **non** avvicina i frammenti alla traccia. L'uscita è sul lato destro e la traccia sul lato sinistro del vetro: con le posture coerenti l'asse della rosa arriva a ~35 in dalla traccia (vetro 64 × 24 in) e quasi nessuna rottura simulata la raggiunge (≤ 0,5% entro 6 in). Il perché è nella sezione «Direzione dei frammenti».
+- **Ipotesi da verificare**: un frammento che rimbalzi su cornice o specchietto prima di toccare il vetro; un frammento di un altro colpo.
 
 ## Rimbalzi dei frammenti
 

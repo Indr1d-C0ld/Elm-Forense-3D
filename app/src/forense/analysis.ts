@@ -8,7 +8,7 @@
  *     testa → traccia; probabilità con la rosa dei frammenti (Rayleigh: P(θ ≥ x) = e^(−x²/2σ²)).
  *  3. Sensibilità: un parametro alla volta, punto medio d'impatto dei frammenti sul vetro.
  */
-import { TERMINAL_DEFAULTS, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
+import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
 import { capoPoint, evaluateThesis, plazaOf, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
 import { buildingBoxes } from "./obstacles.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg, sprayAxis } from "./head.ts";
@@ -239,7 +239,7 @@ export function poseSearch(shot: ShotResult, env: Environment, tp: TerminalParam
         if (t > 0) {
           const p = { s: center.s + ax.s * t, y: center.y + ax.y * t, z: center.z + ax.z * t };
           const up = (p.s - g.bottom.s) * g.u.s + (p.z - g.bottom.z) * g.u.z;
-          if (up >= -0.5 && up <= 2 * 0.725 + 0.5 && Math.abs(p.y - g.cy) <= g.halfW + 0.5) markIn = len(sub(p, g.crack)) * 12;
+          if (up >= -0.5 && up <= g.heightFt + 0.5 && Math.abs(p.y - g.cy) <= g.halfW + 0.5) markIn = len(sub(p, g.crack)) * 12;
         }
       }
       cells.push({ yaw, pitch, entryDeg, markIn });
@@ -294,4 +294,136 @@ export function torsoSearch(shot: ShotResult, env: Environment, tp: TerminalPara
   }
   const hits = cells.filter((c) => c.hit);
   return { yaws, leans, cells, best: hits.length ? hits.reduce((a, b) => (b.score < a.score ? b : a)) : null, frame: shot.frame };
+}
+
+// ------------------------------------------------------------------ direzione dei frammenti
+
+export interface DirectionLever {
+  label: string;
+  /** cosa servirebbe */
+  needs: string;
+  /** gradi di scarto chiusi con il valore indicato */
+  closesDeg: number;
+  /** prezzo rispetto ad altri reperti */
+  cost: string;
+}
+
+export interface DirectionBudget {
+  /** posizione laterale della testa e della traccia rispetto all'asse dell'auto, pollici (+ = destra) */
+  headLatIn: number;
+  markLatIn: number;
+  /** distanza in avanti dalla testa alla traccia, ft */
+  aheadFt: number;
+  /** azimut nel sistema dell'auto, gradi (+ = verso destra, 0 = dritto avanti) */
+  bulletAzDeg: number;
+  pathAzDeg: number;
+  axisAzDeg: number;
+  needAzDeg: number;
+  /** elevazioni, gradi */
+  axisElDeg: number;
+  needElDeg: number;
+  /** asse della rosa meno direzione richiesta: + = la rosa va troppo a destra */
+  gapDeg: number;
+  levers: DirectionLever[];
+}
+
+const it = (x: number, d = 0) => x.toFixed(d).replace(".", ",");
+const latIn = (x: number) => (Math.abs(x) < 0.5 ? "sull'asse" : `${it(Math.abs(x))} in a ${x < 0 ? "sinistra" : "destra"} dell'asse`);
+const azOf = (v: Vec) => deg(Math.atan2(v.y, v.s));
+const elOf = (v: Vec) => deg(Math.asin(Math.max(-1, Math.min(1, v.z / (len(v) || 1)))));
+
+/**
+ * Bilancio della direzione: dove punta la rosa dei frammenti rispetto alla traccia di Frazier, e quanto
+ * ognuna delle leve possibili (posizione del Presidente, rotazione della testa, piega verso l'uscita,
+ * assetto dell'auto) chiude lo scarto, con il prezzo che paga sugli altri reperti.
+ */
+export function directionBudget(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): DirectionBudget {
+  const g = carGlass(shot.frame, env, tp);
+  const c = capoPoint(shot.frame, env);
+  const center = { s: c.s + 0.05, y: c.y, z: c.z };
+  const cy = carCenterY(env);
+  const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
+  const bd = norm(last);
+  const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+  const pose = { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg };
+  const axis = sprayAxis(bd, pose, tp.sprayWeight, anat);
+  const path = sprayAxis(bd, pose, 1, anat);
+  const toMark = sub(g.crack, center);
+  const need = azOf(toMark);
+  const ax = azOf(axis);
+  const gap = ax - need;
+  const aheadFt = toMark.s;
+  const markLat = g.crack.y - cy;
+  const headLat = center.y - cy;
+  const entryNow = entryMismatchDeg(bd, shot.target, center, 0.31, pose, anat);
+  const levers: DirectionLever[] = [];
+
+  // 1. Presidente più a sinistra (verso il centro dell'auto): la testa che serve perché la rosa arrivi alla traccia.
+  const headLatNeeded = markLat - aheadFt * Math.tan((ax * Math.PI) / 180);
+  const leanIn = (headLat - headLatNeeded) * 12;
+  levers.push({
+    label: "Presidente più verso il centro",
+    needs: `testa ${latIn(headLatNeeded * 12)} invece che ${latIn(headLat * 12)}: ${it(leanIn)} in più a sinistra`,
+    closesDeg: gap,
+    cost:
+      headLatNeeded * 12 < 6
+        ? "porta la testa sull'asse dell'auto o oltre: oltre lo spazio del sedile destro"
+        : "una piegatura laterale così ampia andrebbe vista nel filmato Zapruder",
+  });
+
+  // 2. Rotazione della testa con la piega attuale della rosa.
+  let bestYaw = { yaw: tp.headYawDeg, d: Math.abs(gap) };
+  for (let y = -90; y <= 90; y++) {
+    const a = azOf(sprayAxis(bd, { ...pose, yawDeg: y }, tp.sprayWeight, anat));
+    const d = Math.abs(a - need);
+    if (d < bestYaw.d) bestYaw = { yaw: y, d };
+  }
+  const entryYaw = entryMismatchDeg(bd, shot.target, center, 0.31, { ...pose, yawDeg: bestYaw.yaw }, anat);
+  levers.push({
+    label: `Rotazione della testa (piega ${it(tp.sprayWeight, 2)})`,
+    needs: `${bestYaw.yaw > 0 ? "verso sinistra" : "verso destra"} di ${Math.abs(bestYaw.yaw)}°`,
+    closesDeg: Math.abs(gap) - bestYaw.d,
+    cost: `con la piega attuale la rosa si sposta poco; ingresso a ${it(entryYaw)}° dal foro (ora ${it(entryNow)}°)`,
+  });
+
+  // 3. Rotazione e piega insieme: la combinazione che arriva alla traccia con l'ingresso più coerente.
+  let best: { yaw: number; w: number; entry: number } | null = null;
+  for (let y = -90; y <= 90; y += 2) {
+    for (let w = 0; w <= 1.0001; w += 0.05) {
+      const a = azOf(sprayAxis(bd, { ...pose, yawDeg: y }, w, anat));
+      if (Math.abs(a - need) > 2) continue;
+      const e = entryMismatchDeg(bd, shot.target, center, 0.31, { ...pose, yawDeg: y }, anat);
+      if (!best || e < best.entry) best = { yaw: y, w, entry: e };
+    }
+  }
+  levers.push({
+    label: "Rotazione della testa e piega verso l'uscita",
+    needs: best ? `testa ${best.yaw > 0 ? "a sinistra" : "a destra"} di ${Math.abs(best.yaw)}°, piega ${it(best.w, 2)}` : "nessuna combinazione arriva alla traccia",
+    closesDeg: best ? Math.abs(gap) : 0,
+    cost: best
+      ? `ingresso a ${it(best.entry)}° dal foro (ora ${it(entryNow)}°); una piega forte toglie i frammenti grandi dal sedile anteriore`
+      : "—",
+  });
+
+  // 4. Assetto dell'auto: muso ruotato verso destra rispetto all'asse di Elm.
+  levers.push({
+    label: "Auto non parallela a Elm",
+    needs: `muso ${gap > 0 ? "verso destra" : "verso sinistra"} di ~${it(Math.abs(gap))}° rispetto alla strada`,
+    closesDeg: gap,
+    cost: "la ricostruzione tiene l'auto parallela all'asse di Elm; una deviazione di più di pochi gradi a 11 mph andrebbe vista nel filmato",
+  });
+
+  return {
+    headLatIn: headLat * 12,
+    markLatIn: markLat * 12,
+    aheadFt,
+    bulletAzDeg: azOf(bd),
+    pathAzDeg: azOf(path),
+    axisAzDeg: ax,
+    needAzDeg: need,
+    axisElDeg: elOf(axis),
+    needElDeg: elOf(toMark),
+    gapDeg: gap,
+    levers,
+  };
 }
