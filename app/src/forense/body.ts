@@ -97,9 +97,12 @@ export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
     const tr = (v: Vec) => fr.apply(v);
     const shiftOnly = (v: Vec): Vec => ({ s: v.s, y: v.y - (env.connallyWoundRightIn ?? 7.25) / 12, z: v.z });
     const out = parts.map((pt) => {
-      // le cosce non ruotano con il busto: solo lo spostamento sulla linea mediana
-      const f = pt.part.startsWith("coscia") ? shiftOnly : tr;
-      return { ...pt, shape: pt.shape.kind === "sfera" ? { ...pt.shape, c: f(pt.shape.c) } : { ...pt.shape, a: f(pt.shape.a), b: f(pt.shape.b) } };
+      if (pt.part.startsWith("coscia") && pt.shape.kind === "capsula") {
+        // le cosce non ruotano con il busto: si spostano sulla linea mediana e seguono la postura delle gambe
+        const hip = shiftOnly(pt.shape.a);
+        return { ...pt, shape: { ...pt.shape, a: hip, b: thighKnee(hip, env) } };
+      }
+      return { ...pt, shape: pt.shape.kind === "sfera" ? { ...pt.shape, c: tr(pt.shape.c) } : { ...pt.shape, a: tr(pt.shape.a), b: tr(pt.shape.b) } };
     });
     const wrist = env.connallyWrist
       ? add(anteriorePoint(frame, env), env.connallyWrist.s, env.connallyWrist.y, env.connallyWrist.z)
@@ -108,6 +111,15 @@ export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
     return out;
   }
   return parts;
+}
+
+/** Coscia seduta: dall'anca al ginocchio, 1,3 ft; in avanti e quasi orizzontale, poi rotazione e salita delle gambe. */
+export const THIGH = { lengthFt: 1.3, dropFt: 0.05 };
+export function thighKnee(hip: Vec, env: Environment): Vec {
+  const yaw = ((env.connallyLegYawDeg ?? 0) * Math.PI) / 180;
+  const rise = ((env.connallyKneeRiseDeg ?? 0) * Math.PI) / 180 - Math.atan2(THIGH.dropFt, THIGH.lengthFt);
+  const L = Math.hypot(THIGH.lengthFt, THIGH.dropFt);
+  return { s: hip.s + L * Math.cos(rise) * Math.cos(yaw), y: hip.y + L * Math.cos(rise) * Math.sin(yaw), z: hip.z + L * Math.sin(rise) };
 }
 
 /**
@@ -674,6 +686,8 @@ interface Start {
   v: number;
   t: number;
   pre: Vec[];
+  /** deviazione dedotta sull'osso del polso del Governatore */
+  wristDeflect?: { leftDeg: number; downDeg: number };
 }
 
 /** Percorso fino al primo ingresso in un corpo, nel riferimento dell'auto. */
@@ -708,11 +722,11 @@ function approach(shot: ShotResult, env: Environment, parts: Part[], tp: Termina
       if (mediumAt(p, parts, tp)) {
         const d = { s: b.p.s - a.p.s, y: b.p.y - a.p.y, z: b.p.z - a.p.z };
         const dl = Math.hypot(d.s, d.y, d.z) || 1;
-        return { glass: carGlass(shot.frame, env, tp), p, dir: { s: d.s / dl, y: d.y / dl, z: d.z / dl }, v: a.v + (b.v - a.v) * k, t: a.t + (b.t - a.t) * k, pre };
+        return { glass: carGlass(shot.frame, env, tp), p, dir: { s: d.s / dl, y: d.y / dl, z: d.z / dl }, v: a.v + (b.v - a.v) * k, t: a.t + (b.t - a.t) * k, pre, wristDeflect: env.connallyWristDeflect };
       }
     }
   }
-  return { glass: carGlass(shot.frame, env, tp), p: car[car.length - 1]!.p, dir: relDir, v: shot.impactSpeed, t: shot.tof, pre };
+  return { glass: carGlass(shot.frame, env, tp), p: car[car.length - 1]!.p, dir: relDir, v: shot.impactSpeed, t: shot.tof, pre, wristDeflect: env.connallyWristDeflect };
 }
 
 interface Flight {
@@ -724,6 +738,48 @@ interface Flight {
 }
 
 /** Volo terminale a passi di 0,02 ft. Con `rand` applica le deviazioni casuali. */
+/** Ruota una direzione di leftDeg verso sinistra (attorno alla verticale) e di downDeg verso il basso. */
+export function deflectDir(d: Vec, leftDeg: number, downDeg: number): Vec {
+  const az = Math.atan2(d.y, d.s) - (leftDeg * Math.PI) / 180;
+  const h = Math.hypot(d.s, d.y);
+  const el = Math.atan2(d.z, h) - (downDeg * Math.PI) / 180;
+  return { s: Math.cos(el) * Math.cos(az), y: Math.cos(el) * Math.sin(az), z: Math.sin(el) };
+}
+
+/** Distanza minima fra un raggio (o, d, lunghezza L) e un segmento ab: parametri sul raggio e sul segmento. */
+function raySegClosest(o: Vec, d: Vec, L: number, a: Vec, b: Vec): { dist: number; tRay: number; tSeg: number } {
+  const u = { s: b.s - a.s, y: b.y - a.y, z: b.z - a.z };
+  const w = { s: o.s - a.s, y: o.y - a.y, z: o.z - a.z };
+  const A = 1, B = d.s * u.s + d.y * u.y + d.z * u.z, C = u.s * u.s + u.y * u.y + u.z * u.z;
+  const D = d.s * w.s + d.y * w.y + d.z * w.z, E = u.s * w.s + u.y * w.y + u.z * w.z;
+  const den = A * C - B * B;
+  let t = den > 1e-9 ? (B * E - C * D) / den : 0;
+  t = Math.max(0, Math.min(L, t));
+  let k = C > 0 ? (E + B * t) / C : 0;
+  k = Math.max(0, Math.min(1, k));
+  t = Math.max(0, Math.min(L, B * k - D));
+  const p = { s: o.s + d.s * t, y: o.y + d.y * t, z: o.z + d.z * t };
+  const q = { s: a.s + u.s * k, y: a.y + u.y * k, z: a.z + u.z * k };
+  return { dist: Math.hypot(p.s - q.s, p.y - q.y, p.z - q.z), tRay: t, tSeg: k };
+}
+
+/**
+ * Schienale del sedile anteriore come materiale per il proiettile intero (imbottitura, molle, telaio):
+ * capsule orizzontali che riempiono il volume della scena, con la densità del tessuto. Schema, non una misura.
+ * I frammenti continuano a usare il volume del sedile come punto d'arrivo («sul sedile anteriore»).
+ */
+function seatBackParts(g: CarGlass): Part[] {
+  const b = g.seat[1];
+  if (!b) return [];
+  const r = (b.s1 - b.s0) / 2;
+  const sMid = (b.s0 + b.s1) / 2;
+  const out: Part[] = [];
+  for (let z = b.z0 + r; z <= b.z1 - r + 1e-6; z += r * 1.4) {
+    out.push({ occupant: "Sedile anteriore", part: "schienale", schema: true, shape: { kind: "capsula", a: { s: sMid, y: b.y0 + r, z }, b: { s: sMid, y: b.y1 - r, z }, r } });
+  }
+  return out;
+}
+
 function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, rand?: () => number, maxFt = 26): Flight {
   const step = 0.02;
   const stepIn = step * 12;
@@ -744,6 +800,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
   const airAlpha = 7.0e-4;
   const carHits: CarHit[] = [];
   const g = start.glass;
+  const seatBack = seatBackParts(g);
   let stopped = false;
   const close = (lodged: boolean) => {
     if (!current) return;
@@ -772,8 +829,9 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
     current = null;
   };
   for (let travelled = 0; travelled < maxFt; travelled += step) {
-    const m = mediumAt(p, parts, tp);
-    if (m && current && current.m.part !== m.part) close(false);
+    const m = mediumAt(p, parts, tp) ?? mediumAt(p, seatBack, tp);
+    const samePiece = (a: Part, b: Part) => a === b || (a.occupant === "Sedile anteriore" && b.occupant === a.occupant && b.part === a.part);
+    if (m && current && !samePiece(current.m.part, m.part)) close(false);
     if (m && !current) {
       if (v < tp.vSkin) {
         end = `si arresta contro ${m.part.occupant} · ${m.part.part} (${Math.round(v)} ft/s, sotto la soglia della pelle)`;
@@ -785,6 +843,9 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
     if (m && current) {
       current.len += stepIn;
       if (m.bone) current.bone = true;
+      if (m.bone && !lastBone && start.wristDeflect && m.part.part === "polso destro" && m.part.occupant.startsWith("Strapuntino destro")) {
+        dir = deflectDir(dir, start.wristDeflect.leftDeg, start.wristDeflect.downDeg);
+      }
       if (m.bone && !lastBone) {
         // Urto con l'osso: deformazione e frattura assorbono energia; di traverso di più, e devia di più.
         const sy = Math.sin((yaw * Math.PI) / 180) ** 2;
@@ -1442,13 +1503,75 @@ export function connallySequence(trace: BodyTrace, frame: number, env: Environme
  * Il polso non ha una posizione documentata: lo si colloca sul tragitto dopo l'uscita dal torace, nel primo
  * punto raggiungibile dalla spalla destra (≤ 2 ft) e sopra le cosce. Restituisce l'ambiente con quel polso.
  */
-export function deduceWrist(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): { env: Environment; reachFt: number; ok: boolean } {
+export interface LegPosture {
+  /** rotazione delle gambe verso destra e salita delle ginocchia, gradi */
+  yawDeg: number;
+  riseDeg: number;
+  /** deviazione sull'osso del polso: verso sinistra e verso il basso, gradi */
+  leftDeg: number;
+  downDeg: number;
+  /** dispersione del modello sull'osso del polso per quell'imbardata, gradi (1σ) */
+  sigmaDeg: number;
+  /** ingresso nella coscia sinistra sopra il ginocchio, pollici (documentato: 5–6) */
+  aboveKneeIn: number;
+  /** spazio fra ginocchio e schienale anteriore, pollici (negativo = il ginocchio preme sull'imbottitura) */
+  kneeClearIn: number;
+  ok: boolean;
+}
+
+/**
+ * Postura delle gambe del Governatore e deviazione sull'osso del polso, dedotte dal tragitto: la combinazione più
+ * vicina a «gambe in avanti e orizzontali, nessuna deviazione» per cui il proiettile entra prima nella coscia sinistra,
+ * 5–6 in sopra il ginocchio (Rapporto Warren cap. III). Rotazione delle gambe verso destra 0–40°, ginocchia da −5° a
+ * +35°, deviazione sull'osso pesata con la dispersione del modello per quell'imbardata. Le cosce ruotano insieme.
+ */
+export function deduceLegs(shot: ShotResult, env: Environment, from: Vec, dir: Vec, sigmaDeg: number): LegPosture | null {
+  const anchor = anteriorePoint(shot.frame, env);
+  let d = anchor;
+  if (shot.frame >= (env.slumpFrame ?? 9999)) d = add(d, -0.1, -(env.slumpLeft ?? 0), -(env.slumpDown ?? 0) * 0.5);
+  const shift = -(env.connallyWoundRightIn ?? 7.25) / 12;
+  const hipL = add(d, 0.6, -0.3 + shift, -1.55);
+  const hipR = add(d, 0.6, 0.3 + shift, -1.55);
+  const r = 0.27;
+  const g = carGlass(shot.frame, env);
+  const backS = g.seat[1]?.s0 ?? Infinity;
+  let best: (LegPosture & { cost: number }) | null = null;
+  for (let yaw = 0; yaw <= 40; yaw += 2) {
+    for (let rise = -4; rise <= 34; rise += 2) {
+      const e = { ...env, connallyLegYawDeg: yaw, connallyKneeRiseDeg: rise };
+      const kL = thighKnee(hipL, e);
+      const kR = thighKnee(hipR, e);
+      const legCost = (yaw / 15) ** 2 + (rise / 15) ** 2;
+      if (best && legCost >= best.cost) continue;
+      for (let dl = -30; dl <= 30; dl += 1) {
+        for (let dd = -30; dd <= 30; dd += 1) {
+          const cost = legCost + (dl * dl + dd * dd) / (sigmaDeg * sigmaDeg);
+          if (best && cost >= best.cost) continue;
+          const dir2 = deflectDir(dir, dl, dd);
+          const cl = raySegClosest(from, dir2, 3, hipL, kL);
+          if (cl.dist > r * 0.9) continue;
+          const cr = raySegClosest(from, dir2, 3, hipR, kR);
+          if (cr.dist <= r && cr.tRay < cl.tRay) continue;
+          const aboveKneeIn = (1 - cl.tSeg) * THIGH.lengthFt * 12;
+          if (aboveKneeIn < 4.5 || aboveKneeIn > 6.5) continue;
+          const kneeClearIn = (backS - Math.max(kL.s, kR.s) - r) * 12;
+          best = { yawDeg: yaw, riseDeg: rise, leftDeg: dl, downDeg: dd, aboveKneeIn, kneeClearIn, sigmaDeg, ok: yaw <= 30 && rise <= 25 && Math.hypot(dl, dd) <= 2 * sigmaDeg, cost };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  const { cost: _c, ...leg } = best;
+  return leg;
+}
+
+export function deduceWrist(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): { env: Environment; reachFt: number; ok: boolean; legs: LegPosture | null } {
   const away = { ...env, connallyWrist: { s: 40, y: 0, z: 0 } };
   const tr = traceBodies(shot, away, tp);
   const ps = tr.passages;
   const own = (p: Passage) => p.occupant.startsWith("Strapuntino destro");
   const i0 = ps.findIndex((p) => own(p) && (p.part === "torace" || p.part === "torace alto"));
-  if (i0 < 0) return { env, reachFt: NaN, ok: false };
+  if (i0 < 0) return { env, reachFt: NaN, ok: false, legs: null };
   let i1 = i0;
   while (i1 + 1 < ps.length && own(ps[i1 + 1]!) && (ps[i1 + 1]!.part === "torace" || ps[i1 + 1]!.part === "torace alto")) i1++;
   const en = ps[i0]!.entry;
@@ -1470,11 +1593,17 @@ export function deduceWrist(shot: ShotResult, env: Environment, tp: TerminalPara
       break;
     }
   }
-  if (!best) return { env, reachFt: NaN, ok: false };
+  if (!best) return { env, reachFt: NaN, ok: false, legs: null };
+  const withWrist = { ...env, connallyWrist: { s: best.q.s - anchor.s, y: best.q.y - anchor.y, z: best.q.z - anchor.z } };
+  // Gambe: dedotte solo se l'utente non le ha fissate.
+  const yawAtWrist = ps[i1]!.yawOutDeg;
+  const sigmaWrist = tp.sigmaBoneDeg * (1 + tp.boneYawDeflectGain * Math.sin((yawAtWrist * Math.PI) / 180) ** 2);
+  const legs = env.connallyLegYawDeg == null && env.connallyKneeRiseDeg == null ? deduceLegs(shot, withWrist, best.q, dir, sigmaWrist) : null;
   return {
-    env: { ...env, connallyWrist: { s: best.q.s - anchor.s, y: best.q.y - anchor.y, z: best.q.z - anchor.z } },
+    env: legs ? { ...withWrist, connallyLegYawDeg: legs.yawDeg, connallyKneeRiseDeg: legs.riseDeg, connallyWristDeflect: { leftDeg: legs.leftDeg, downDeg: legs.downDeg } } : withWrist,
     reachFt: best.reach,
     ok: best.reach <= 2.0,
+    legs,
   };
 }
 

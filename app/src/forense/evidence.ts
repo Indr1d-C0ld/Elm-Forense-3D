@@ -75,7 +75,7 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "misto",
     source: WCR3,
     url: WCR3_URL,
-    use: "Imbardata in aria dopo un corpo (12°/ft, ~21° all'ingresso nel Governatore); perdita di velocità nel torace; polso collocato sul tragitto (posizione non documentata: dedotta e controllata con la distanza dalla spalla); velocità all'arrivo sulla coscia.",
+    use: "Imbardata in aria dopo un corpo (12°/ft, ~21° all'ingresso nel Governatore); perdita di velocità nel torace; polso collocato sul tragitto (posizione non documentata: dedotta e controllata con la distanza dalla spalla); postura delle gambe e deviazione sull'osso del polso dedotte perché il tragitto entri nella coscia sinistra 5–6 in sopra il ginocchio; velocità all'arrivo sulla coscia.",
   },
   {
     id: "ce399",

@@ -312,11 +312,12 @@ Risultati, 2000 prove per punto:
 
 | Colpo | Passa dalla traccia a | Punto di distacco | Deviazione verso la traccia | Entro 6 in | Crepe in media (dall'alto / da sinistra) |
 |---|---|---|---|---|---|
-| Dorso, Z210 (tesi A) | 41 in | uscita dal collo del Presidente, 1776 ft/s | 28° | 0% | 8 / 44 in; fora il vetro nel 3,8% |
+| Dorso, Z210 (tesi A) | 51 in | uscita dal collo del Presidente, 1776 ft/s | 28° | 0% | 8 / 44 in; fora il vetro nel 3,8% |
 | | | costola del Governatore, 1383 ft/s | 40° | 0% | 3 / 43 in |
-| | | polso del Governatore, 976 ft/s | 42° | 0% | nessuna crepa |
+| | | polso del Governatore, 976 ft/s | 56° | 0% | nessuna crepa |
+| | | coscia sinistra del Governatore, schienale anteriore | 68–78° | 0% | nessuna crepa |
 | Mancato, Z255 (tesi A) | 330 in | nessun corpo attraversato | — | — | — |
-| Dorso, Z223 (tesi B) | 40 in | come sopra | 27–41° | 0% | 4–8 / 45 in |
+| Dorso, Z223 (tesi B) | 52 in | come sopra | 27–80° | 0% | 4–8 / 45 in |
 
 **Lettura**:
 - Nessun altro colpo delle due tesi porta una particella sulla traccia.
@@ -325,7 +326,7 @@ Risultati, 2000 prove per punto:
 - Le spiegazioni che restano sono fuori dalle tesi provate, oppure nelle posizioni schematiche dell'abitacolo:
   - un colpo non incluso;
   - una posizione degli occupanti diversa da quella del modello.
-- **Nota sul modello**: nel percorso del colpo al dorso, dopo il polso il proiettile attraversa l'agente sul sedile anteriore (addome, coscia) invece di fermarsi nella coscia del Governatore. È un limite delle posizioni schematiche dei sedili anteriori, non un reperto: vedi «Polso e coscia del Governatore».
+- **Percorso dopo il polso**: ora passa per la coscia sinistra del Governatore e si ferma nello schienale anteriore, non più nell'agente seduto davanti (vedi «Polso e coscia del Governatore»).
 
 ## Postura del Governatore
 
@@ -355,7 +356,16 @@ Nel modello:
 - **Imbardata in aria** (12°/ft dopo l'uscita da un corpo): all'ingresso nel Governatore il proiettile è a ~21°, coerente con il foro allungato della giacca (5/8 × 1/4 in, stima ~20°). La perdita di velocità nel torace sale da 284 a **378 ft/s**, vicino ai 400 documentati.
 - **Cosce**: sono ora separate e non ruotano con il busto.
 - **Polso**: la sua posizione non è documentata, quindi è **dedotta**. Sta sul tragitto dopo l'uscita dal torace, nel primo punto raggiungibile dalla spalla destra (≤ 2 ft) sopra le cosce. Il risultato è 1,15 ft dalla spalla, plausibile. Il proiettile lo attraversa da ~1390 a ~1120 ft/s.
-- **Coscia sinistra**: il percorso medio non la raggiunge. Servirebbe una deviazione di **~33°** sull'osso del polso, e il proiettile arriverebbe a **~1100 ft/s**, contro una ferita da bassa velocità. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Mancano la deformazione e l'appiattimento del proiettile sull'osso e la sua perdita d'energia. Il criterio "Coscia sinistra a bassa velocità" lo segna fuori fascia.
+- **Percorso dopo il polso, prima**: con le cosce in avanti e orizzontali il proiettile passava ~3 in sopra e ~5 in a destra della coscia sinistra nel punto documentato. Poi attraversava lo schienale del sedile anteriore, che il volo ignorava, e finiva nell'addome e nella coscia dell'agente seduto davanti. Nessun reperto descrive un colpo all'agente.
+- **Percorso dopo il polso, ora**:
+  - **Postura delle gambe e deviazione sul polso, dedotte** (`deduceLegs`, chiamata da `deduceWrist`). È la combinazione più vicina a «gambe in avanti e orizzontali, nessuna deviazione» per cui il proiettile entra prima nella coscia sinistra 5–6 in sopra il ginocchio.
+    - Le cosce ruotano verso destra sulle anche e le ginocchia possono salire: il poco spazio per le gambe è documentato.
+    - La deviazione sull'osso è pesata con la dispersione che il modello già dà a un proiettile che imbarda (~16° a 1σ al polso).
+    - Risultato per la tesi A: gambe 2° a destra, ginocchia alzate di 10°, deviazione di ~25° sull'osso del polso (13° a sinistra, 21° in basso, 1,5σ). Ingresso nella coscia 4,5 in sopra il ginocchio. Il ginocchio preme ~3 in nell'imbottitura dello schienale anteriore.
+    - Per la tesi B (Z223) il risultato è quasi uguale.
+  - **Schienale del sedile anteriore**: ora è materiale per il proiettile intero (imbottitura, molle e telaio, con la densità del tessuto: schema). I frammenti continuano a usarlo come punto d'arrivo.
+  - **Esito**: polso → coscia sinistra → schienale anteriore. L'agente non viene più colpito.
+- **Coscia sinistra, velocità**: resta il problema aperto. Il proiettile entra nella coscia a ~975 ft/s e la attraversa (esce a ~800 ft/s), mentre la ferita documentata è da bassa velocità, con il proiettile fermato dopo la pelle. Nel Monte Carlo la zona documentata della coscia è colpita nel ~21% dei casi, l'arresto superficiale mai. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Il criterio "Coscia sinistra: fermato a poca profondità" la segna fuori fascia.
 
 ## Deformazione sull'osso
 

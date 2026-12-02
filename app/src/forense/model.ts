@@ -58,6 +58,11 @@ export interface Environment {
   connallyWoundRightIn?: number;
   /** polso destro del Governatore: posizione rispetto al punto «anteriore», ft (dedotta dal tragitto; assente = schema) */
   connallyWrist?: Vec;
+  /** cosce del Governatore: rotazione verso destra attorno alle anche e salita verso il ginocchio, gradi (dedotte dal tragitto; assenti = in avanti, orizzontali) */
+  connallyLegYawDeg?: number;
+  connallyKneeRiseDeg?: number;
+  /** deviazione del proiettile sull'osso del polso del Governatore, gradi (+ verso sinistra, + verso il basso; dedotta) */
+  connallyWristDeflect?: { leftDeg: number; downDeg: number };
   foliageScale: number;
   curbS: number;
   curbY: number;
