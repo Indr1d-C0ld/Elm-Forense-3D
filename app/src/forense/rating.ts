@@ -8,7 +8,7 @@
  * È un indice di coerenza con i vincoli scelti, non una probabilità di verità.
  */
 import { ENGINE_2004, shot2004 } from "./engine2004.ts";
-import { TERMINAL_DEFAULTS, connallyCheck, connallySequence, deduceWrist, fragmentStats, thighRequirement, traceBodies, vForDepth, type TerminalParams } from "./body.ts";
+import { TERMINAL_DEFAULTS, connallyCheck, connallySequence, deduceWrist, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
 import { EVIDENCE_REF } from "./evidence.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg } from "./head.ts";
@@ -322,7 +322,7 @@ export function rateThesis(
                 : req
                   ? `servirebbe una deviazione di ${f(req.deflectionDeg, 0)}° sul polso; arriverebbe a ~${f(vth, 0)} ft/s`
                   : "il tragitto non arriva al polso",
-              reference: `puntura 5–6 in sopra il ginocchio sinistro, poco danno, «fermato dopo la pelle»: ingresso sotto ~${f(vMax, 0)} ft/s anche di traverso o di base`,
+              reference: `puntura 5–6 in sopra il ginocchio sinistro, poco danno, «fermato dopo la pelle»: ingresso fra ~${f(vSkinAt(180, tp), 0)} e ~${f(vForDepth(1.5, 180, tp), 0)} ft/s di base (perfora la pelle ma si ferma entro 1,5 in), sotto ~${f(vMax, 0)} di traverso`,
               dev: shallow ? 0 : !Number.isFinite(vth) ? 2.5 : 1.5 + Math.min(1.5, (vth - vMax) / 500),
               weight: 1,
               hard: false,

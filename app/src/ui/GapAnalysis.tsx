@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { backProject, directionBudget, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
-import { deduceWrist, fragmentStats, thighStats, type ThighStats, type TerminalParams } from "@/forense/body";
+import { deduceWrist, fragmentStats, thighBudget, thighStats, type ThighBudget, type ThighStats, type TerminalParams } from "@/forense/body";
 import { bounceSearch, type BounceSearch } from "@/forense/ricochet";
 import { SHED, otherShotSources, type OtherShotRow } from "@/forense/othershot";
 import { evaluateThesis, n, plazaOf, type Environment, type Thesis, type Vec } from "@/forense/model";
@@ -246,11 +246,13 @@ export function TorsoAnalysis({
   const [busy, setBusy] = useState(false);
   const [thigh, setThigh] = useState<{ loss: number; st: ThighStats }[]>([]);
   const [busyT, setBusyT] = useState(false);
+  const [tb, setTb] = useState<ThighBudget | null>(null);
   const runThigh = () => {
     if (!back) return;
     setBusyT(true);
     setThigh([]);
     const shot = evaluateThesis(thesis, env, plazaOf(env)).shots.find((s) => s.id === back.id)!;
+    setTb(thighBudget(shot, deduceWrist(shot, env, tp).env, tp));
     const losses = [tp.boneDeformLoss, 0.4, 0.8, 0.9, 0.97].filter((v, i, a) => a.indexOf(v) === i);
     let i = 0;
     const step = () => {
@@ -313,6 +315,7 @@ export function TorsoAnalysis({
           {busyT ? "Monte Carlo…" : "Polso e coscia: Monte Carlo con la deformazione sull'osso"}
         </button>
       </div>
+      {tb && <ThighBudgetCard b={tb} />}
       {thigh.length > 0 && (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[36rem] text-sm tabular-nums">
@@ -577,6 +580,68 @@ function OtherShotCard({ rows }: { rows: OtherShotRow[] }) {
         </div>
       ))}
       <p className="text-mute mt-1 text-xs">Traccia di Frazier: 13 ½ in dall'alto, 23 in da sinistra. Una particella che fora il vetro contraddice il reperto.</p>
+    </div>
+  );
+}
+
+function ThighBudgetCard({ b }: { b: ThighBudget }) {
+  return (
+    <div className="mt-3 text-sm">
+      <p className="font-medium">Velocità d'ingresso nella coscia sinistra</p>
+      <p className="text-mute mt-0.5">
+        La ferita (puntura di 1 cm, poco danno, proiettile fermato dopo la pelle) richiede che il proiettile perfori la pelle ma si fermi entro 1,5 in.
+        Soglia della pelle in energia per area (DiMaio e Copeland 1982), arresto dal modello di Poncelet.
+      </p>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full min-w-[30rem] tabular-nums">
+          <thead className="text-mute text-left text-xs">
+            <tr>
+              <th className="py-1 font-normal">Orientamento</th>
+              <th className="font-normal">Perfora la pelle sopra</th>
+              <th className="font-normal">Si ferma entro 1,5 in sotto</th>
+              <th className="font-normal">Finestra</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.windows.map((w) => (
+              <tr key={w.orientation} className="border-rule border-t">
+                <td className="py-1">{w.orientation}</td>
+                <td>{n(w.vSkin, 0)} ft/s</td>
+                <td>{n(w.vStop15, 0)} ft/s</td>
+                <td className={w.open ? "" : "text-mute"}>{w.open ? `${n(w.vSkin, 0)}–${n(w.vStop15, 0)} ft/s` : "chiusa"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2">
+        Nel percorso medio: torace {n(b.vChestIn, 0)} → {n(b.vChestOut, 0)} ft/s, polso {n(b.vWristIn, 0)} → {n(b.vWristOut, 0)} ft/s, coscia a{" "}
+        <b>{Number.isFinite(b.vThigh) ? `${n(b.vThigh, 0)} ft/s` : "— (non la raggiunge)"}</b> contro al più {n(b.vTarget, 0)} ft/s.
+      </p>
+      {b.levers.length > 0 && (
+        <div className="mt-1 overflow-x-auto">
+          <table className="w-full min-w-[44rem] tabular-nums">
+            <thead className="text-mute text-left text-xs">
+              <tr>
+                <th className="py-1 font-normal">Che cosa servirebbe</th>
+                <th className="font-normal">Valore necessario</th>
+                <th className="font-normal">Nel modello</th>
+                <th className="font-normal">Prezzo sugli altri reperti</th>
+              </tr>
+            </thead>
+            <tbody>
+              {b.levers.map((l) => (
+                <tr key={l.label} className="border-rule border-t align-top">
+                  <td className="py-1 pr-3">{l.label}</td>
+                  <td className="pr-3">{l.needs}</td>
+                  <td className="pr-3">{l.now}</td>
+                  <td className="text-mute text-xs">{l.cost}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

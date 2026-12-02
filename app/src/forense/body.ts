@@ -8,7 +8,7 @@
  * Balistica terminale (parametri in TERMINAL_DEFAULTS, tutti ipotesi dichiarate):
  *  - perdita di velocità nel mezzo: dv/dx = −ρ·Cd·A/(2m)·v, con ρ tessuto o osso;
  *  - assetto: dopo un "collo" di tessuto il proiettile imbarda; Cd cresce con sin²(imbardata);
- *  - arresto: sotto vStop nel tessuto si ferma; sotto vSkin non perfora la pelle successiva;
+ *  - arresto: sotto vStop nel tessuto si ferma; sotto la soglia d'energia per area non perfora la pelle successiva;
  *  - deviazione: non deterministica. Il percorso medio è rettilineo; l'incertezza cresce come
  *    passeggiata casuale nel tessuto più un salto a ogni strato d'osso, e si valuta col Monte Carlo.
  * Nessuna ferita è simulata: entrate, uscite, velocità ed energia ceduta.
@@ -205,8 +205,8 @@ export interface TerminalParams {
   sigmaTissueDeg: number;
   /** deviazione per strato d'osso attraversato, gradi */
   sigmaBoneDeg: number;
-  /** velocità minima per perforare la pelle, ft/s */
-  vSkin: number;
+  /** energia per area minima per perforare la pelle, J/cm² (DiMaio e Copeland 1982: 1,95 kgf·m/cm²) */
+  skinEAJcm2: number;
   /** sotto questa velocità nel tessuto il proiettile si ferma, ft/s */
   vStop: number;
   /** sopra questa velocità un proiettile intero fora il parabrezza stratificato, ft/s */
@@ -290,7 +290,7 @@ export const TERMINAL_DEFAULTS: TerminalParams = {
   skullIn: 0.25,
   sigmaTissueDeg: 0.6,
   sigmaBoneDeg: 4,
-  vSkin: 200,
+  skinEAJcm2: 19.1,
   vStop: 120,
   vGlass: 600,
   crackFromLeftIn: 23,
@@ -415,6 +415,23 @@ export function strengthDecel(yawDeg: number, bone: boolean, tp: TerminalParams)
   const A = Math.PI * r * r * (1 + 4.8 * Math.sin((yawDeg * Math.PI) / 180) ** 2);
   const sigma = tp.tissueStrengthMPa * 1e6 * (bone ? tp.boneStrengthFactor : 1);
   return (sigma * A) / m / 0.3048;
+}
+
+/**
+ * Velocità minima perché il proiettile intero perfori la pelle con quell'orientamento, ft/s. Soglia in energia per
+ * area presentata (DiMaio e Copeland 1982: un .38 da 113 grani perfora a 58 m/s, 1,95 kgf·m/cm²); l'area cresce
+ * di traverso come nella resistenza del tessuto. Per questo proiettile: ~118 ft/s di punta o di base, ~284 di traverso.
+ */
+export function vSkinAt(yawDeg: number, tp: TerminalParams): number {
+  const m = tp.grains * GRAIN_KG;
+  const r = tp.caliberMm / 2000;
+  const A = Math.PI * r * r * (1 + 4.8 * Math.sin((yawDeg * Math.PI) / 180) ** 2);
+  return Math.sqrt((2 * tp.skinEAJcm2 * 1e4 * A) / m) / 0.3048;
+}
+
+/** Soglia della pelle in densità d'energia, ft·lb/in² (per i frammenti, che hanno massa e area proprie). */
+export function skinEAftlbIn2(tp: TerminalParams): number {
+  return (tp.skinEAJcm2 * 1e4 * 0.737562) / 1550.0031;
 }
 
 /** Profondità d'arresto nel tessuto molle (pollici) per un ingresso a velocità v con orientamento fisso. */
@@ -833,7 +850,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
     const samePiece = (a: Part, b: Part) => a === b || (a.occupant === "Sedile anteriore" && b.occupant === a.occupant && b.part === a.part);
     if (m && current && !samePiece(current.m.part, m.part)) close(false);
     if (m && !current) {
-      if (v < tp.vSkin) {
+      if (v < vSkinAt(yaw, tp)) {
         end = `si arresta contro ${m.part.occupant} · ${m.part.part} (${Math.round(v)} ft/s, sotto la soglia della pelle)`;
         break;
       }
@@ -1180,7 +1197,7 @@ function flyFragment(
   for (let x = 0; x < 30; x += step) {
     const med = mediumAt(p, parts, tp);
     if (med) {
-      if (med.part !== inside && v < tp.vSkin) return done("nel corpo", `${med.part.occupant} · ${med.part.part} (superficie)`, null);
+      if (med.part !== inside && ea(v) < skinEAftlbIn2(tp)) return done("nel corpo", `${med.part.occupant} · ${med.part.part} (superficie)`, null);
       inside = med.part;
       v *= Math.exp(-alpha((med.bone ? tp.boneRho : tp.tissueRho) * 1000) * step);
       if (v < tp.vStop) return done("nel corpo", `${med.part.occupant} · ${med.part.part}`, null);
@@ -1673,6 +1690,102 @@ export function thighRequirement(trace: BodyTrace, frame: number, env: Environme
   const defl = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
   const vArrive = wp.vOut * Math.exp(-7e-4 * 4 * dist);
   return { deflectionDeg: defl, distFt: dist, vArrive, pDeflect: Math.exp(-(defl * defl) / (2 * tp.sigmaBoneDeg * tp.sigmaBoneDeg)) };
+}
+
+export interface ThighWindow {
+  orientation: string;
+  /** sotto questa velocità non perfora la pelle (nessuna puntura), ft/s */
+  vSkin: number;
+  /** sopra questa velocità non si ferma entro 1,5 in, ft/s */
+  vStop15: number;
+  open: boolean;
+}
+
+export interface ThighLever {
+  label: string;
+  needs: string;
+  now: string;
+  cost: string;
+}
+
+export interface ThighBudget {
+  windows: ThighWindow[];
+  /** velocità all'ingresso nella coscia sinistra nel percorso medio, ft/s (NaN se non la raggiunge) */
+  vThigh: number;
+  vChestIn: number;
+  vChestOut: number;
+  vWristIn: number;
+  vWristOut: number;
+  /** finestra più larga: velocità d'ingresso massima compatibile con la ferita, ft/s */
+  vTarget: number;
+  levers: ThighLever[];
+}
+
+/**
+ * Bilancio della velocità sulla coscia del Governatore: la finestra di velocità compatibile con la ferita
+ * (perfora la pelle ma si ferma entro 1,5 in) per ogni orientamento, la velocità del modello, e che cosa
+ * servirebbe per entrare nella finestra (più energia persa nel polso o nel torace, tessuto più resistente).
+ */
+export function thighBudget(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): ThighBudget | null {
+  const tr = traceBodies(shot, env, tp);
+  const own = (p: Passage) => p.occupant.startsWith("Strapuntino destro");
+  const chest = tr.passages.filter((p) => own(p) && (p.part === "torace" || p.part === "torace alto"));
+  const wrist = tr.passages.find((p) => own(p) && p.part === "polso destro");
+  const thigh = tr.passages.find((p) => own(p) && p.part === "coscia sinistra");
+  if (!chest.length || !wrist) return null;
+  const windows: ThighWindow[] = [
+    { orientation: "di punta", yaw: 0 },
+    { orientation: "di traverso", yaw: 90 },
+    { orientation: "di base", yaw: 180 },
+  ].map(({ orientation, yaw }) => {
+    const vSkin = vSkinAt(yaw, tp);
+    const vStop15 = vForDepth(1.5, yaw, tp);
+    return { orientation, vSkin, vStop15, open: vStop15 > vSkin };
+  });
+  const vTarget = Math.max(...windows.filter((w) => w.open).map((w) => w.vStop15), 0);
+  const vChestIn = chest[0]!.vIn;
+  const vChestOut = chest[chest.length - 1]!.vOut;
+  const vThigh = thigh ? thigh.vIn : NaN;
+  const keepW = (wrist.vOut / wrist.vIn) ** 2;
+  const lossW = 1 - (vTarget / wrist.vIn) ** 2;
+  // tessuto: resistenza che ferma entro 1,5 in il proiettile alla velocità del modello, nell'orientamento più favorevole
+  let mpa = NaN;
+  if (Number.isFinite(vThigh) && vTarget > 0) {
+    let lo = tp.tissueStrengthMPa, hi = 400;
+    const best = windows.filter((w) => w.open).sort((a, b) => b.vStop15 - a.vStop15)[0]!;
+    const yaw = best.orientation === "di base" ? 180 : best.orientation === "di traverso" ? 90 : 0;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (stopDepthIn(vThigh, yaw, { ...tp, tissueStrengthMPa: mid }) <= 1.5) hi = mid;
+      else lo = mid;
+    }
+    mpa = hi;
+  }
+  const f0 = (x: number) => x.toFixed(0);
+  const pct = (x: number) => `${(100 * x).toFixed(0)}%`;
+  const levers: ThighLever[] = vTarget > 0
+    ? [
+        {
+          label: "Più energia persa nel polso",
+          needs: `${pct(lossW)} dell'energia con cui entra (esce a ≤ ${f0(vTarget)} ft/s)`,
+          now: `${pct(1 - keepW)} (da ${f0(wrist.vIn)} a ${f0(wrist.vOut)} ft/s)`,
+          cost: "un assorbimento così alto deforma molto il proiettile; quello della barella pesa 158,6 grani su 160–161 ed era meno appiattito di quello delle prove",
+        },
+        {
+          label: "Più velocità persa nel torace",
+          needs: `uscita dal torace a ~${f0(vTarget / Math.sqrt(keepW))} ft/s: perdita di ${f0(vChestIn - vTarget / Math.sqrt(keepW))} ft/s`,
+          now: `${f0(vChestIn - vChestOut)} ft/s (da ${f0(vChestIn)} a ${f0(vChestOut)})`,
+          cost: "le prove dell'esercito danno ~400 ft/s con proiettile intatto, «di più» se imbarda: non ~4 volte tanto",
+        },
+        {
+          label: "Tessuto della coscia più resistente",
+          needs: Number.isFinite(mpa) ? `resistenza di ~${mpa.toFixed(0)} MPa invece di ${tp.tissueStrengthMPa}` : "—",
+          now: `${tp.tissueStrengthMPa} MPa (stima del modello per il tessuto molle)`,
+          cost: "valori di quell'ordine sono da osso o da materiali rigidi, non da pelle e muscolo",
+        },
+      ]
+    : [];
+  return { windows, vThigh, vChestIn, vChestOut, vWristIn: wrist.vIn, vWristOut: wrist.vOut, vTarget, levers };
 }
 
 export interface ThighStats {

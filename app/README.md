@@ -85,7 +85,7 @@ Il percorso viene trasformato nel riferimento dell'auto: i corpi restano fermi a
 
 - **Velocità**: dv/dx = −ρ·Cd·A/(2m)·v, con ρ dei tessuti (1,06 g/cm³) o dell'osso (1,9). L'osso è la teca cranica (0,25 in per lato) e il polso.
 - **Imbardata**: dopo 7 in di tessuto il proiettile comincia a girarsi (12°/in) fino a 90°; il Cd passa da 0,25 (stabile) a 1,1 (di traverso) con sin². L'imbardata resta anche fuori dal corpo, quindi un colpo che ha già attraversato un corpo entra nel successivo di traverso e frena molto di più.
-- **Arresto**: sotto 200 ft/s non perfora la pelle successiva, sotto 120 ft/s si ferma nel tessuto.
+- **Arresto**: sotto 120 ft/s si ferma nel tessuto. Per perforare la pelle serve un'energia per area presentata di 19,1 J/cm² (1,95 kgf·m/cm², DiMaio e Copeland 1982: un .38 da 113 grani perfora a 58 m/s). Per questo proiettile vuol dire ~118 ft/s di punta o di base e ~284 ft/s di traverso; per i frammenti vale la stessa densità d'energia, con la loro massa e area.
 - **Energia ceduta** in ogni parte.
 - **Frammentazione**: osso attraversato sopra 1500 ft/s viene segnalato come "frammentazione probabile". I frammenti non sono simulati.
 - **Deviazione**: non è deterministica. Il percorso disegnato è quello medio. L'incertezza cresce come passeggiata casuale nel tessuto (0,6°/√in, moltiplicata con l'imbardata) più 4° per strato d'osso. Nella scena è il cono arancio (2σ) all'uscita dal primo corpo; nelle schede, "Calcola la dispersione" ripete il volo con 150 deviazioni casuali e dà la quota di casi in cui il proiettile raggiunge ciascun corpo successivo.
@@ -296,7 +296,7 @@ Monte Carlo, 2000 rotture per riga:
 - **Cornice cromata**: il punto di rimbalzo cade a 1,4 in dall'ammaccatura documentata, e il frammento rimbalza giù verso la traccia (~14 in) incrinando il vetro senza forarlo sotto ~7 grani. È una spiegazione geometricamente coerente della sequenza «ammacca la cornice, poi incrina il vetro» con un solo frammento. Non risolve però la direzione: per arrivare alla cornice il frammento deve partire già ~22° a sinistra, come per andare dritto alla traccia.
 - **Bordo della portiera destra**: è l'unico percorso che parte verso destra, dal lato dell'uscita documentata, e torna a sinistra fino a 6 in dalla traccia. Richiede però una partenza a 34° dall'asse e un urto ripido (40°, oltre l'angolo critico) che lascia il frammento a ~420 ft/s. È poco probabile: nessuna delle 2000 rotture lo realizza.
 - **Conclusione**: un rimbalzo nell'abitacolo non rende la traccia più probabile del percorso diretto. Lo scarto di direzione resta il punto aperto, e il rimbalzo sulla cornice spiega al più l'ammaccatura e la traccia insieme, non perché il frammento andò a sinistra.
-- **Effetto sulla valutazione**: l'indice della tesi A passa da 85 a 84. Il criterio «frammenti grandi sul sedile» si calcola su poche rotture; con 2000 rotture la quota resta circa la stessa (1,7% → 2,1%).
+- **Effetto sulla valutazione**: l'indice della tesi A oscilla fra 84 e 85. Il criterio «frammenti grandi sul sedile» si calcola su poche rotture; con 2000 rotture la quota resta circa la stessa (1,7% → 2,1%).
 
 ### Frammento di un altro colpo
 
@@ -367,6 +367,25 @@ Nel modello:
   - **Esito**: polso → coscia sinistra → schienale anteriore. L'agente non viene più colpito.
 - **Coscia sinistra, velocità**: resta il problema aperto. Il proiettile entra nella coscia a ~975 ft/s e la attraversa (esce a ~800 ft/s), mentre la ferita documentata è da bassa velocità, con il proiettile fermato dopo la pelle. Nel Monte Carlo la zona documentata della coscia è colpita nel ~21% dei casi, l'arresto superficiale mai. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Il criterio "Coscia sinistra: fermato a poca profondità" la segna fuori fascia.
 
+### Velocità d'ingresso nella coscia
+
+`thighBudget` in `src/forense/body.ts`. È il riquadro «Velocità d'ingresso nella coscia sinistra» nella scheda della postura del Governatore, sotto il pulsante del Monte Carlo di polso e coscia.
+
+![Velocità d'ingresso nella coscia](docs/velocita-coscia.png)
+
+- **Soglia della pelle corretta**: prima era 200 ft/s per qualunque proiettile e orientamento. Ora è un'energia per area presentata di 19,1 J/cm², misurata da DiMaio e Copeland (1982) su arti umani con un .38 da 113 grani (58 m/s).
+  - Con questa soglia la ferita documentata (perfora la pelle e si ferma entro 1,5 in) è compatibile con un ingresso di **118–138 ft/s di base** o 118–133 di punta. Di traverso resta impossibile: per perforare la pelle servono 284 ft/s, ma sopra 182 non si ferma entro 1,5 in.
+  - I frammenti usano la stessa densità d'energia: un frammento da 1 grano ha bisogno di ~540 ft/s, perché più leggero.
+- **Velocità del modello**: nel percorso medio della tesi A il proiettile entra nella coscia a ~975 ft/s, cioè 7 volte il massimo compatibile.
+
+| Che cosa servirebbe | Valore necessario | Nel modello | Prezzo |
+|---|---|---|---|
+| Più energia persa nel polso | 99% dell'energia d'ingresso | 50% | deformazione forte, contro un proiettile di 158,6 grani poco appiattito |
+| Più velocità persa nel torace | ~1580 ft/s | ~390 ft/s | le prove dell'esercito danno ~400, «di più» se imbarda |
+| Tessuto della coscia più resistente | ~340–400 MPa | 1 MPa | valori da osso o materiali rigidi |
+
+**Lettura**: la correzione della soglia della pelle è fisica e documentata e apre la finestra. La velocità però non si corregge senza contraddire un altro reperto: il proiettile della barella, le prove nel torace o la natura del tessuto. È il punto in cui la sequenza a proiettile unico del modello non si chiude, e resta segnato fuori fascia nel criterio «Coscia sinistra: fermato a poca profondità». Gli indici restano 85 e 77.
+
 ## Deformazione sull'osso
 
 A ogni urto con un osso il proiettile perde una quota d'energia per deformazione e frattura: `boneDeformLoss`, predefinito 15% di traverso, 30% di questa di punta. Anche la deviazione cresce con l'imbardata: `boneYawDeflectGain`, σ = σ_osso × (1 + k·sin²).
@@ -391,7 +410,7 @@ Nessuna variante produce una ferita tangente.
 - **Resistenza del tessuto** (termine di Poncelet): nei tessuti e nell'osso, oltre alla resistenza che cresce con il quadrato della velocità, c'è ora una resistenza propria del mezzo, a = σ·A/m. Il valore è 1 MPa per i tessuti molli e 6 volte tanto per l'osso, con l'area presentata che cresce di traverso. A bassa velocità è il termine che domina. Il Cd stabile è stato ritarato a 0,25: l'uscita dal collo è 1776 ft/s (documentato 1772–1779). La perdita nel torace del Governatore sale a ~390 ft/s (prove: ~400).
 - **Orientamento**: il proiettile può continuare a ruotare oltre il traverso fino ad avanzare di base (Cd di base 0,9).
 - **Velocità d'ingresso per fermarsi entro 1,5 in nel tessuto molle**: ~135 ft/s di punta, ~180 di traverso, ~140 di base. L'ingresso di base **non** aiuta: una base piatta frena meno di un proiettile di traverso.
-- **Coscia sinistra**: l'esito documentato è "fermato dopo la pelle", contato come arresto entro 1,5 in. Nel Monte Carlo polso → coscia non compare mai, per nessuna quota d'energia assorbita dal polso (fino al 97%). Quando colpisce la coscia, il proiettile arriva spesso di base (25–70%), ma troppo veloce. Quelli rallentati dal polso si fermano prima. La finestra fra "perfora la pelle" (soglia ~200 ft/s, stima) e "si ferma entro 1,5 in" (~180 ft/s, dal modello) è praticamente vuota. La ferita documentata richiede di arrivare proprio al limite della soglia, cioè con ~1% dell'energia alla volata.
+- **Coscia sinistra**: l'esito documentato è "fermato dopo la pelle", contato come arresto entro 1,5 in. Nel Monte Carlo polso → coscia non compare mai, per nessuna quota d'energia assorbita dal polso (fino al 97%). Quando colpisce la coscia, il proiettile arriva spesso di base (25–70%), ma troppo veloce. Quelli rallentati dal polso si fermano prima. Con la soglia della pelle precedente (200 ft/s fissi, una stima) la finestra fra "perfora la pelle" e "si ferma entro 1,5 in" era vuota. Con la soglia per energia e area (vedi «Velocità d'ingresso nella coscia») si apre di punta e di base, non di traverso.
 
 ## Esplorare qualunque postazione
 

@@ -466,7 +466,7 @@ const TERMINAL_FIELDS: { key: keyof TerminalParams; label: string; unit: string;
   { key: "skullIn", label: "Spessore cranico", unit: "in", step: 0.01 },
   { key: "sigmaTissueDeg", label: "Deviazione nel tessuto", unit: "°/√in", step: 0.1 },
   { key: "sigmaBoneDeg", label: "Deviazione per strato d'osso", unit: "°", step: 0.5 },
-  { key: "vSkin", label: "Soglia di perforazione della pelle", unit: "ft/s", step: 10 },
+  { key: "skinEAJcm2", label: "Pelle: energia per area per perforarla (DiMaio e Copeland 1982: 19,1)", unit: "J/cm²", step: 1 },
   { key: "vStop", label: "Arresto nel tessuto", unit: "ft/s", step: 10 },
   { key: "vGlass", label: "Foratura del parabrezza, proiettile intero", unit: "ft/s", step: 25 },
   { key: "crackFromLeftIn", label: "Piombo nel vetro: dal bordo sinistro", unit: "in", step: 0.5 },
