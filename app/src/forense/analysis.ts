@@ -1,0 +1,295 @@
+/**
+ * Analisi dello scarto fra i frammenti simulati del colpo alla testa e la traccia di piombo
+ * misurata da Frazier sul parabrezza.
+ *
+ *  1. Retroproiezione: la retta dalla traccia attraverso la testa, prolungata all'indietro, dice da
+ *     dove dovrebbe venire un frammento che viaggia dritto fino alla traccia; cosa incontra.
+ *  2. Deviazione richiesta: angolo fra la direzione del proiettile all'impatto e la direzione
+ *     testa → traccia; probabilità con la rosa dei frammenti (Rayleigh: P(θ ≥ x) = e^(−x²/2σ²)).
+ *  3. Sensibilità: un parametro alla volta, punto medio d'impatto dei frammenti sul vetro.
+ */
+import { TERMINAL_DEFAULTS, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
+import { capoPoint, evaluateThesis, plazaOf, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
+import { buildingBoxes } from "./obstacles.ts";
+import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg, sprayAxis } from "./head.ts";
+import { terrainZ } from "./terrain.ts";
+
+const sub = (a: Vec, b: Vec): Vec => ({ s: a.s - b.s, y: a.y - b.y, z: a.z - b.z });
+const len = (a: Vec) => Math.hypot(a.s, a.y, a.z);
+const norm = (a: Vec): Vec => {
+  const l = len(a) || 1;
+  return { s: a.s / l, y: a.y / l, z: a.z / l };
+};
+const dot = (a: Vec, b: Vec) => a.s * b.s + a.y * b.y + a.z * b.z;
+const deg = (r: number) => (r * 180) / Math.PI;
+
+export interface BackHit {
+  what: string;
+  at: Vec;
+  distFt: number;
+}
+
+export interface BackProjection {
+  frame: number;
+  mark: Vec;
+  head: Vec;
+  /** direzione richiesta testa → traccia */
+  toMark: Vec;
+  /** direzione del proiettile all'impatto */
+  bulletDir: Vec;
+  /** angolo fra le due, gradi */
+  deflectionDeg: number;
+  /** componente orizzontale (− = verso sinistra dell'auto, cioè verso −y) e verticale (− = verso il basso) */
+  deflLeftRightDeg: number;
+  deflUpDownDeg: number;
+  /** probabilità che un frammento devii almeno tanto: grandi (σ/2) e piccoli (σ) */
+  pBig: number;
+  pSmall: number;
+  /** retta all'indietro: azimut sulla pianta del banco e elevazione */
+  azimuthDeg: number;
+  elevationDeg: number;
+  firstHit: BackHit | null;
+  /** distanza minima della retta dalle postazioni note */
+  nearest: { name: string; missFt: number; along: number }[];
+  /** con il punto d'uscita ovunque nel capo: cosa incontrano le rette (quote) */
+  spread: { what: string; share: number }[];
+  /** punti della retta da disegnare (dalla traccia al primo ostacolo) */
+  line: Vec[];
+}
+
+function firstObstacle(from: Vec, dir: Vec, env: Environment, maxFt = 1200): BackHit | null {
+  const plaza = plazaOf(env);
+  const boxes = buildingBoxes(plaza, env);
+  for (let t = 2; t < maxFt; t += 0.5) {
+    const p = { s: from.s + dir.s * t, y: from.y + dir.y * t, z: from.z + dir.z * t };
+    if (p.z < terrainZ(p.s, p.y, plaza.overpassS)) return { what: "terreno", at: p, distFt: t };
+    for (const b of boxes) {
+      if (p.s > b.s0 && p.s < b.s1 && p.y > b.y0 && p.y < b.y1 && p.z > b.z0 && p.z < b.z1) {
+        const floor = Math.max(1, Math.round((p.z - b.z0) / 12));
+        return { what: `${b.name}${b.name === "deposito" || b.name === "Dal-Tex" ? `, ~${floor}° piano` : ""}`, at: p, distFt: t };
+      }
+    }
+  }
+  return null;
+}
+
+export function backProject(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, seed = 5): BackProjection {
+  const g = carGlass(shot.frame, env, tp);
+  const plaza = plazaOf(env);
+  const head = capoPoint(shot.frame, env);
+  const mark = g.crack;
+  const toMark = norm(sub(mark, head));
+  const back = { s: -toMark.s, y: -toMark.y, z: -toMark.z };
+  const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
+  const bulletDir = norm(last);
+  const deflection = deg(Math.acos(Math.max(-1, Math.min(1, dot(bulletDir, toMark)))));
+  const azB = Math.atan2(bulletDir.y, bulletDir.s);
+  const azM = Math.atan2(toMark.y, toMark.s);
+  let lr = deg(azM - azB);
+  lr = ((lr % 360) + 540) % 360 - 180;
+  const elB = Math.asin(bulletDir.z);
+  const elM = Math.asin(toMark.z);
+  const sigma = tp.fragSpreadDeg;
+  const ray = (x: number, s: number) => Math.exp(-(x * x) / (2 * s * s));
+  const hit = firstObstacle(head, back, env);
+  const known = [
+    { name: "finestra SE del 6° piano", pos: plaza.muzzle },
+    { name: "staccionata", pos: plaza.fence.pos },
+    { name: "Dal-Tex (schema)", pos: { s: env.daltexS, y: env.daltexY, z: env.daltexZ } },
+  ];
+  const nearest = known.map((k) => {
+    const v = sub(k.pos, head);
+    const along = dot(v, back);
+    const miss = len(sub(v, { s: back.s * along, y: back.y * along, z: back.z * along }));
+    return { name: k.name, missFt: along > 0 ? miss : Infinity, along };
+  });
+  // Punto di uscita incerto: campioni nel capo (raggio 0,31 ft).
+  let r = seed >>> 0;
+  const rand = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const count = new Map<string, number>();
+  const N = 120;
+  for (let i = 0; i < N; i++) {
+    let q: Vec;
+    do q = { s: rand() * 2 - 1, y: rand() * 2 - 1, z: rand() * 2 - 1 };
+    while (len(q) > 1);
+    const h = { s: head.s + q.s * 0.31, y: head.y + q.y * 0.31, z: head.z + q.z * 0.31 };
+    const d = norm(sub(h, mark));
+    const fh = firstObstacle(h, d, env);
+    const k = fh ? fh.what.replace(/, ~\d+° piano/, "") : "nessun ostacolo entro 1200 ft (cielo)";
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const end = hit ? hit.at : { s: head.s + back.s * 600, y: head.y + back.y * 600, z: head.z + back.z * 600 };
+  return {
+    frame: shot.frame,
+    mark,
+    head,
+    toMark,
+    bulletDir,
+    deflectionDeg: deflection,
+    deflLeftRightDeg: lr,
+    deflUpDownDeg: deg(elM - elB),
+    pBig: ray(deflection, sigma / 2),
+    pSmall: ray(deflection, sigma),
+    azimuthDeg: deg(Math.atan2(back.y, back.s)),
+    elevationDeg: deg(Math.asin(back.z)),
+    firstHit: hit,
+    nearest: nearest.sort((a, b) => a.missFt - b.missFt),
+    spread: [...count.entries()].map(([what, n]) => ({ what, share: n / N })).sort((a, b) => b.share - a.share),
+    line: [mark, head, end],
+  };
+}
+
+export interface SensRow {
+  label: string;
+  fromTop: number;
+  fromLeft: number;
+  dist: number;
+  pCrack: number;
+  pNear: number;
+  pPierce: number;
+}
+
+/** Un parametro alla volta; ogni riga è la frammentazione rifatta con quella sola modifica. */
+export function* sensitivity(thesis: Thesis, shotId: string, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 200): Generator<SensRow> {
+  const variants: { label: string; env?: Partial<Environment>; tp?: Partial<TerminalParams>; frame?: number }[] = [
+    { label: "Valori correnti" },
+    { label: "JFK a 1,6 ft dall'asse (più verso il centro)", env: { jfkFromCenter: 1.6 } },
+    { label: "JFK a 2,6 ft dall'asse (contro la porta)", env: { jfkFromCenter: 2.6 } },
+    { label: "Auto 0,5 ft più a nord sulla strada", env: { yTrack: env.yTrack + 0.5 } },
+    { label: "Auto 0,5 ft più a sud sulla strada", env: { yTrack: env.yTrack - 0.5 } },
+    { label: "Parabrezza largo 58 in", tp: { wsWidthIn: 58 } },
+    { label: "Parabrezza largo 64 in", tp: { wsWidthIn: 64 } },
+    { label: "Rosa dei frammenti 6°", tp: { fragSpreadDeg: 6 } },
+    { label: "Rosa dei frammenti 25°", tp: { fragSpreadDeg: 25 } },
+    { label: "Rosa dei frammenti 40°", tp: { fragSpreadDeg: 40 } },
+    { label: "Rottura all'uscita dal cranio", tp: { fragAtExit: 1 } },
+    { label: "Passeggero anteriore eretto (nessuna postura)", env: { slumpFrame: 9999 } },
+    { label: "Combinazione: rosa 25°, vetro 58 in, JFK a 1,6 ft", env: { jfkFromCenter: 1.6 }, tp: { fragSpreadDeg: 25, wsWidthIn: 58 } },
+    { label: "Colpo a Z312", frame: -1 },
+    { label: "Colpo a Z314", frame: 1 },
+  ];
+  for (const v of variants) {
+    const e = { ...env, ...v.env } as Environment;
+    const t = { ...tp, ...v.tp };
+    const th: Thesis = {
+      ...thesis,
+      shots: thesis.shots.map((s) => (s.id === shotId && v.frame ? { ...s, frame: s.frame + v.frame } : s)),
+    };
+    const res = evaluateThesis(th, e, plazaOf(e));
+    const shot = res.shots.find((s) => s.id === shotId)!;
+    const f = fragmentStats(shot, e, t, runs, 99, 6);
+    const gh = f.glassHits;
+    yield {
+      label: v.label,
+      fromTop: gh?.fromTop ?? NaN,
+      fromLeft: gh?.fromLeft ?? NaN,
+      dist: gh ? Math.hypot(gh.fromTop - t.crackFromTopIn, gh.fromLeft - t.crackFromLeftIn) : NaN,
+      pCrack: f.pCrack,
+      pNear: f.pCrackNear,
+      pPierce: f.pPierce,
+    };
+  }
+}
+
+export interface PoseCell {
+  yaw: number;
+  pitch: number;
+  /** scarto dell'ingresso dal foro anatomico, gradi */
+  entryDeg: number;
+  /** distanza dalla traccia del punto in cui l'asse della rosa incontra il vetro, pollici (Infinity se non lo incontra) */
+  markIn: number;
+}
+
+export interface PoseSearch {
+  yaws: number[];
+  pitches: number[];
+  cells: PoseCell[];
+  /** migliore postura con ingresso coerente (entro entryTolDeg) */
+  best: PoseCell | null;
+  /** postura con ingresso più coerente in assoluto */
+  bestEntry: PoseCell;
+  entryTolDeg: number;
+}
+
+/** Griglia rotazione × flessione: coerenza dell'ingresso e direzione della rosa verso la traccia. */
+export function poseSearch(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, entryTolDeg = 20): PoseSearch {
+  const g = carGlass(shot.frame, env, tp);
+  const c = capoPoint(shot.frame, env);
+  const center = { s: c.s + 0.05, y: c.y, z: c.z };
+  const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
+  const bd = norm(last);
+  const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+  const yaws: number[] = [];
+  const pitches: number[] = [];
+  for (let y = -90; y <= 90; y += 5) yaws.push(y);
+  for (let p = -30; p <= 50; p += 5) pitches.push(p);
+  const cells: PoseCell[] = [];
+  for (const pitch of pitches) {
+    for (const yaw of yaws) {
+      const pose = { yawDeg: yaw, pitchDeg: pitch, rollDeg: tp.headRollDeg };
+      const entryDeg = entryMismatchDeg(bd, shot.target, center, 0.31, pose, anat);
+      const ax = sprayAxis(bd, pose, tp.sprayWeight, anat);
+      // intersezione dell'asse con il piano del vetro
+      const dn = ax.s * g.n.s + ax.z * g.n.z;
+      let markIn = Infinity;
+      if (dn > 1e-6) {
+        const t = ((g.bottom.s - center.s) * g.n.s + (g.bottom.z - center.z) * g.n.z) / dn;
+        if (t > 0) {
+          const p = { s: center.s + ax.s * t, y: center.y + ax.y * t, z: center.z + ax.z * t };
+          const up = (p.s - g.bottom.s) * g.u.s + (p.z - g.bottom.z) * g.u.z;
+          if (up >= -0.5 && up <= 2 * 0.725 + 0.5 && Math.abs(p.y - g.cy) <= g.halfW + 0.5) markIn = len(sub(p, g.crack)) * 12;
+        }
+      }
+      cells.push({ yaw, pitch, entryDeg, markIn });
+    }
+  }
+  const ok = cells.filter((x) => x.entryDeg <= entryTolDeg && Number.isFinite(x.markIn));
+  const best = ok.length ? ok.reduce((a, b) => (b.markIn < a.markIn ? b : a)) : null;
+  const bestEntry = cells.reduce((a, b) => (b.entryDeg < a.entryDeg ? b : a));
+  return { yaws, pitches, cells, best, bestEntry, entryTolDeg };
+}
+
+export interface TorsoCell {
+  yaw: number;
+  lean: number;
+  hit: boolean;
+  declBodyDeg: number;
+  entryRightIn: number;
+  exitRightIn: number;
+  wrist: boolean;
+  thigh: boolean;
+  /** somma degli scarti normalizzati (più basso = più coerente); Infinity se il torace non è colpito */
+  score: number;
+}
+
+export interface TorsoSearch {
+  yaws: number[];
+  leans: number[];
+  cells: TorsoCell[];
+  best: TorsoCell | null;
+  frame: number;
+}
+
+/** Griglia rotazione × inclinazione del busto del Governatore per il colpo al dorso. */
+export function torsoSearch(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): TorsoSearch {
+  const yaws: number[] = [];
+  const leans: number[] = [];
+  for (let y = -20; y <= 70; y += 5) yaws.push(y);
+  for (let l = -20; l <= 30; l += 5) leans.push(l);
+  const cells: TorsoCell[] = [];
+  for (const lean of leans) {
+    for (const yaw of yaws) {
+      const e = { ...env, connallyYawDeg: yaw, connallyLeanDeg: lean };
+      const tr = traceBodies(shot, e, tp);
+      const cc = connallyCheck(tr, shot.frame, e);
+      if (!cc) {
+        cells.push({ yaw, lean, hit: false, declBodyDeg: NaN, entryRightIn: NaN, exitRightIn: NaN, wrist: false, thigh: false, score: Infinity });
+        continue;
+      }
+      const score = Math.abs(cc.declBodyDeg - 25) / 5 + Math.abs(cc.entryRightIn - 7.25) / 3 + Math.abs(cc.exitRightIn - 3.5) / 3 + (cc.wrist ? 0 : 0.75) + (cc.thigh ? 0 : 0.75);
+      cells.push({ yaw, lean, hit: true, ...cc, score });
+    }
+  }
+  const hits = cells.filter((c) => c.hit);
+  return { yaws, leans, cells, best: hits.length ? hits.reduce((a, b) => (b.score < a.score ? b : a)) : null, frame: shot.frame };
+}

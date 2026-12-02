@@ -1,0 +1,299 @@
+# Elm Forense 3D
+
+Sala di ricostruzione forense di Dealey Plaza (22 novembre 1963). Unisce:
+
+- il **banco di traiettoria Elm Forense**, il progetto di partenza generato con Grok (`../elm.zip`): modello balistico, tesi e vincoli pubblicati;
+- una **scena 3D esplorabile** in Babylon.js, con camere libere e camere sui punti di vista documentati;
+- la **valutazione** di ogni simulazione: quanto si discosta dai dati reali e se la tesi regge alle incertezze;
+- la **balistica sui modelli 3D dei corpi**, la meccanica d'analisi tratta dal gioco del 2004 e rifatta con volumi propri: entrate, uscite, tratti attraversati, primo corpo colpito;
+- il **confronto con il motore di JFK Reloaded 1.1**, ricostruito dalle costanti lette nell'eseguibile con Ghidra (vedi `../ANALISI.md`).
+
+Non usa né ridistribuisce asset del gioco del 2004. La piazza è costruita dai numeri del rilievo FBI del 1964 e dalle misure pubblicate, e gli elementi senza misura sono dichiarati come schema.
+
+## Avvio
+
+```bash
+cd app
+npm install
+npm run dev        # http://127.0.0.1:5317
+npm run selfcheck  # controlli numerici da riga di comando
+npm run build      # build statica in dist/
+```
+
+## Perché Babylon.js
+
+È un motore da videogioco completo che gira nel browser e in TypeScript. Il modello balistico di Elm Forense si usa così com'è, senza riscriverlo. Babylon offre già:
+- camera in prima persona con collisioni e gravità;
+- ombre a cascata;
+- cielo fisico, con il sole calcolato per Dallas all'ora scelta;
+- PBR;
+- post-processing: profondità di campo, grana, vignettatura, curve colore;
+- screenshot in alta risoluzione.
+
+Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in Unreal Engine 5 o Godot 4. Il modello di calcolo resta lo stesso.
+
+## Struttura
+
+| File | Ruolo |
+|---|---|
+| `src/forense/model.ts` | modello di Elm Forense (invariato, salvo un limite alla cache) |
+| `src/forense/engine2004.ts` | fisica del proiettile di JFK Reloaded 1.1, ricostruita con Ghidra |
+| `src/forense/rating.ts` | indici di realismo e di aderenza, e confronto con il 2004 |
+| `src/forense/body.ts` | volumi degli occupanti e attraversamento dei corpi nel riferimento dell'auto |
+| `src/forense/montecarlo.ts`, `mc.worker.ts` | robustezza delle tesi su varianti dell'ambiente, calcolata in un Web Worker |
+| `src/scene/plaza3d.ts` | scena Babylon: terreno, edifici, quercia, corteo, traiettorie, camere |
+| `src/scene/sun.ts` | posizione del sole (algoritmo NOAA) il 22/11/1963 a Dallas |
+| `src/ui/Viewport.tsx` | vista 3D e comandi di inquadratura |
+| `src/ui/RatingPanel.tsx` | schede di valutazione |
+| `src/App.tsx` | pagina: timeline, schede, banco originale |
+
+### Coordinate
+
+Il banco lavora in piedi: `s` corre lungo Elm dalla stazione C, `y` punta verso il knoll, `z` verso l'alto. Visto dall'alto, `y` sta a destra di `s`. Per non ottenere la piazza specchiata, la conversione nel mondo di Babylon (sinistrorso, con y in alto) è `x = s, y = z, z = −y`.
+
+## Resa grafica
+
+- **Luce**: sole calcolato per l'ora scelta, ombre a cascata, luce ambientale ricavata dal cielo (sonda cubica che illumina i materiali PBR), occlusione ambientale (SSAO2), tone mapping ACES.
+- **Corteo**: auto scoperte costruite in codice da un profilo laterale estruso. Hanno cofano, baule, fiancate e abitacolo aperto con sedili, cromature, fari, ruote con coppe; la presidenziale ha le bandierine sui parafanghi, la scorta ha le pedane con gli agenti in piedi. Le moto della scorta hanno ruote, serbatoio, parabrezza e agente con casco. Sono proporzioni, non modelli dei veicoli reali.
+- **Deposito**: facciata in mattoni con le finestre per piano, marcapiani in pietra, cornicione e struttura dell'insegna sul tetto, senza marchio.
+- **Contesto**: corsie tratteggiate su Elm, alberi di contorno, pubblico lungo i marciapiedi di Elm e Houston (istanze con colori variati, posizioni schematiche, nessuna figura nominata).
+- **Cartello «Stemmons Freeway»**: non è posizionato a occhio. Sta sulla linea dalla posizione della cinepresa all'auto e ha la larghezza e la quota che coprono l'auto proprio fra Z210 e Z225, l'intervallo in cui la vista di Zapruder risulta occultata. Vale come posizione calibrata, non come rilievo.
+
+Gli alberi e il pubblico aggiunti stanno solo dove non tagliano le linee di vista usate dal banco (finestra–auto, staccionata–auto, cinepresa–auto). Così ciò che si vede non contraddice il calcolo dell'occlusione, che considera soltanto la quercia.
+
+Elm resta un rettilineo: il modello misura tutto lungo l'asse delle stazioni del 1964, e curvare solo la grafica scollerebbe traiettorie e corpi dalla strada disegnata.
+
+Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader.
+
+## Camere
+
+- **Orbita**: per ruotare attorno alla scena.
+- **Prima persona**: WASD, Q/E, mouse catturato; si cammina con la gravità oppure si vola.
+- **Finestra 6° piano** e **Mirino 4×**: dalla volata.
+- **Zapruder**: dal piedistallo, in telefoto.
+- **Staccionata**: dal punto della staccionata usato dalle tesi.
+- **Dietro l'auto**: camera solidale all'auto.
+- **Segui il proiettile**: da usare al rallentatore 1/20× o 1/100×.
+
+Per l'inquadratura si regolano focale (in mm equivalenti 35 mm), diaframma e profondità di campo con fuoco automatico sull'auto, esposizione e un look "pellicola 1963". Il pulsante "Salva fotogramma" esporta un PNG a 1920×1080.
+
+## Balistica sui corpi
+
+È la parte ripresa dalla simulazione del 2004, che analizzava i colpi su parti del corpo modellate come sfere e scatole. Qui ogni occupante è un insieme di volumi (capo, collo, torace, addome, braccia, cosce; per il passeggero anteriore anche il polso destro). Gli stessi volumi sono i manichini visibili nella scena.
+
+Il percorso viene trasformato nel riferimento dell'auto: i corpi restano fermi al fotogramma d'impatto e la direzione tiene conto della velocità dell'auto. Dal primo ingresso in un corpo il proiettile vola a passi di 0,02 ft con un modello terminale (`src/forense/body.ts`):
+
+- **Velocità**: dv/dx = −ρ·Cd·A/(2m)·v, con ρ dei tessuti (1,06 g/cm³) o dell'osso (1,9). L'osso è la teca cranica (0,25 in per lato) e il polso.
+- **Imbardata**: dopo 7 in di tessuto il proiettile comincia a girarsi (12°/in) fino a 90°; il Cd passa da 0,25 (stabile) a 1,1 (di traverso) con sin². L'imbardata resta anche fuori dal corpo, quindi un colpo che ha già attraversato un corpo entra nel successivo di traverso e frena molto di più.
+- **Arresto**: sotto 200 ft/s non perfora la pelle successiva, sotto 120 ft/s si ferma nel tessuto.
+- **Energia ceduta** in ogni parte.
+- **Frammentazione**: osso attraversato sopra 1500 ft/s viene segnalato come "frammentazione probabile". I frammenti non sono simulati.
+- **Deviazione**: non è deterministica. Il percorso disegnato è quello medio. L'incertezza cresce come passeggiata casuale nel tessuto (0,6°/√in, moltiplicata con l'imbardata) più 4° per strato d'osso. Nella scena è il cono arancio (2σ) all'uscita dal primo corpo; nelle schede, "Calcola la dispersione" ripete il volo con 150 deviazioni casuali e dà la quota di casi in cui il proiettile raggiunge ciascun corpo successivo.
+
+Tutti i parametri sono ipotesi tipiche per un proiettile blindato a punta tonda da 160 grani, modificabili in "Parametri della balistica terminale". Non si simulano ferite: solo entrate, uscite, velocità ed energia. Nella scena, con "Corpi trasparenti", il percorso è colorato per velocità (chiaro veloce, rosso lento), le entrate sono rosse e le uscite verdi.
+
+Link diretti alle inquadrature: `?cam=finestra|mirino|zapruder|staccionata|auto|libera|orbita|proiettile&frame=313.5&xray=1&chioma=1`.
+
+## Parabrezza e cornice cromata
+
+Sono due reperti fisici dell'auto: un'incrinatura sul lato interno del parabrezza, senza foro, e un'ammaccatura sulla cornice cromata superiore. Il volo terminale (`carGlass` in `body.ts`) ora intercetta parabrezza, cornice e specchietto, con la stessa geometria disegnata nella scena: centro 3,5 ft davanti al punto dorso, vetro inclinato di 0,38 rad, largo 5,8 ft.
+
+Per ogni colpo, dopo il primo corpo, si ottiene:
+- dove il percorso medio tocca vetro, cornice o specchietto, a che velocità e con quanta energia;
+- se un proiettile intero a quella velocità forerebbe il vetro (soglia `vGlass`, 600 ft/s). Un reperto senza foro raggiunto a velocità più alta è compatibile solo con un frammento lento;
+- se i segni documentati cadono nel cono 3σ di dispersione;
+- con "Calcola la dispersione", la quota di deviazioni che toccano parabrezza e cornice, e quante cadono entro 3 in dal segno.
+
+Nella valutazione, il criterio "Parabrezza e cornice cromata" chiede che i segni stiano nel cono di almeno un colpo. Le posizioni dei segni sono uno schema regolabile in "Parametri della balistica terminale" (pollici rispetto allo specchietto), per cui il criterio arriva al massimo a "bordo" finché non si inseriscono le misure dei reperti.
+
+Nella scena il vetro è trasparente, con cornice e montanti cromati e lo specchietto. L'incrinatura è disegnata come una stella bianca e l'ammaccatura come un punto rosso. I punti toccati dal percorso calcolato sono gialli, oppure magenta se un proiettile intero forerebbe il vetro.
+
+Nello stesso passaggio autista e agente anteriore sono stati spostati da 7,5 a 4,6 ft davanti al punto dorso, cioè sul sedile anteriore e dietro il parabrezza. Prima finivano sul cofano.
+
+## Frammenti del colpo alla testa
+
+Quando il proiettile attraversa un osso sopra `vFrag` (1500 ft/s) si rompe (`fragmentStats` in `body.ts`):
+
+- **Masse**: il 70% della massa esce dalla rottura, il resto resta come polvere di piombo. Il 55% di questa massa va in due frammenti grandi (base e punta); gli altri 10 frammenti hanno masse casuali.
+- **Velocità e direzione**: 0,9 volte la velocità del proiettile, con una rosa di 12° (1σ) per i frammenti piccoli e la metà per i grandi.
+- **Resistenza**: sfera equivalente di piombo, irregolare (forma 1,2, Cd 0,6), nei tessuti, nell'osso e in aria.
+- **Parabrezza**: decide la densità d'energia d'impatto. Sotto 25 ft·lb/in² resta un segno lieve, fra 25 e 400 il vetro si incrina, oltre 400 viene forato.
+- **Cornice cromata**: si ammacca sopra 60 ft·lb/in².
+
+"Calcola dispersione e frammenti" ripete la rottura 80 volte. Restituisce la probabilità che un frammento incrini il vetro senza forarlo, che lo fori, che ammacchi la cornice, che entrambi i reperti compaiano insieme, e dove finiscono i frammenti nei corpi. La rottura rappresentativa viene disegnata nella scena, con un colore per esito; il link diretto è `frammenti=1`.
+
+Nella valutazione, "Frammenti sul parabrezza e sulla cornice" chiede che almeno un frammento incrini il vetro senza forarlo; usa 30 rotture.
+
+Con i valori predefiniti, il colpo alla testa dal deposito incrina il vetro senza forarlo in circa un quarto delle rotture. Dalla staccionata nessun frammento raggiunge vetro o cornice. Tutte le soglie sono ipotesi modificabili.
+
+## Reperti documentati e taratura
+
+`src/forense/evidence.ts` raccoglie i reperti con la loro fonte, che la scheda Valutazione mostra in "Reperti e misure usate". La fonte è il [Rapporto Warren, cap. III](https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html) (National Archives):
+
+- **Frammenti sul sedile anteriore**: punta da 44,6 grani accanto all'autista; base da 21,0 grani lungo il lato destro. Tre particelle da 0,7–0,9 grani sotto lo strapuntino sinistro.
+- **Parabrezza**: piombo sulla faccia interna, crepe a stella sullo strato esterno, nessuna penetrazione, strato interno integro. La posizione la dà la deposizione di Frazier (udienze, vol. V; [trascrizione](https://www.jfk-assassination.net/russ/testimony/frazr2.htm)): «13 ½ pollici dal bordo superiore, 23 pollici dal lato sinistro o lato guida», guardando la faccia interna. Le foto sono i reperti CE 350 e 351, il residuo di piombo il CE 841.
+- **Cornice cromata**: il Rapporto la colloca **a sinistra** del supporto dello specchietto; Frazier, descrivendo la sua foto CE 349, «appena a destra», forse per il punto di ripresa. È stata colpita dall'interno da un frammento, non da un proiettile a piena velocità, ed è possibile che fosse preesistente. La distanza non è indicata: lo schema predefinito è −2 in (lato sinistro). Prima era a destra, il lato sbagliato.
+- **Velocità all'uscita dal collo**: 1772–1779 ft/s. Proiettile intero: 160–161 grani.
+
+Dimensioni e posti (aggiornamento):
+- **Auto**: 21 ft di lunghezza, passo 156 in, larghezza 80 in ([The Henry Ford](https://www.thehenryford.org/collections/explore/artifact/375708)). Le dimensioni del parabrezza non sono documentate e restano 69,6 × 17,4 in.
+- **Posti**: il Presidente sedeva «all'estrema destra», e il bordo destro dello strapuntino del Governatore era a 6 in dalla porta destra (Rapporto, cap. III, CE 697). L'asse dell'auto è quindi 2,25 ft a sinistra del punto dorso, e gli altri occupanti sono riposizionati di conseguenza.
+- **Collo**: tragitto documentato di ~5 ½ in. Il volume "torace alto" è stato ridotto a ~6 in di tragitto e il Cd stabile ritarato a 0,26: uscita a 1774 ft/s.
+- **Torace del Governatore**: declinazione di 25° misurata col calibro (dott. Shaw). Il modello dà ~18,6° rispetto all'auto, esito "bordo".
+- **Effetto sul parabrezza**: con il Presidente all'estrema destra, i frammenti del colpo alla testa dal deposito incrinano il vetro in media a ~55 in dal lato sinistro, contro i 23 misurati da Frazier, cioè 33 in di scarto: il criterio esce dalla fascia. Con un vetro più stretto lo scarto cala di poco (vetro da 58 in: ~26 in di scarto).
+
+Cosa ne deriva nel modello:
+- **Taratura**: con un volume "torace alto" alla base del collo, dove sta la ferita al dorso, il tragitto è di 7,2 in. Con Cd stabile 0,21 il colpo al dorso esce a 1778 ft/s, dentro la forchetta documentata. Il criterio "Velocità all'uscita dal primo corpo" controlla questa taratura.
+- **Punto d'impatto sul vetro**: il segno del modello usa la misura di Frazier sul vetro della scena, che però ha dimensioni schematiche (69,6 × 17,4 in). La frammentazione registra dove i frammenti incrinano il vetro, e il criterio "Punto d'impatto sul parabrezza" misura la distanza media dal segno in unità di dispersione. Con i valori predefiniti, il colpo alla testa dal deposito incrina il vetro in media a ~10 in dall'alto e ~47 in da sinistra (±10), cioè circa 25 in più a destra della traccia misurata: è una tensione aperta fra modello e reperto. Dipende dalla posizione laterale del capo, dalla larghezza del vetro e dalla rosa dei frammenti.
+- **Masse dei frammenti**: la quota dei due frammenti grandi è tarata su 44,6 + 21,0 = 65,6 grani.
+- **Sedile anteriore**: seduta e schienale fermano i frammenti, con il lato registrato. Il criterio "Frammenti grandi sul sedile anteriore" confronta la simulazione con dove furono trovati.
+- **Postura del passeggero anteriore**: da Z290 è piegato a sinistra e in basso. È un'**ipotesi**, non una misura, regolabile nel Banco ("Anteriore piegato dal frame"; 9999 la disattiva). Cambia molto l'esito dei frammenti del colpo alla testa.
+
+## Analisi dello scarto sul parabrezza
+
+La scheda "Analisi dello scarto sul parabrezza" (in Valutazione; codice in `src/forense/analysis.ts`) confronta il colpo al capo con il piombo misurato da Frazier. Usa tre strumenti: retroproiezione, deviazione richiesta e sensibilità.
+
+Risultati per la tesi Commissione a Z313, con i valori predefiniti:
+
+- **Deviazione richiesta**: per arrivare dalla testa alla traccia, un frammento deve scostarsi di **22°** dalla direzione del proiettile, 21,8° verso sinistra e 5,6° verso l'alto. Per un frammento grande (rosa 6°) la probabilità è ~0,1%; per uno piccolo (rosa 12°) ~19%.
+- **Retroproiezione** (tubo magenta nella scena, link `retta=1`): la retta dritta dalla traccia attraverso la testa sale di ~10° verso nord-est. Passa a ~99 ft dalla finestra del 6° piano e non incontra nessuna postazione nota: finisce nel cielo o su un edificio di contorno schematico. Un frammento che sia arrivato dritto alla traccia non viene quindi da una postazione plausibile; la traccia richiede una deviazione dentro la testa.
+- **400 rotture**: un frammento incrina il vetro entro 6 in dalla traccia nello 0,3% dei casi. Il vetro viene incrinato da qualche parte nel 44% dei casi e mai forato.
+- **Sensibilità** (200 rotture per riga): nessun parametro da solo chiude lo scarto della media.
+  - La **rottura all'uscita dal cranio** è esclusa dai reperti: farebbe forare il vetro nel ~77% dei casi.
+  - La combinazione più favorevole (rosa 25°, vetro largo 58 in, JFK a 1,6 ft dall'asse) porta la media a ~15 in dalla traccia e la probabilità entro 6 in al ~3,5%, senza forature.
+  - Spostare l'auto di mezzo piede sulla strada o cambiare fotogramma (Z312–Z314) non cambia nulla.
+
+**Lettura**: la traccia è compatibile con un piccolo frammento molto deviato, ma nel modello attuale è un evento poco probabile (0,3–3,5% secondo le ipotesi). La media dei frammenti grandi non dice nulla sulla traccia: quei frammenti, secondo i reperti, finirono sul sedile anteriore. Il criterio "Traccia nel punto misurato da Frazier" ha sostituito quello sul punto medio. Restano non modellate la rotazione e l'inclinazione della testa, la forma reale del cranio e le dimensioni reali del vetro, tutte capaci di spostare la rosa di molti gradi.
+
+## Postura della testa
+
+`src/forense/head.ts`. Dal Rapporto Warren (cap. III, «The President's Head Wounds»): ingresso nel foro piccolo nella parte posteriore del cranio, uscita nella grande apertura sul lato destro, colpo «da dietro e dall'alto». Le direzioni anatomiche precise sono uno schema, con una variante a ingresso più alto per confronto.
+
+- **Postura** (parametri terminali o mappa nella scheda di analisi): rotazione (+ verso la sua sinistra), flessione (+ mento in basso), inclinazione. Nella scena la testa mostra il volto e i due fori.
+- **Coerenza dell'ingresso**: angolo fra il punto in cui la traiettoria entra nel capo e il foro anatomico. È il criterio "Ingresso nel cranio coerente con l'autopsia".
+- **Rosa dei frammenti**: il suo asse va dalla direzione del proiettile (peso 0) al percorso anatomico ingresso → uscita (peso 1). Il valore predefinito 0,5 è un'ipotesi.
+- **Mappa rotazione × flessione** nell'"Analisi dello scarto": per ogni postura mostra la coerenza dell'ingresso e quanto l'asse della rosa arriva vicino alla traccia sul vetro. Un clic sulla mappa applica la postura.
+
+Risultati con i valori predefiniti:
+- **Dal deposito**: l'ingresso coincide con il foro anatomico con la testa flessa in avanti di ~20° e quasi senza rotazione (variante a ingresso alto: testa leggermente all'indietro).
+- **Dalla staccionata**: nessuna postura rende coerente l'ingresso. Il minimo è 25° di scarto e richiede la testa girata di 90° verso sinistra; a testa diritta lo scarto è 106–117°.
+- **Parabrezza**: considerare l'anatomia **non** avvicina i frammenti alla traccia. L'uscita è sul lato destro e la traccia sul lato sinistro del vetro: con le posture coerenti l'asse della rosa arriva a ~47–51 in dalla traccia e nessuna rottura simulata la raggiunge (0% entro 6 in su 400).
+- **Ipotesi da verificare**: un frammento che rimbalzi su cornice o specchietto prima di toccare il vetro; un frammento di un altro colpo; dimensioni reali del vetro.
+
+## Rimbalzi dei frammenti
+
+Un frammento che colpisce la cornice cromata, lo specchietto o il vetro senza forarlo ora può rimbalzare e proseguire. Ogni frammento registra la sequenza dei suoi urti.
+
+- **Metallo**: uscita più radente (rapporto 0,6), velocità × 0,8–0,4 sotto i 35° radenti, × 0,3 oltre; dispersione di 8°.
+- **Vetro incrinato e non forato**: rimbalzo all'indietro con velocità × 0,25.
+- **Limiti**: al massimo 3 rimbalzi e sopra 150 ft/s. Tutti i coefficienti sono ipotesi, nei parametri terminali.
+
+Risultati per la tesi Commissione, colpo al capo a Z313, 400 rotture:
+- **Effetto dei rimbalzi**: rendono plausibile un reperto che prima non si riproduceva. Con la rosa che segue il proiettile, i due frammenti grandi finiscono entrambi sul sedile anteriore nel ~17,5% dei casi (prima 0%), e un frammento rimbalza sul sedile nel ~19%.
+- **Piega della rosa verso l'uscita destra, stimata sui reperti**: il prodotto "vetro incrinato senza foro × frammenti grandi sul sedile" vale 7,7% con peso 0, 4,6% con 0,15, 1,2% con 0,3 e 0% con 0,5. Il valore predefinito è ora **0,1**: i reperti preferiscono una rosa che segue quasi la direzione del proiettile.
+- **Ancora non riprodotto**:
+  - la traccia nel punto misurato da Frazier (≤ 0,3% entro 6 in);
+  - la sequenza "ammacca la cornice, poi incrina il vetro" con lo stesso frammento (≤ 0,5%);
+  - la disposizione dei lati (punta a sinistra, base a destra: 0%).
+- **Colpo dalla staccionata**: senza una postura anatomicamente coerente nessun frammento raggiunge vetro o cornice. Con la testa flessa, che però resta incoerente con l'ingresso, forerebbe il vetro nel 36% dei casi.
+
+## Postura del Governatore
+
+Dal Rapporto Warren (cap. III):
+- **Declinazione**: i medici misurarono ~25° «da seduto eretto» dall'ingresso sul dorso all'uscita sotto il capezzolo destro. La Commissione spiega la differenza con la traiettoria (17°43′) con una deviazione sulla quinta costola o un'inclinazione all'indietro.
+- **Ingresso**: il foro sulla giacca è a 7 ¼ in a destra della linea mediana.
+- **Postura**: Frazier vide il sostituto del Governatore «girato leggermente a destra» nella ricostruzione.
+- **Posto**: il bordo destro dello strapuntino è a 6 in dalla porta.
+
+Nel modello:
+- **Torace**: è ora ellittico (~14 × 8 in, due capsule affiancate). Prima era un cilindro di 9 in, troppo stretto.
+- **Ferita al dorso**: il punto «anteriore» del banco è la ferita; la linea mediana sta 7 ¼ in più a sinistra.
+- **Posizione laterale**: è ricavata dallo strapuntino con una larghezza di sedile schematica (18 in). La ferita sta 0,1 ft a destra del dorso del Presidente; l'intervallo plausibile è 0–0,35 ft. Il valore di partenza del banco Elm (0,5 ft a sinistra) è incompatibile con queste misure: con esso il proiettile manca il torace in ogni postura.
+- **Postura**: rotazione e inclinazione del busto attorno alle anche, nel Banco o con un clic sulla mappa "Postura del Governatore al colpo al dorso".
+- **Criteri**: declinazione rispetto al corpo, ingresso a destra della mediana, uscita sotto il capezzolo destro, polso e coscia. Polso e coscia sono volumi schematici, quindi al massimo "bordo".
+
+Risultato: con il Governatore girato di ~15–25° a destra e inclinato ~5° all'indietro, la declinazione rispetto al corpo è 26–26,5° (25° documentati), l'ingresso 4,4–5,0 in a destra della mediana (7 ¼ dalla giacca) e l'uscita ~2 in a destra, sotto il capezzolo destro. Seduto dritto la declinazione resta ~22°. È la combinazione indicata dalla Commissione (girato a destra, forse inclinato all'indietro). Le due tesi non si distinguono qui: in entrambe il colpo al dorso viene dalla finestra. Il proiettile, dopo il torace, nel modello prosegue verso l'agente seduto davanti invece di fermarsi su polso e coscia, perché quei volumi sono schematici. Le valutazioni salvate nel browser sono ripartite dai nuovi valori predefiniti (chiave di salvataggio v2).
+
+## Polso e coscia del Governatore
+
+Dal Rapporto Warren (cap. III):
+- **Polso**: ingresso sul dorso dell'avambraccio destro, uscita sul palmo, osso fratturato con frammenti di metallo.
+- **Coscia**: puntura di 1 cm 5–6 in sopra il ginocchio sinistro, con poco danno («bassa velocità», proiettile fermato dopo la pelle).
+- **Prove dell'esercito**: un proiettile intatto perde ~400 ft/s nel torace del Governatore. Gli esperti conclusero che il proiettile imbardava già fra i due uomini e perse di più.
+
+Nel modello:
+- **Imbardata in aria** (12°/ft dopo l'uscita da un corpo): all'ingresso nel Governatore il proiettile è a ~21°, coerente con il foro allungato della giacca (5/8 × 1/4 in, stima ~20°). La perdita di velocità nel torace sale da 284 a **378 ft/s**, vicino ai 400 documentati.
+- **Cosce**: sono ora separate e non ruotano con il busto.
+- **Polso**: la sua posizione non è documentata, quindi è **dedotta**. Sta sul tragitto dopo l'uscita dal torace, nel primo punto raggiungibile dalla spalla destra (≤ 2 ft) sopra le cosce. Il risultato è 1,15 ft dalla spalla, plausibile. Il proiettile lo attraversa da ~1390 a ~1120 ft/s.
+- **Coscia sinistra**: il percorso medio non la raggiunge. Servirebbe una deviazione di **~33°** sull'osso del polso, e il proiettile arriverebbe a **~1100 ft/s**, contro una ferita da bassa velocità. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Mancano la deformazione e l'appiattimento del proiettile sull'osso e la sua perdita d'energia. Il criterio "Coscia sinistra a bassa velocità" lo segna fuori fascia.
+
+## Deformazione sull'osso
+
+A ogni urto con un osso il proiettile perde una quota d'energia per deformazione e frattura: `boneDeformLoss`, predefinito 15% di traverso, 30% di questa di punta. Anche la deviazione cresce con l'imbardata: `boneYawDeflectGain`, σ = σ_osso × (1 + k·sin²).
+
+Il Monte Carlo "Polso e coscia" (scheda del Governatore) lancia 300 percorsi con deviazioni casuali dopo il torace e conta quelli che producono la ferita documentata alla coscia sinistra, 5–6 in sopra il ginocchio: ingresso lento (≤ 400 ft/s) oppure ferita tangente.
+
+Risultati (tesi Commissione, Z210):
+
+| Energia assorbita sul polso | Velocità all'uscita dal polso | Coscia nella zona | Ingresso lento |
+|---|---|---|---|
+| 15% | ~1110 ft/s | 3–7% | 0% |
+| 40% | ~940 ft/s | 3–7% | 0% |
+| 80% | ~550 ft/s | 3–7% | 0% |
+| 90% | ~390 ft/s | 3–7% | 1–5% |
+
+Nessuna variante produce una ferita tangente.
+
+**Lettura**: dentro il modello, la ferita lenta alla coscia richiede che il polso assorba ~90% dell'energia (~600 ft·lb). Questo implica un proiettile fortemente deformato. Il proiettile trovato sulla barella pesava invece 158,6 grani su 160–161 ed era meno appiattito di quello delle prove (Rapporto Warren, cap. III). Qui modello e reperti non si conciliano. Cosa resta fuori dal modello: forma e orientamento reali del polso e della coscia, proiettile che entra nella coscia di base, dinamica reale della frattura.
+
+## Ingresso di base e resistenza del tessuto
+
+- **Resistenza del tessuto** (termine di Poncelet): nei tessuti e nell'osso, oltre alla resistenza che cresce con il quadrato della velocità, c'è ora una resistenza propria del mezzo, a = σ·A/m. Il valore è 1 MPa per i tessuti molli e 6 volte tanto per l'osso, con l'area presentata che cresce di traverso. A bassa velocità è il termine che domina. Il Cd stabile è stato ritarato a 0,25: l'uscita dal collo è 1776 ft/s (documentato 1772–1779). La perdita nel torace del Governatore sale a ~390 ft/s (prove: ~400).
+- **Orientamento**: il proiettile può continuare a ruotare oltre il traverso fino ad avanzare di base (Cd di base 0,9).
+- **Velocità d'ingresso per fermarsi entro 1,5 in nel tessuto molle**: ~135 ft/s di punta, ~180 di traverso, ~140 di base. L'ingresso di base **non** aiuta: una base piatta frena meno di un proiettile di traverso.
+- **Coscia sinistra**: l'esito documentato è "fermato dopo la pelle", contato come arresto entro 1,5 in. Nel Monte Carlo polso → coscia non compare mai, per nessuna quota d'energia assorbita dal polso (fino al 97%). Quando colpisce la coscia, il proiettile arriva spesso di base (25–70%), ma troppo veloce. Quelli rallentati dal polso si fermano prima. La finestra fra "perfora la pelle" (soglia ~200 ft/s, stima) e "si ferma entro 1,5 in" (~180 ft/s, dal modello) è praticamente vuota. La ferita documentata richiede di arrivare proprio al limite della soglia, cioè con ~1% dell'energia alla volata.
+
+## Esplorare qualunque postazione
+
+- **Colpo attivo** (selettore sopra la vista 3D): "Posa la postazione con un clic" usa il punto toccato nella scena. Sul terreno la postazione sta a 4,5 ft di quota; su una facciata sta mezzo piede dentro, cioè a una finestra; su un tetto sta sopra. "Postazione = camera" usa la posizione della camera, per esempio in prima persona.
+- **Scheda "Esplora le postazioni"**: per il colpo scelto prova una griglia a 10 o 20 ft su tutta la piazza, alla quota scelta (in piedi, su un'auto, 2°, 4° o 6° piano, tetti). Per ogni punto calcola l'indice di aderenza del colpo; c'è l'opzione di includere frammenti e reperti, più lenta. Il calcolo gira in un worker e la mappa viene disegnata sul terreno. L'elenco mostra le postazioni del banco per confronto e le migliori alternative distanti fra loro almeno 50 ft, ognuna con "Guarda" e "Applica alla tesi".
+- **Ostacoli** (`obstacles.ts`): deposito, Dal-Tex, County Records, Criminal Courts, annesso e impalcato del sottopasso, con le dimensioni della scena. Chi spara dall'interno di un edificio è ammesso solo se il raggio esce dalla facciata entro 3 ft, cioè da una finestra. "Altri edifici sulla linea di tiro" è un vincolo netto.
+
+Link di verifica: `?tab=postazioni&esplora=1` (worker) oppure `esplora=sync` (thread principale, griglia a 25 ft).
+
+## Testimoni e acustica
+
+`src/forense/acoustics.ts`, scheda «Testimoni e acustica». Per ogni colpo e ascoltatore calcola:
+
+- **colpo di volata**: onda sferica, 157 dB a 1 m, con direttività verso la linea di tiro;
+- **schiocco supersonico**: onda N del cono di Mach, 145 dB a 1 m di distanza dalla traiettoria, attenuazione d^−3/4. Esiste solo se l'ascoltatore è dentro il cono, e il primo arrivo è il minimo di t + |L − p|/c lungo il tratto supersonico;
+- **eco di primo ordine** di volata e schiocco, con il metodo delle sorgenti immagine, su: facciate sud ed est del deposito, Dal-Tex, County Records, Criminal Courts, annesso e sottopasso (con le aperture delle strade);
+- **direzione percepita** per effetto di precedenza: il primo fronte, salvo un arrivo almeno 10 dB più forte entro 40 ms. Viene assegnata al luogo più vicino in azimut (deposito, knoll/staccionata, sottopasso, Dal-Tex, strada verso l'auto; oltre 35° è "indefinita"), insieme all'errore rispetto alla volata vera;
+- **due eventi**: schiocco e volata separati da più di 50 ms.
+
+I testimoni hanno posizioni schematiche, salvo Zapruder e gli occupanti, che vengono dal banco. Non riporto dichiarazioni di nessuno: il pannello mostra solo ciò che la fisica fa arrivare in quel punto. Per ogni ascoltatore ci sono una cronologia degli arrivi, l'ascolto spazializzato in cuffia (HRTF, anche rallentato 10×) e "Guarda da qui". Si può aggiungere un ascoltatore nella posizione corrente della camera 3D.
+
+La **mappa acustica** colora il terreno a passi di 5 ft secondo la direzione percepita per il colpo scelto: tinta piena dove arriva prima lo schiocco, più scura dove arriva prima la volata.
+
+Livelli, direttività e soglie sono stime di letteratura generale, non misure fatte a Dealey Plaza.
+
+## Valutazione
+
+Ogni criterio ha uno scarto normalizzato: 0 significa che coincide con il riferimento, 1 che è sul limite della tolleranza. Gli esiti sono:
+- **dentro** fino a 1;
+- **bordo** fino a 2;
+- **fuori** oltre 2.
+
+L'indice è la media pesata di exp(−scarto²/2) × 100. Misura la coerenza con i dati scelti, non la probabilità che una tesi sia vera.
+
+- **Realismo della ricostruzione**: parametri fisici confrontati con le misure documentate (cinepresa a 18,3 fps, 2160 ft/s, 1904 ft/s a 180 ft, meteo di Love Field, otturatore 2,3 s) e chiusura sul rilievo del 1964.
+- **Realismo del motore 2004**: lo stesso metro applicato alle costanti del gioco.
+- **Aderenza di una tesi**: i vincoli netti di Elm (traiettoria risolta, chioma, deposito, allineamento sul passeggero anteriore, otturatore) più criteri morbidi (postazione schematica, posizione dell'auto estrapolata).
+- **Robustezza**: quota di 300 varianti dell'ambiente in cui la tesi non ha vincoli netti fuori fascia. Le incertezze sono dichiarate in `montecarlo.ts`.
+
+## Limiti dichiarati
+
+- Elm è un piano inclinato rettilineo. La curva della strada e il profilo del knoll sono schemi.
+- Gli occupanti dell'auto sono manichini nelle posizioni del banco: dorso, capo e anteriore seguono il modello, gli altri sono uno schema. Non si simulano ferite.
+- Edifici di contorno, lampioni, pergola e staccionata sono schemi di contesto.
+- Il modello non usa il filmato Zapruder: la timeline usa la sua numerazione dei fotogrammi come orologio.

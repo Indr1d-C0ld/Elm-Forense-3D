@@ -1,0 +1,170 @@
+/**
+ * Registro dei reperti fisici usati dal banco, con la fonte di ogni valore.
+ * "documentato" = scritto nella fonte citata; "schema" = scelta nostra dove la fonte non dà una misura.
+ */
+export interface EvidenceItem {
+  id: string;
+  title: string;
+  what: string;
+  status: "documentato" | "schema" | "misto";
+  source: string;
+  url?: string;
+  /** come il banco lo usa */
+  use: string;
+}
+
+const WCR3 = "Rapporto della Commissione Warren, cap. III (sezioni «The Presidential Automobile» e sul proiettile uscito dal collo)";
+const WCR3_URL = "https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html";
+const FRAZIER = "Udienze della Commissione Warren, vol. V, deposizione di Robert A. Frazier (FBI)";
+const FRAZIER_URL = "https://www.jfk-assassination.net/russ/testimony/frazr2.htm";
+
+const HF = "The Henry Ford, scheda del 1961 Lincoln Continental Presidential Limousine (SS-100-X)";
+const HF_URL = "https://www.thehenryford.org/collections/explore/artifact/375708";
+
+export const EVIDENCE: EvidenceItem[] = [
+  {
+    id: "car",
+    title: "Auto: 21 ft di lunghezza, passo 156 in, larghezza 80 in",
+    what: "Lincoln Continental 1961 allungata di 3 ½ ft da Hess & Eisenhardt; altezza 5,08 ft; larghezza 80 in più 12 in di pedane. Le misure del museo descrivono l'auto in servizio più tardo e potrebbero differire di poco dal 1963.",
+    status: "documentato",
+    source: HF,
+    url: HF_URL,
+    use: "Lunghezza, passo e larghezza dell'auto della scena. Le dimensioni del parabrezza non sono indicate e restano uno schema (69,6 × 17,4 in).",
+  },
+  {
+    id: "seating",
+    title: "Posti: Presidente all'estrema destra, strapuntino destro a 6 in dalla porta",
+    what: "«Il Presidente sedeva all'estrema destra»; «il bordo destro dello strapuntino in cui sedeva il Governatore è a 6 pollici dalla porta destra»; il Governatore sedeva subito davanti al Presidente; entrambi eretti (busto con corsetto il Presidente, poco spazio per le gambe il Governatore). CE 697.",
+    status: "misto",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Asse dell'auto 2,25 ft a sinistra del punto dorso (schema derivato da «estrema destra»: ~10 in dal pannello porta su un interno di ~74 in); passeggero anteriore 0,5 ft più a sinistra e 2 ft più avanti.",
+  },
+  {
+    id: "headwounds",
+    title: "Capo del Presidente: ingresso dietro, uscita a destra",
+    what: "I tre patologi conclusero che il foro piccolo nella parte posteriore del cranio era l'ingresso e la grande apertura sul lato destro della testa l'uscita; foro d'ingresso 6 × 15 mm, colpo «da dietro e dall'alto», tangente.",
+    status: "misto",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Coerenza dell'ingresso per ogni postura della testa; asse della rosa dei frammenti piegato verso il percorso ingresso → uscita. Le direzioni anatomiche precise sono uno schema (variante con ingresso più alto disponibile).",
+  },
+  {
+    id: "connallypose",
+    title: "Postura del Governatore al colpo al dorso",
+    what: "Frazier: fra Z207 e Z225 il Governatore era in posizione per ricevere le ferite; nella ricostruzione il suo sostituto «girato leggermente a destra». I 25° furono misurati «da seduto eretto»; la Commissione spiega la differenza con la traiettoria con una deviazione sulla quinta costola o un'inclinazione all'indietro. Foro sul dorso della giacca a 7 ¼ in a destra della mediana.",
+    status: "misto",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Postura stimata dalla ricerca rotazione × inclinazione: 15° a destra, 5° all'indietro (valori predefiniti). Posizione laterale ricavata dallo strapuntino (larghezza schematica): ferita 0,1 ft a destra del dorso del Presidente, intervallo plausibile 0–0,35 ft.",
+  },
+  {
+    id: "wristthigh",
+    title: "Polso destro e coscia sinistra del Governatore",
+    what: "Polso: ingresso sul dorso dell'avambraccio ~2 in sopra l'articolazione, lato del pollice; uscita sul palmo ¾ in sopra la piega; dal dorso al palmo, con frammenti di metallo sull'osso. Coscia: puntura di 1 cm, 5–6 in sopra il ginocchio sinistro, poco danno: colpo tangente o proiettile «a bassa velocità» fermato dopo la pelle. Prove dell'esercito: un proiettile intatto perde ~400 ft/s nel torace del Governatore; il polso sarebbe stato più devastato a ~1500 ft/s, quindi il proiettile imbardava già fra i due uomini e perse più di 400 ft/s nel torace.",
+    status: "misto",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Imbardata in aria dopo un corpo (12°/ft, ~21° all'ingresso nel Governatore); perdita di velocità nel torace; polso collocato sul tragitto (posizione non documentata: dedotta e controllata con la distanza dalla spalla); velocità all'arrivo sulla coscia.",
+  },
+  {
+    id: "ce399",
+    title: "Proiettile della barella: 158,6 grani, poco deformato",
+    what: "Un proiettile intero pesava 160–161 grani; quello trovato sulla barella 158,6. Il proiettile delle prove che attraversò carne animale risultò più appiattito di quello che presumibilmente colpì la costola del Governatore.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Vincolo sulla deformazione sull'osso: un assorbimento d'energia molto alto sul polso implicherebbe una deformazione forte, non documentata.",
+  },
+  {
+    id: "neckpath",
+    title: "Collo del Presidente: tragitto di ~5 ½ in",
+    what: "Ingresso alla base del retro del collo, leggermente a destra della colonna; le prove simularono il collo con ~5 ½ in (13,5–14,5 cm) di materiale, «la distanza percorsa dal proiettile»; uscita nella zona del nodo della cravatta.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Volume «torace alto» ridotto perché il tragitto sia ~6 in; taratura del Cd stabile (0,26) sull'uscita a 1772–1779 ft/s.",
+  },
+  {
+    id: "connally",
+    title: "Torace del Governatore: declinazione di 25°",
+    what: "Il proiettile attraversò il torace in discesa, fratturando la quinta costola, e uscì sotto il capezzolo destro; il dottor Shaw misurò col calibro 25° dall'ingresso sul dorso all'uscita. Ferite anche al polso destro e alla coscia sinistra, 5–6 in sopra il ginocchio.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Criteri sul colpo al dorso: declinazione rispetto al corpo (~25° da seduto eretto), ingresso 7 ¼ in a destra della mediana (foro della giacca), uscita sotto il capezzolo destro, poi polso e coscia.",
+  },
+  {
+    id: "nose",
+    title: "Frammento di punta, 44,6 grani",
+    what: "Trovato sul sedile anteriore, accanto all'autista. Porzione di punta di un proiettile.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Massa del frammento grande; zona d'arrivo «sedile anteriore, lato autista» nel confronto con la frammentazione simulata.",
+  },
+  {
+    id: "base",
+    title: "Frammento di base, 21,0 grani",
+    what: "Trovato lungo il lato destro del sedile anteriore. Porzione di base di un proiettile.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Massa del secondo frammento grande (44,6 + 21,0 = 65,6 grani in tutto); zona d'arrivo «sedile anteriore, lato destro».",
+  },
+  {
+    id: "jumpseat",
+    title: "Tre particelle di piombo, 0,7–0,9 grani",
+    what: "Sul tappeto sotto lo strapuntino sinistro (CE 840).",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Mostrato come riferimento; la simulazione non segue particelle sotto 1 grano.",
+  },
+  {
+    id: "windshield",
+    title: "Parabrezza: piombo all'interno, crepe a stella all'esterno, nessun foro",
+    what:
+      "Residuo di piombo sulla faccia interna, «13 ½ pollici dal bordo superiore, 23 pollici dal lato sinistro, cioè dal lato guida», proprio davanti a un piccolo schema di crepe a stella nello strato esterno. Strato interno integro, nessuna penetrazione: colpito dall'interno. Foto CE 350 e 351, residuo CE 841.",
+    status: "documentato",
+    source: `${FRAZIER}; ${WCR3}`,
+    url: FRAZIER_URL,
+    use: "Posizione del segno sul vetro (misurata dal bordo superiore e dal bordo sinistro, sul vetro del modello di dimensioni schematiche); tipo di danno «incrina senza forare».",
+  },
+  {
+    id: "dent",
+    title: "Ammaccatura della cornice cromata",
+    what:
+      "Una sola ammaccatura nella striscia cromata sopra il parabrezza, colpita dalla faccia interna, da un frammento a «velocità piuttosto alta» e non da un proiettile intero. Il Rapporto la colloca «a sinistra del supporto dello specchietto»; Frazier, descrivendo la sua foto CE 349, «appena a destra» del supporto: la differenza può dipendere dal punto di ripresa. Incertezza se fosse già presente prima.",
+    status: "misto",
+    source: `${WCR3}; ${FRAZIER}`,
+    url: FRAZIER_URL,
+    use: "Lato dell'auto dal Rapporto (sinistra), distanza non indicata: schema −2 in. Reperto incerto nel criterio.",
+  },
+  {
+    id: "neckexit",
+    title: "Velocità all'uscita dal collo: 1772–1779 ft/s",
+    what:
+      "Stima della Commissione per il proiettile uscito, dopo un canale fasciale, dal terzo inferiore anteriore del collo. A quella velocità, secondo Frazier, avrebbe forato il parabrezza (foro da 3/8 a 1 pollice con crepe radiali) o strappato la cornice.",
+    status: "documentato",
+    source: `${WCR3}; ${FRAZIER}`,
+    url: WCR3_URL,
+    use: "Taratura del modello terminale: velocità d'uscita del colpo al dorso dal primo corpo.",
+  },
+  {
+    id: "wholebullet",
+    title: "Proiettile intero: 160–161 grani",
+    what: "Peso di un proiettile intero di questo tipo; il proiettile trovato sulla barella pesava 158,6 grani.",
+    status: "documentato",
+    source: WCR3,
+    url: WCR3_URL,
+    use: "Massa del proiettile nel modello (160 grani).",
+  },
+];
+
+export const EVIDENCE_REF = {
+  noseGrains: 44.6,
+  baseGrains: 21.0,
+  neckExitLo: 1772,
+  neckExitHi: 1779,
+};

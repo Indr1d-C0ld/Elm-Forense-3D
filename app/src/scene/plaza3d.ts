@@ -1,0 +1,1541 @@
+/**
+ * Dealey Plaza in 3D con Babylon.js, costruita solo dai numeri del banco
+ * (rilievo FBI 1964 e misure pubblicate). Nessun asset del gioco del 2004.
+ *
+ * Unità: piedi. Sistema del banco (s, y, z): s lungo Elm dalla stazione C,
+ * y verso il knoll (nord-nord-ovest), z in alto. Quel sistema, visto dall'alto,
+ * ha y a destra di s: per non specchiare la piazza nel mondo di Babylon
+ * (sinistrorso, y in alto) si usa  x = s,  y = z,  z = −y.
+ */
+import {
+  ArcRotateCamera,
+  CascadedShadowGenerator,
+  Color3,
+  ColorCurves,
+  Color4,
+  DefaultRenderingPipeline,
+  DepthOfFieldEffectBlurLevel,
+  DirectionalLight,
+  DynamicTexture,
+  Engine,
+  HemisphericLight,
+  Matrix,
+  PointerEventTypes,
+  Quaternion,
+  Mesh,
+  MeshBuilder,
+  PBRMaterial,
+  ReflectionProbe,
+  RenderTargetTexture,
+  SSAO2RenderingPipeline,
+  Scene,
+  StandardMaterial,
+  Texture,
+  Tools,
+  TransformNode,
+  UniversalCamera,
+  Vector3,
+  VertexBuffer,
+  VertexData,
+  type AbstractMesh,
+  type LinesMesh,
+} from "@babylonjs/core";
+import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
+import { ENGINE_2004 } from "@/forense/engine2004";
+import {
+  ANCHORS,
+  anteriorePoint,
+  capoPoint,
+  curbPoint,
+  dorsoPoint,
+  footprintOf,
+  station,
+  type Environment,
+  type Plaza,
+  type ThesisResult,
+  type Vec,
+} from "@/forense/model";
+import type { Compare2004 } from "@/forense/rating";
+import { CAR_LAYOUT, OCCUPANTS, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
+import type { AcousticMap, Witness } from "@/forense/acoustics";
+import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomicalDirs, headAxes } from "@/forense/head";
+import { sunAt } from "./sun";
+import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
+
+export type CameraMode =
+  | "libera"
+  | "finestra"
+  | "mirino"
+  | "zapruder"
+  | "staccionata"
+  | "auto"
+  | "orbita"
+  | "proiettile"
+  | "testimone";
+
+export interface SceneState {
+  env: Environment;
+  plaza: Plaza;
+  a: ThesisResult;
+  b: ThesisResult;
+  a2004: Compare2004[];
+  b2004: Compare2004[];
+  frame: number;
+  show: "a" | "b" | "entrambi";
+  show2004: boolean;
+  showCrown: boolean;
+  showLabels: boolean;
+  hourCST: number;
+  bodiesA: BodyTrace[];
+  bodiesB: BodyTrace[];
+  xray: boolean;
+  witnesses: Witness[];
+  selectedWitness: string | null;
+  /** mappa colorata sul terreno: acustica o compatibilità delle postazioni */
+  acoustic: Pick<AcousticMap, "s0" | "s1" | "y0" | "y1" | "w" | "h" | "rgba"> | null;
+  terminal: TerminalParams;
+  fragments: { side: "a" | "b"; frame: number; run: FragmentRun }[];
+  gapLine: { frame: number; pts: Vec[] } | null;
+}
+
+export interface LensState {
+  focalMm: number;
+  dof: boolean;
+  fStop: number;
+  exposure: number;
+  film1963: boolean;
+  walk: boolean;
+  track: boolean;
+}
+
+const W = (v: Vec) => new Vector3(v.s, v.z, -v.y);
+import { STREET_HALF, smooth, terrainZ } from "@/forense/terrain";
+export { terrainZ };
+
+export class PlazaScene {
+  readonly engine: Engine;
+  readonly scene: Scene;
+  private free: UniversalCamera;
+  private orbit: ArcRotateCamera;
+  private pipeline: DefaultRenderingPipeline;
+  private sun: DirectionalLight;
+  private hemi: HemisphericLight;
+  private shadows: CascadedShadowGenerator;
+  private skyMat: SkyMaterial;
+  private dynamic: TransformNode;
+  private car: TransformNode;
+  private followCar: TransformNode;
+  private bikes: TransformNode[] = [];
+  private bodyMeshes: { occ: (typeof OCCUPANTS)[number]; meshes: Mesh[] }[] = [];
+  private bodyMats: PBRMaterial[] = [];
+  private woundNodes: { node: TransformNode; frame: number }[] = [];
+  private bullets: Mesh[] = [];
+  private trajMeshes: AbstractMesh[] = [];
+  private crownCalc: Mesh | null = null;
+  private crownLeaves: Mesh[] = [];
+  private static_: TransformNode;
+  private probe: ReflectionProbe | null = null;
+  private xrayApplied: boolean | null = null;
+  private witnessNode: TransformNode | null = null;
+  private witnessLabels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private witnessKey = "";
+  private mapMesh: Mesh | null = null;
+  private mapRef: SceneState["acoustic"] = null;
+  private pickCb: ((p: Vec) => void) | null = null;
+  private marksKey = "";
+  private marksNode: TransformNode | null = null;
+  private markLabels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private fragRef: SceneState["fragments"] | null = null;
+  private fragNodes: { node: TransformNode; frame: number }[] = [];
+  private gapRef: SceneState["gapLine"] = null;
+  private headMarks: { entry: Mesh; exit: Mesh; nose: Mesh } | null = null;
+  private ssao: SSAO2RenderingPipeline | null = null;
+  private sky!: Mesh;
+  /** Intervallo di occultamento del cartello verso la cinepresa, calcolato. */
+  stemmons: { from: number; to: number } | null = null;
+  private state: SceneState | null = null;
+  private lens: LensState = { focalMm: 35, dof: false, fStop: 2.8, exposure: 1, film1963: false, walk: true, track: true };
+  private mode: CameraMode = "orbita";
+  private labels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private overlay: HTMLElement;
+  private lastStaticKey = "";
+  private lastTrajKey = "";
+  onModeChange?: (mode: CameraMode) => void;
+  static current: PlazaScene | null = null;
+  private witnessView: Vec | null = null;
+
+  constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
+    this.overlay = overlay;
+    PlazaScene.current = this;
+    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
+    const scene = new Scene(this.engine);
+    this.scene = scene;
+    scene.clearColor = new Color4(0.72, 0.8, 0.9, 1);
+    scene.collisionsEnabled = true;
+    scene.gravity = new Vector3(0, -32.17 / 60, 0);
+    scene.fogMode = Scene.FOGMODE_EXP2;
+    scene.fogDensity = 0.00045;
+    scene.fogColor = new Color3(0.78, 0.82, 0.86);
+
+    this.free = new UniversalCamera("libera", new Vector3(120, 30, 160), scene);
+    this.free.minZ = 0.2;
+    this.free.maxZ = 12000;
+    this.free.speed = 1.6;
+    this.free.angularSensibility = 2500;
+    this.free.inertia = 0.6;
+    this.free.ellipsoid = new Vector3(1, 2.85, 1);
+    this.free.keysUp = [87];
+    this.free.keysDown = [83];
+    this.free.keysLeft = [65];
+    this.free.keysRight = [68];
+    this.free.keysUpward = [69];
+    this.free.keysDownward = [81];
+
+    this.orbit = new ArcRotateCamera("orbita", -Math.PI / 2.6, 1.05, 260, new Vector3(150, -6, -10), scene);
+    this.orbit.minZ = 0.5;
+    this.orbit.maxZ = 12000;
+    this.orbit.lowerRadiusLimit = 8;
+    this.orbit.upperRadiusLimit = 1600;
+    this.orbit.upperBetaLimit = Math.PI / 2 - 0.02;
+    this.orbit.wheelDeltaPercentage = 0.01;
+    this.orbit.panningSensibility = 40;
+
+    scene.activeCamera = this.orbit;
+    this.orbit.attachControl(true);
+
+    this.hemi = new HemisphericLight("cielo", new Vector3(0, 1, 0), scene);
+    this.hemi.intensity = 0.55;
+    this.hemi.groundColor = new Color3(0.32, 0.3, 0.26);
+    this.sun = new DirectionalLight("sole", new Vector3(-0.3, -1, 0.3), scene);
+    this.sun.intensity = 3.2;
+    this.shadows = new CascadedShadowGenerator(2048, this.sun);
+    this.shadows.numCascades = 4;
+    this.shadows.lambda = 0.85;
+    this.shadows.shadowMaxZ = 900;
+    this.shadows.stabilizeCascades = true;
+    this.shadows.usePercentageCloserFiltering = true;
+    this.shadows.bias = 0.002;
+
+    this.skyMat = new SkyMaterial("cielo", scene);
+    this.skyMat.backFaceCulling = false;
+    this.skyMat.useSunPosition = true;
+    this.skyMat.turbidity = 4;
+    this.skyMat.rayleigh = 1.6;
+    this.skyMat.luminance = 1;
+    this.skyMat.mieCoefficient = 0.004;
+    const sky = MeshBuilder.CreateBox("volta", { size: 9000 }, scene);
+    sky.material = this.skyMat;
+    sky.infiniteDistance = true;
+    sky.isPickable = false;
+    this.sky = sky;
+
+    this.pipeline = new DefaultRenderingPipeline("lente", true, scene, [this.free, this.orbit]);
+    this.pipeline.samples = 4;
+    this.pipeline.fxaaEnabled = true;
+    this.pipeline.bloomEnabled = true;
+    this.pipeline.bloomThreshold = 0.9;
+    this.pipeline.bloomWeight = 0.15;
+    this.pipeline.imageProcessingEnabled = true;
+    this.pipeline.imageProcessing.toneMappingEnabled = true;
+    this.pipeline.imageProcessing.toneMappingType = 1;
+    this.pipeline.imageProcessing.contrast = 1.15;
+    this.pipeline.depthOfFieldBlurLevel = DepthOfFieldEffectBlurLevel.Medium;
+
+    // Luce ambientale dal cielo: una sonda cubica rende la volta e illumina i materiali PBR.
+    this.probe = new ReflectionProbe("sonda cielo", 128, scene);
+    this.probe.renderList!.push(sky);
+    this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+    scene.environmentTexture = this.probe.cubeTexture;
+    scene.environmentIntensity = 0.9;
+    // Occlusione ambientale in spazio schermo.
+    if (SSAO2RenderingPipeline.IsSupported) {
+      this.ssao = new SSAO2RenderingPipeline("ao", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [this.free, this.orbit]);
+      this.ssao.radius = 2.5;
+      this.ssao.totalStrength = 1.1;
+      this.ssao.samples = 16;
+      this.ssao.maxZ = 400;
+      this.ssao.expensiveBlur = true;
+    }
+
+    this.static_ = new TransformNode("statico", scene);
+    this.dynamic = new TransformNode("dinamico", scene);
+    this.car = new TransformNode("auto", scene);
+    this.followCar = new TransformNode("auto di scorta", scene);
+
+    this.buildVehicles();
+
+    canvas.addEventListener("click", () => {
+      if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
+        if (document.pointerLockElement !== canvas) void canvas.requestPointerLock?.();
+      }
+    });
+
+    scene.onPointerObservable.add((info) => {
+      if (info.type !== PointerEventTypes.POINTERPICK || !this.pickCb) return;
+      const hit = info.pickInfo;
+      if (!hit?.hit || !hit.pickedPoint) return;
+      const p = hit.pickedPoint;
+      let model: Vec = { s: p.x, y: -p.z, z: p.y };
+      const name = hit.pickedMesh?.name ?? "";
+      if (name === "terreno" || name === "Elm" || name === "Houston" || name === "Main" || name === "marciapiede" || name === "mappa acustica") {
+        model = { ...model, z: model.z + 4.5 };
+      } else {
+        // facciata o tetto: mezzo piede dentro la superficie (finestra) o sopra il tetto
+        const nrm = hit.getNormal(true);
+        if (nrm && nrm.y > 0.7) model = { ...model, z: model.z + 4.5 };
+        else if (nrm) model = { s: model.s - nrm.x * 0.5, y: model.y + nrm.z * 0.5, z: model.z };
+      }
+      const cb = this.pickCb;
+      this.pickCb = null;
+      cb(model);
+    });
+    scene.onBeforeRenderObservable.add(() => this.tick());
+    scene.onAfterRenderObservable.add(() => this.placeLabels());
+    this.engine.runRenderLoop(() => scene.render());
+  }
+
+  dispose() {
+    if (PlazaScene.current === this) PlazaScene.current = null;
+    this.engine.stopRenderLoop();
+    for (const l of this.labels) l.el.remove();
+    this.scene.dispose();
+    this.engine.dispose();
+  }
+
+  resize() {
+    this.engine.resize();
+  }
+
+  // ---------------------------------------------------------------- stato
+
+  setState(state: SceneState) {
+    const prev = this.state;
+    this.state = state;
+    const e = state.env;
+    const staticKey = [e.hRef, e.headUp, e.yTrack, e.foliageScale, e.tempF, e.pressureInHg, e.fps, e.v0, e.daltexS, e.daltexY, e.daltexZ, e.curbS, e.curbY, e.tagueS, e.tagueY, e.tagueZ, e.elmAzimuthDeg, state.showCrown].join("|");
+    if (staticKey !== this.lastStaticKey) {
+      this.lastStaticKey = staticKey;
+      this.buildStatic(state);
+    }
+    const trajKey = [staticKey, state.show, state.show2004, JSON.stringify(state.bodiesA.map((b) => b.passages.map((p) => p.vOut))), JSON.stringify(state.bodiesB.map((b) => b.passages.map((p) => p.vOut))), e.connallyFwd, e.connallyLat, e.connallyDn, e.toleranceIn, JSON.stringify(state.a.shots.map((s) => [s.muzzle, s.target, s.tof])), JSON.stringify(state.b.shots.map((s) => [s.muzzle, s.target, s.tof]))].join("|");
+    if (trajKey !== this.lastTrajKey) {
+      this.lastTrajKey = trajKey;
+      this.buildTrajectories(state);
+    }
+    if (!prev || prev.hourCST !== state.hourCST || prev.env.elmAzimuthDeg !== state.env.elmAzimuthDeg) this.placeSun(state);
+    for (const l of this.labels) l.el.style.display = state.showLabels ? "" : "none";
+    const wKey = JSON.stringify([state.witnesses.map((w) => [w.id, w.pos]), state.selectedWitness]);
+    if (wKey !== this.witnessKey) {
+      this.witnessKey = wKey;
+      this.buildWitnesses(state);
+    }
+    const mk = [state.terminal.crackFromLeftIn, state.terminal.crackFromTopIn, state.terminal.dentRightIn].join("|");
+    if (mk !== this.marksKey) {
+      this.marksKey = mk;
+      this.buildMarks(state.terminal);
+    }
+    if (state.gapLine !== this.gapRef) {
+      this.gapRef = state.gapLine;
+      this.fragNodes = this.fragNodes.filter((f) => {
+        if (f.node.name !== "retroproiezione") return true;
+        f.node.dispose(false, true);
+        return false;
+      });
+      if (state.gapLine) {
+        const node = new TransformNode("retroproiezione", this.scene);
+        const l = MeshBuilder.CreateTube("retta dalla traccia", { path: state.gapLine.pts.map(W), radius: 0.12, tessellation: 8 }, this.scene);
+        const lm = new StandardMaterial("rettaMat", this.scene);
+        lm.emissiveColor = new Color3(1, 0.2, 0.85);
+        lm.disableLighting = true;
+        lm.alpha = 0.8;
+        l.material = lm;
+        l.parent = node;
+        const dot = MeshBuilder.CreateSphere("traccia", { diameter: 0.12, segments: 8 }, this.scene);
+        dot.position = W(state.gapLine.pts[0]!);
+        const dm = new StandardMaterial("tracciaMat", this.scene);
+        dm.emissiveColor = new Color3(1, 0.2, 0.85);
+        dm.disableLighting = true;
+        dot.material = dm;
+        dot.parent = node;
+        this.fragNodes.push({ node, frame: state.gapLine.frame });
+      }
+    }
+    if (state.fragments !== this.fragRef) {
+      this.fragRef = state.fragments;
+      this.buildFragments(state);
+    }
+    if (state.acoustic !== this.mapRef) {
+      this.mapRef = state.acoustic;
+      this.buildAcousticMap(state);
+    }
+  }
+
+  setLens(lens: Partial<LensState>) {
+    this.lens = { ...this.lens, ...lens };
+    const L = this.lens;
+    const fov = 2 * Math.atan(12 / L.focalMm);
+    this.free.fov = fov;
+    this.orbit.fov = fov;
+    this.pipeline.depthOfFieldEnabled = L.dof;
+    this.pipeline.depthOfField.fStop = L.fStop;
+    this.pipeline.depthOfField.focalLength = L.focalMm;
+    this.pipeline.imageProcessing.exposure = L.exposure;
+    this.pipeline.grainEnabled = L.film1963;
+    this.pipeline.grain.intensity = 14;
+    this.pipeline.grain.animated = true;
+    this.pipeline.imageProcessing.vignetteEnabled = L.film1963;
+    this.pipeline.imageProcessing.vignetteWeight = 2.2;
+    this.pipeline.chromaticAberrationEnabled = L.film1963;
+    this.pipeline.chromaticAberration.aberrationAmount = 12;
+    this.pipeline.imageProcessing.colorCurvesEnabled = L.film1963;
+    if (L.film1963) {
+      if (!this.pipeline.imageProcessing.colorCurves) this.pipeline.imageProcessing.colorCurves = new ColorCurves();
+      const cc = this.pipeline.imageProcessing.colorCurves!;
+      cc.globalSaturation = -35;
+      cc.highlightsHue = 40;
+      cc.highlightsDensity = 30;
+      cc.highlightsSaturation = 40;
+    }
+    this.free.applyGravity = L.walk && this.mode === "libera";
+    this.free.checkCollisions = L.walk && this.mode === "libera";
+  }
+
+  getLens(): LensState {
+    return { ...this.lens };
+  }
+
+  setMode(mode: CameraMode) {
+    this.mode = mode;
+    const st = this.state;
+    const canvas = this.engine.getRenderingCanvas();
+    if (mode !== "libera" && mode !== "finestra" && mode !== "mirino" && document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    }
+    if (mode === "orbita") {
+      this.free.detachControl();
+      this.scene.activeCamera = this.orbit;
+      this.orbit.attachControl(true);
+      if (st) this.orbit.setTarget(W(dorsoPoint(st.frame, st.env)));
+    } else {
+      this.orbit.detachControl();
+      this.scene.activeCamera = this.free;
+      this.free.attachControl(true);
+      if (st) this.placeFree(mode, st);
+    }
+    if (mode === "mirino") this.setLens({ focalMm: 200 });
+    else if (mode === "zapruder") this.setLens({ focalMm: 100 });
+    else if (this.lens.focalMm >= 100) this.setLens({ focalMm: 35 });
+    else this.setLens({});
+    this.onModeChange?.(mode);
+  }
+
+  getMode() {
+    return this.mode;
+  }
+
+  screenshot(width = 1920): Promise<string> {
+    const cam = this.scene.activeCamera!;
+    return new Promise((resolve) => {
+      Tools.CreateScreenshotUsingRenderTarget(this.engine, cam, { width, height: Math.round((width * 9) / 16) }, (data) => resolve(data), "image/png", 4, true);
+    });
+  }
+
+  // -------------------------------------------------------------- camere
+
+  private placeFree(mode: CameraMode, st: SceneState) {
+    const p = st.plaza;
+    const target = W(dorsoPoint(st.frame, st.env));
+    if (mode === "libera") {
+      const g = terrainZ(150, 40, p.overpassS);
+      this.free.position = new Vector3(150, g + 5.8, -40);
+      this.free.setTarget(target);
+    } else if (mode === "finestra" || mode === "mirino") {
+      // Sul davanzale, mezzo piede fuori dal filo della facciata, all'altezza della volata.
+      this.free.position = W({ s: p.muzzle.s + 1.5, y: p.muzzle.y - 0.5, z: p.muzzle.z + 0.2 });
+      this.free.setTarget(target);
+    } else if (mode === "zapruder") {
+      this.free.position = W(p.camera.pos);
+      this.free.setTarget(target);
+    } else if (mode === "testimone" && this.witnessView) {
+      this.free.position = W(this.witnessView);
+      this.free.setTarget(target);
+    } else if (mode === "staccionata") {
+      this.free.position = W(p.fence.pos).add(new Vector3(0, 0.2, 0));
+      this.free.setTarget(target);
+    }
+  }
+
+  private tick() {
+    const st = this.state;
+    if (!st) return;
+    const frame = st.frame;
+    this.placeMotorcade(st, frame);
+    this.placeBullets(st, frame);
+    const target = W(dorsoPoint(frame, st.env)).add(new Vector3(0, 0.5, 0));
+    const m = this.mode;
+    if (m === "auto") {
+      const hp = capoPoint(frame, st.env);
+      const cy = carCenterY(st.env);
+      this.free.position = W({ s: hp.s - 6.5, y: cy, z: hp.z + 1.6 });
+      this.free.setTarget(W({ s: hp.s + 30, y: cy, z: hp.z - 1 }));
+    } else if (m === "proiettile") {
+      const b = this.bullets.find((x) => x.isEnabled());
+      if (b) {
+        const v = (b.metadata?.vel as Vector3 | undefined) ?? new Vector3(1, 0, 0);
+        this.free.position = b.position.subtract(v.normalizeToNew().scale(3)).add(new Vector3(0, 0.6, 0));
+        this.free.setTarget(b.position.add(v.normalizeToNew().scale(20)));
+      } else {
+        this.free.setTarget(target);
+      }
+    } else if (
+      this.lens.track &&
+      (m === "zapruder" || m === "staccionata" || m === "testimone" || ((m === "finestra" || m === "mirino") && document.pointerLockElement !== this.engine.getRenderingCanvas()))
+    ) {
+      this.free.setTarget(target);
+    } else if (m === "orbita" && this.lens.track) {
+      this.orbit.target = Vector3.Lerp(this.orbit.target, target, 0.15);
+    }
+    if (this.lens.dof) {
+      const cam = this.scene.activeCamera!;
+      const d = Vector3.Distance(cam.position, target);
+      this.pipeline.depthOfField.focusDistance = d * 1000;
+    }
+  }
+
+  // -------------------------------------------------------------- sole
+
+  private placeSun(st: SceneState) {
+    const s = sunAt(st.hourCST, st.env.elmAzimuthDeg);
+    const toSun = new Vector3(s.s, s.z, -s.y).normalize();
+    this.sun.direction = toSun.scale(-1);
+    this.sun.position = toSun.scale(800).add(new Vector3(150, 0, -20));
+    this.skyMat.sunPosition = toSun.scale(100);
+    const day = Math.max(0, Math.sin((s.elevationDeg * Math.PI) / 180));
+    this.sun.intensity = 3.4 * Math.min(1, day * 2.2);
+    this.hemi.intensity = 0.15 + 0.3 * Math.min(1, day * 2);
+    this.probe?.cubeTexture.resetRefreshCounter();
+  }
+
+  // -------------------------------------------------------------- materiali
+
+  private get ctx(): PropCtx {
+    return { scene: this.scene, shadows: this.shadows, mat: (n, c, r, m) => this.mat(n, c, r, m) };
+  }
+
+  private matCache = new Map<string, PBRMaterial>();
+
+  private mat(name: string, color: string, rough = 0.9, metal = 0): PBRMaterial {
+    const key = `${name}|${color}|${rough}|${metal}`;
+    const hit = this.matCache.get(key);
+    if (hit && !hit.albedoTexture) return hit;
+    const m = new PBRMaterial(name, this.scene);
+    m.albedoColor = Color3.FromHexString(color).toLinearSpace();
+    m.roughness = rough;
+    m.metallic = metal;
+    this.matCache.set(key, m);
+    return m;
+  }
+
+  private noiseTexture(name: string, base: string, spread: number, size = 256, tile = 40): Texture {
+    const t = new DynamicTexture(name, { width: size, height: size }, this.scene, true);
+    const ctx = t.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, size, size);
+    const c = Color3.FromHexString(base);
+    for (let i = 0; i < size * size * 0.5; i++) {
+      const k = (Math.random() - 0.5) * spread;
+      ctx.fillStyle = `rgb(${(c.r * 255 + k) | 0},${(c.g * 255 + k * 1.1) | 0},${(c.b * 255 + k * 0.7) | 0})`;
+      ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+    }
+    t.update();
+    t.wrapU = Texture.WRAP_ADDRESSMODE;
+    t.wrapV = Texture.WRAP_ADDRESSMODE;
+    t.uScale = tile;
+    t.vScale = tile;
+    return t;
+  }
+
+  private facadeTexture(name: string, brick: string, floors: number, bays: number): Texture {
+    const w = 512;
+    const h = 512;
+    const t = new DynamicTexture(name, { width: w, height: h }, this.scene, true);
+    const ctx = t.getContext() as unknown as CanvasRenderingContext2D;
+    ctx.fillStyle = brick;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4000; i++) {
+      ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 6, 2);
+    }
+    const fh = h / floors;
+    const bw = w / bays;
+    for (let f = 0; f < floors; f++) {
+      ctx.fillStyle = "rgba(240,230,210,0.35)";
+      ctx.fillRect(0, f * fh + fh - 4, w, 3);
+      for (let b = 0; b < bays; b++) {
+        const x = b * bw + bw * 0.18;
+        const y = f * fh + fh * 0.22;
+        ctx.fillStyle = "#4b5660";
+        ctx.fillRect(x + bw * 0.06, y, bw * 0.52, fh * 0.5);
+        ctx.fillStyle = "rgba(190,205,215,0.45)";
+        ctx.fillRect(x + bw * 0.06 + 2, y + 2, bw * 0.24, fh * 0.2);
+      }
+    }
+    t.update();
+    return t;
+  }
+
+  // -------------------------------------------------------------- statico
+
+  private clearStatic() {
+    const cached = new Set(this.matCache.values());
+    const mats = new Set<NonNullable<AbstractMesh["material"]>>();
+    for (const child of this.static_.getChildMeshes()) {
+      this.shadows.removeShadowCaster(child);
+      if (child.material) mats.add(child.material);
+      child.dispose(false, false);
+    }
+    for (const m of mats) if (!cached.has(m as PBRMaterial)) m.dispose(false, true);
+    for (const l of this.labels) l.el.remove();
+    this.labels = [];
+    this.crownLeaves = [];
+    this.crownCalc = null;
+  }
+
+  private addLabel(text: string, pos: () => Vector3 | null, cls = "") {
+    const el = document.createElement("div");
+    el.className = `scene-label ${cls}`;
+    el.textContent = text;
+    this.overlay.appendChild(el);
+    this.labels.push({ el, pos });
+  }
+
+  private placeLabels() {
+    const cam = this.scene.activeCamera;
+    if (!cam) return;
+    const w = this.engine.getRenderWidth();
+    const h = this.engine.getRenderHeight();
+    const vp = cam.viewport.toGlobal(w, h);
+    const tm = this.scene.getTransformMatrix();
+    const scale = this.overlay.clientWidth / w;
+    for (const l of [...this.labels, ...this.witnessLabels, ...this.markLabels]) {
+      const p = l.pos();
+      if (!p) {
+        l.el.style.opacity = "0";
+        continue;
+      }
+      const sp = Vector3.Project(p, Matrix.IdentityReadOnly, tm, vp);
+      const behind = sp.z < 0 || sp.z > 1;
+      l.el.style.opacity = behind ? "0" : "1";
+      l.el.style.transform = `translate(${sp.x * scale}px, ${sp.y * scale}px)`;
+    }
+  }
+
+  private add(mesh: Mesh, opts: { shadow?: boolean; receive?: boolean; collide?: boolean } = {}) {
+    mesh.parent = this.static_;
+    if (opts.shadow !== false) this.shadows.addShadowCaster(mesh);
+    mesh.receiveShadows = opts.receive !== false;
+    mesh.checkCollisions = !!opts.collide;
+    return mesh;
+  }
+
+  private buildStatic(st: SceneState) {
+    this.clearStatic();
+    const scene = this.scene;
+    const { plaza, env } = st;
+    const over = plaza.overpassS;
+
+    // Terreno a griglia, quota da terrainZ.
+    const S0 = -260;
+    const S1 = 640;
+    const Y0 = -220;
+    const Y1 = 240;
+    const ground = MeshBuilder.CreateGround("terreno", { width: S1 - S0, height: Y1 - Y0, subdivisions: 225, updatable: true }, scene);
+    ground.position = new Vector3((S0 + S1) / 2, 0, -(Y0 + Y1) / 2);
+    const pos = ground.getVerticesData(VertexBuffer.PositionKind)!;
+    for (let i = 0; i < pos.length; i += 3) {
+      const s = pos[i]! + ground.position.x;
+      const y = -(pos[i + 2]! + ground.position.z);
+      pos[i + 1] = terrainZ(s, y, over) - 0.05;
+    }
+    ground.updateVerticesData(VertexBuffer.PositionKind, pos);
+    const normals: number[] = [];
+    VertexData.ComputeNormals(pos, ground.getIndices()!, normals);
+    ground.updateVerticesData(VertexBuffer.NormalKind, normals);
+    ground.refreshBoundingInfo();
+    const grass = this.mat("prato", "#6f7a45", 1);
+    grass.albedoTexture = this.noiseTexture("erba", "#7a8550", 40, 256, 90);
+    grass.albedoColor = Color3.White();
+    ground.material = grass;
+    this.add(ground, { shadow: false, collide: true });
+
+    // Strade: nastri che seguono il terreno.
+    const asphalt = this.mat("asfalto", "#4b4a47", 0.95);
+    asphalt.albedoTexture = this.noiseTexture("asfaltoTx", "#55534f", 30, 256, 60);
+    asphalt.albedoColor = Color3.White();
+    const ribbon = (name: string, pts: [number, number][], half: number, lift = 0.06) => {
+      const left: Vector3[] = [];
+      const right: Vector3[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [s, y] = pts[i]!;
+        const [s2, y2] = pts[Math.min(pts.length - 1, i + 1)]!;
+        const [s1, y1] = pts[Math.max(0, i - 1)]!;
+        let ds = s2 - s1;
+        let dy = y2 - y1;
+        const L = Math.hypot(ds, dy) || 1;
+        ds /= L;
+        dy /= L;
+        const ns = -dy;
+        const ny = ds;
+        const a = { s: s + ns * half, y: y + ny * half };
+        const b = { s: s - ns * half, y: y - ny * half };
+        left.push(W({ s: a.s, y: a.y, z: terrainZ(a.s, Math.sign(a.y) * Math.min(Math.abs(a.y), STREET_HALF + 6), over) + lift }));
+        right.push(W({ s: b.s, y: b.y, z: terrainZ(b.s, Math.sign(b.y) * Math.min(Math.abs(b.y), STREET_HALF + 6), over) + lift }));
+      }
+      const m = MeshBuilder.CreateRibbon(name, { pathArray: [left, right], sideOrientation: Mesh.DOUBLESIDE }, scene);
+      m.material = asphalt;
+      return this.add(m, { shadow: false });
+    };
+    const line = (a: number, b: number, n = 60) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+    ribbon("Elm", line(-70, over + 120).map((s) => [s, 0] as [number, number]), STREET_HALF);
+    ribbon("Houston", line(-160, 200, 20).map((y) => [-46, y] as [number, number]), 18);
+    // Main: dall'incrocio con Houston verso il sottopasso, convergendo verso Elm (schema).
+    ribbon("Main", line(-46, over + 120).map((s) => [s, -150 + 85 * smooth(-46, over, s)] as [number, number]), 22);
+
+    // Cordoli e marciapiedi lungo Elm.
+    const curbMat = this.mat("cemento", "#b9b2a4", 0.85);
+    for (const side of [1, -1]) {
+      for (let s = -60; s < over; s += 20) {
+        const z = terrainZ(s + 10, 0, over);
+        const k = MeshBuilder.CreateBox("marciapiede", { width: 20.2, height: 0.55, depth: 6 }, scene);
+        k.position = W({ s: s + 10, y: side * (STREET_HALF + 3), z: z + 0.22 });
+        k.rotation.z = -Math.atan(ANCHORS.tanGrade);
+        k.material = curbMat;
+        this.add(k, { shadow: false, collide: true });
+      }
+    }
+
+    // Texas School Book Depository: impronta dal banco, angolo SE sulla volata.
+    const foot = footprintOf(plaza.muzzle);
+    const baseZ = terrainZ(foot.s0, foot.y0, over) - 1;
+    const tsbdH = 74;
+    const tsbd = MeshBuilder.CreateBox("deposito", { width: foot.s1 - foot.s0, depth: foot.y1 - foot.y0, height: tsbdH }, scene);
+    tsbd.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH / 2 });
+    const brick = this.mat("mattone", "#9a5b3c", 0.9);
+    brick.albedoTexture = this.facadeTexture("facciataTSBD", "#94563a", 7, 9);
+    brick.albedoColor = Color3.White();
+    tsbd.material = brick;
+    this.add(tsbd, { collide: true });
+    // La finestra del sesto piano è segnata dal marcatore della volata; la facciata ha già le aperture nella texture.
+    // Pile di scatoloni dietro la finestra (lo "sniper's nest" è un fatto documentato, qui è uno schema).
+    const boxMat = this.mat("cartone", "#a88a5c", 0.95);
+    for (let i = 0; i < 6; i++) {
+      const b = MeshBuilder.CreateBox("scatola", { size: 1.4 }, scene);
+      b.position = W({ s: plaza.muzzle.s + 2 + (i % 3) * 1.5, y: foot.y0 + 3 + Math.floor(i / 3) * 1.5, z: plaza.muzzle.z - 2.6 });
+      b.material = boxMat;
+      this.add(b);
+    }
+
+    // Dal-Tex: schema spostabile.
+    const dal = MeshBuilder.CreateBox("daltex", { width: 40, depth: 36, height: 78 }, scene);
+    const dalBase = terrainZ(env.daltexS, env.daltexY, over) - 1;
+    dal.position = W({ s: env.daltexS + 2, y: env.daltexY + 10, z: dalBase + 39 });
+    const dalMat = this.mat("daltexMat", "#b49a78", 0.9);
+    dalMat.albedoTexture = this.facadeTexture("facciataDT", "#ad9473", 7, 6);
+    dalMat.albedoColor = Color3.White();
+    dal.material = dalMat;
+    this.add(dal, { collide: true });
+
+    // Edifici di contorno, schematici.
+    const ctxMat = this.mat("contesto", "#a8a093", 0.95);
+    ctxMat.albedoTexture = this.facadeTexture("facciataCtx", "#a39b8d", 6, 8);
+    ctxMat.albedoColor = Color3.White();
+    const block = (name: string, s: number, y: number, ws: number, wy: number, h: number) => {
+      const m = MeshBuilder.CreateBox(name, { width: ws, depth: wy, height: h }, scene);
+      m.position = W({ s, y, z: terrainZ(s, y, over) - 1 + h / 2 });
+      m.material = ctxMat;
+      return this.add(m, { collide: true });
+    };
+    block("County Records", -110, -60, 60, 70, 90);
+    block("Criminal Courts", -110, -170, 60, 90, 80);
+    block("Annesso", 60, 140, 90, 70, 60);
+
+    // Pergola e piedistallo di Zapruder.
+    const conc = this.mat("pergola", "#d8d1c2", 0.8);
+    const cam = plaza.camera.pos;
+    const gCam = terrainZ(cam.s, cam.y, over);
+    const pedH = Math.max(0.5, cam.z - 5.6 - gCam);
+    const ped = MeshBuilder.CreateBox("piedistallo", { width: 3, depth: 3, height: pedH }, scene);
+    ped.position = W({ s: cam.s, y: cam.y, z: gCam + pedH / 2 });
+    ped.material = conc;
+    this.add(ped, { collide: true });
+    for (let i = 0; i < 8; i++) {
+      const col = MeshBuilder.CreateCylinder("colonna", { diameter: 1.6, height: 14 }, scene);
+      const s = cam.s - 40 - i * 6;
+      const y = cam.y + 6 + i * 3;
+      col.position = W({ s, y, z: terrainZ(s, y, over) + 7 });
+      col.material = conc;
+      this.add(col, { collide: true });
+    }
+
+    // Staccionata: tratto parallelo a Elm che passa per il punto del banco, poi piega verso il sottopasso.
+    const fenceMat = this.mat("legno", "#8e7a5c", 0.95);
+    const f = plaza.fence.pos;
+    const fencePts: [number, number][] = [];
+    for (let s = f.s - 60; s <= Math.min(over - 30, f.s + 120); s += 2) fencePts.push([s, f.y + (s - f.s) * -0.12]);
+    for (const [s, y] of fencePts) {
+      const z = terrainZ(s, y, over);
+      const p = MeshBuilder.CreateBox("asse", { width: 1.8, depth: 0.15, height: 5 }, scene);
+      p.position = W({ s, y, z: z + 2.5 });
+      p.rotation.y = Math.atan(0.12);
+      p.material = fenceMat;
+      this.add(p, { collide: true });
+    }
+
+    // Sottopasso ferroviario.
+    const deckZ = terrainZ(over, 0, over) + 18;
+    const deck = MeshBuilder.CreateBox("sottopasso", { width: 24, depth: 420, height: 6 }, scene);
+    deck.position = W({ s: over + 12, y: -20, z: deckZ + 3 });
+    deck.material = conc;
+    this.add(deck, { collide: true });
+    for (let y = -200; y <= 180; y += 30) {
+      if (Math.abs(y) < STREET_HALF + 2 || Math.abs(y + 90) < 22) continue;
+      const pier = MeshBuilder.CreateBox("pilone", { width: 4, depth: 4, height: 22 }, scene);
+      pier.position = W({ s: over + 12, y, z: deckZ - 9 });
+      pier.material = conc;
+      this.add(pier, { collide: true });
+    }
+
+    // La quercia: tronco, chioma visibile, e la sfera di calcolo del banco.
+    const crown = plaza.crown;
+    const trunkMat = this.mat("corteccia", "#4a3b2c", 1);
+    const tS = crown.center.s + 3;
+    const tY = STREET_HALF + 9;
+    const tZ = terrainZ(tS, tY, over);
+    const trunk = MeshBuilder.CreateCylinder("tronco", { diameterTop: 1.2, diameterBottom: 2.4, height: crown.center.z - tZ }, scene);
+    trunk.position = W({ s: tS, y: tY, z: (crown.center.z + tZ) / 2 });
+    trunk.rotation.x = Math.atan2(tY - crown.center.y, crown.center.z - tZ) * -1;
+    trunk.material = trunkMat;
+    this.add(trunk, { collide: true });
+    const leafMat = this.mat("fogliame", "#3f5a2a", 1);
+    leafMat.albedoTexture = this.noiseTexture("foglie", "#45602e", 70, 128, 3);
+    leafMat.albedoColor = Color3.White();
+    let seed = 11;
+    const r01 = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+      const u = r01() * 2 - 1;
+      const th = r01() * Math.PI * 2;
+      const rr = crown.r * (0.45 + 0.4 * r01());
+      const q = Math.sqrt(1 - u * u);
+      const c = { s: crown.center.s + rr * q * Math.cos(th), y: crown.center.y + rr * q * Math.sin(th), z: crown.center.z + rr * u * 0.7 };
+      const blob = MeshBuilder.CreateIcoSphere("ciuffo", { radius: crown.r * (0.32 + 0.18 * r01()), subdivisions: 2, flat: true }, scene);
+      blob.position = W(c);
+      blob.material = leafMat;
+      this.add(blob);
+      this.crownLeaves.push(blob);
+    }
+    const calc = MeshBuilder.CreateSphere("sfera di calcolo", { diameter: crown.r * 2, segments: 24 }, scene);
+    calc.position = W(crown.center);
+    const calcMat = new StandardMaterial("calcolo", scene);
+    calcMat.diffuseColor = new Color3(0.55, 0.85, 0.45);
+    calcMat.alpha = 0.18;
+    calcMat.wireframe = true;
+    calc.material = calcMat;
+    calc.isPickable = false;
+    calc.isVisible = st.showCrown;
+    this.add(calc, { shadow: false, receive: false });
+    this.crownCalc = calc;
+
+    // Segnaletica orizzontale su Elm: tre corsie, linee tratteggiate.
+    const paintMat = this.mat("vernice stradale", "#e9e6dc", 0.7);
+    for (const y of [-6.7, 6.7]) {
+      for (let s0 = -40; s0 < over - 10; s0 += 25) {
+        const d = MeshBuilder.CreateBox("linea", { width: 10, depth: 0.4, height: 0.02 }, scene);
+        d.position = W({ s: s0 + 5, y, z: terrainZ(s0 + 5, 0, over) + 0.08 });
+        d.rotation.z = -Math.atan(ANCHORS.tanGrade);
+        d.material = paintMat;
+        this.add(d, { shadow: false });
+      }
+    }
+
+    // Deposito: cornicione, marcapiani in pietra chiara, struttura dell'insegna sul tetto (senza marchio).
+    const stone = this.mat("pietra", "#d9cdb4", 0.85);
+    const fw = foot.s1 - foot.s0;
+    const fd = foot.y1 - foot.y0;
+    const corn = MeshBuilder.CreateBox("cornicione", { width: fw + 1.6, depth: fd + 1.6, height: 2.2 }, scene);
+    corn.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH + 1.1 });
+    corn.material = stone;
+    this.add(corn, { collide: true });
+    for (const zf of [baseZ + 12, baseZ + 14]) {
+      const band = MeshBuilder.CreateBox("marcapiano", { width: fw + 0.6, depth: fd + 0.6, height: 1.1 }, scene);
+      band.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: zf });
+      band.material = stone;
+      this.add(band, { collide: true });
+    }
+    const steel = this.mat("acciaio", "#3a3d40", 0.5, 0.8);
+    const signBase = baseZ + tsbdH + 2.2;
+    for (let i = 0; i < 5; i++) {
+      const col = MeshBuilder.CreateBox("traliccio", { width: 0.6, depth: 0.6, height: 14 }, scene);
+      col.position = W({ s: foot.s0 + 12 + i * 12, y: foot.y0 + fd * 0.55, z: signBase + 7 });
+      col.material = steel;
+      this.add(col);
+    }
+    const board = MeshBuilder.CreateBox("insegna", { width: 54, depth: 0.8, height: 9 }, scene);
+    board.position = W({ s: foot.s0 + 36, y: foot.y0 + fd * 0.55, z: signBase + 12 });
+    board.material = this.mat("insegna", "#d8cf9e", 0.6);
+    this.add(board);
+
+    // Alberi di contorno: solo dove non tagliano linee di vista usate dal banco
+    // (prato sud fra Elm e Main, e angolo nord-ovest del deposito).
+    let ts = 97;
+    const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
+    const treeSpots: [number, number][] = [];
+    for (let s0 = 10; s0 <= 330; s0 += 40) treeSpots.push([s0 + tr() * 14, -62 - tr() * 40]);
+    for (let s0 = 30; s0 <= 300; s0 += 70) treeSpots.push([s0 + tr() * 20, -40 - tr() * 6]);
+    treeSpots.push([70, 95], [88, 120], [-10, 105]);
+    treeSpots.forEach(([ss, yy], i) => {
+      const at = W({ s: ss, y: yy, z: terrainZ(ss, yy, over) });
+      buildTree(this.ctx, this.static_, at, 26 + tr() * 12, 31 + i * 7);
+    });
+
+    // Pubblico lungo i marciapiedi (posizioni schematiche, nessuna figura nominata).
+    const crowd: Vector3[] = [];
+    let cs = 5;
+    const cr = () => ((cs = (cs * 16807) % 2147483647) / 2147483647);
+    const place = (ss: number, yy: number) => crowd.push(W({ s: ss, y: yy, z: terrainZ(ss, yy, over) }));
+    for (let ss = 20; ss < 300; ss += 2.2) if (cr() > 0.35) place(ss + cr(), -(STREET_HALF + 5 + cr() * 4));
+    for (let ss = 60; ss < 135; ss += 2.4) if (cr() > 0.4) place(ss + cr(), STREET_HALF + 7 + cr() * 3);
+    for (let yy = -140; yy < -28; yy += 2.2) {
+      if (cr() > 0.3) place(-68 - cr() * 3, yy + cr());
+      if (cr() > 0.4) place(-24 + cr() * 3, yy + cr());
+    }
+    buildCrowd(this.ctx, this.static_, crowd);
+
+    // Cartello «Stemmons Freeway»: calibrato perché copra la vista dalla cinepresa sull'auto
+    // fra Z210 e Z225, l'intervallo di occultamento riportato nell'analisi del filmato.
+    {
+      const C = cam;
+      const ySign = STREET_HALF + 7;
+      const cut = (f: number, up: number) => {
+        const P = dorsoPoint(f, env);
+        const t = (C.y - ySign) / (C.y - P.y);
+        return { s: C.s + (P.s - C.s) * t, z: C.z + (P.z + up - C.z) * t, t };
+      };
+      const a = cut(210, 0);
+      const b = cut(225, 0);
+      const midS = (a.s + b.s) / 2;
+      const width = Math.abs(a.s - b.s) + 1;
+      const g = terrainZ(midS, ySign, over);
+      const low = Math.min(cut(210, -1.6).z, cut(225, -1.6).z);
+      const high = Math.max(cut(210, env.headUp + 0.5).z, cut(225, env.headUp + 0.5).z);
+      const bottom = Math.max(1.5, low - g);
+      const height = Math.max(4.5, high - g - bottom);
+      const pMid = dorsoPoint(217.5, env);
+      const dir = W(pMid).subtract(W(C));
+      const yaw = Math.atan2(dir.x, dir.z);
+      buildRoadSign(this.ctx, this.static_, W({ s: midS, y: ySign, z: g }), width, height, bottom, yaw, ["STEMMONS FWY", "KEEP RIGHT"]);
+      this.stemmons = { from: 210, to: 225 };
+      this.addLabel("Cartello Stemmons · calibrato Z210–Z225", () => W({ s: midS, y: ySign, z: g + bottom + height + 1 }), "mute");
+    }
+
+    // Lampioni lungo Elm (contesto).
+    const pole = this.mat("palo", "#5d5f60", 0.5, 0.6);
+    for (let s = 20; s < over - 20; s += 70) {
+      for (const side of [1, -1]) {
+        const y = side * (STREET_HALF + 5);
+        const z = terrainZ(s, y, over);
+        const p = MeshBuilder.CreateCylinder("lampione", { diameter: 0.45, height: 16 }, scene);
+        p.position = W({ s, y, z: z + 8 });
+        p.material = pole;
+        this.add(p, { collide: true });
+      }
+    }
+
+    // Punti del banco.
+    const marker = (name: string, v: Vec, color: string, size = 1.2) => {
+      const m = MeshBuilder.CreateSphere(name, { diameter: size, segments: 12 }, scene);
+      m.position = W(v);
+      const mm = new StandardMaterial(name, scene);
+      mm.emissiveColor = Color3.FromHexString(color);
+      mm.disableLighting = true;
+      m.material = mm;
+      this.add(m, { shadow: false, receive: false });
+      return m;
+    };
+    marker("volata", plaza.muzzle, "#d9a441", 0.8);
+    marker("cinepresa", plaza.camera.pos, "#f2efe6", 0.9);
+    marker("staccionata", plaza.fence.pos, "#f2efe6", 0.9);
+    marker("cordolo", curbPoint(env), "#c9c2b4");
+    marker("Main", { s: env.tagueS, y: env.tagueY, z: env.tagueZ }, "#c9c2b4");
+
+    this.addLabel("Finestra SE, 6° piano", () => W(plaza.muzzle).add(new Vector3(0, 2, 0)), "brass");
+    this.addLabel("Deposito (TSBD)", () => W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH + 4 }));
+    this.addLabel("Dal-Tex · schema", () => W({ s: env.daltexS, y: env.daltexY + 10, z: dalBase + 82 }));
+    this.addLabel("Zapruder", () => W(cam).add(new Vector3(0, 2, 0)));
+    this.addLabel("Staccionata", () => W(f).add(new Vector3(0, 3, 0)));
+    this.addLabel("Quercia", () => W(crown.center).add(new Vector3(0, crown.r + 2, 0)));
+    this.addLabel("Sottopasso", () => W({ s: over + 12, y: 0, z: deckZ + 10 }));
+    this.addLabel("Cordolo sud", () => W(curbPoint(env)).add(new Vector3(0, 2, 0)), "mute");
+    this.addLabel("Main · orecchio", () => W({ s: env.tagueS, y: env.tagueY, z: env.tagueZ + 3 }), "mute");
+    this.addLabel("Houston", () => W({ s: -46, y: 150, z: terrainZ(-46, 150, over) + 2 }), "mute");
+    this.addLabel("Elm", () => W({ s: 380, y: 0, z: terrainZ(380, 0, over) + 1 }), "mute");
+    this.addLabel("Auto presidenziale", () => (this.state ? W(capoPoint(this.state.frame, this.state.env)).add(new Vector3(0, 4, 0)) : null), "ink");
+  }
+
+  // -------------------------------------------------------------- corteo
+
+  private mannequin(name: string, mat: PBRMaterial, headMat: PBRMaterial, parent: TransformNode) {
+    const body = MeshBuilder.CreateCapsule(name, { radius: 0.75, height: 2.6, tessellation: 12 }, this.scene);
+    body.material = mat;
+    body.parent = parent;
+    const head = MeshBuilder.CreateSphere(`${name} capo`, { diameter: 0.75, segments: 16 }, this.scene);
+    head.material = headMat;
+    head.parent = parent;
+    this.shadows.addShadowCaster(body);
+    this.shadows.addShadowCaster(head);
+    body.receiveShadows = true;
+    head.receiveShadows = true;
+    return { body, head };
+  }
+
+  private buildVehicles() {
+    // SS-100-X: 21 ft, blu notte, scoperta. Proporzioni, non un modello del veicolo.
+    // SS-100-X: 21,3 ft, blu notte, scoperta, bandierine sui parafanghi. Proporzioni, non un modello del veicolo.
+    buildOpenCar(this.ctx, this.car, { color: "#18213a", length: 21, wheelbase: 13, flags: true, seat: "#2a3550" });
+    this.buildWindshield();
+    // Auto di scorta, con agenti in piedi sulle pedane (schema).
+    buildOpenCar(this.ctx, this.followCar, { color: "#202326", length: 20, runningBoards: true, seat: "#3a3a3a" });
+    const agentMat = this.mat("abito agenti", "#2f3238", 0.85);
+    [[2.5, 4.1], [-1.5, 4.1], [2.5, -4.1], [-1.5, -4.1]].forEach(([x, z], i) => {
+      const f = figureMesh(this.ctx, `agente in piedi ${i}`);
+      f.material = agentMat;
+      f.position = new Vector3(x!, 1.35, z!);
+      f.parent = this.followCar;
+      this.shadows.addShadowCaster(f);
+    });
+    const skin = this.mat("manichino", "#d6c3a8", 0.7);
+    // Occupanti: i volumi visibili sono gli stessi del calcolo balistico (src/forense/body.ts).
+    for (const occ of OCCUPANTS) {
+      const m = this.mat(`corpo ${occ.id}`, occ.highlight ? "#e0b45a" : occ.anchor === "anteriore" ? "#9fb6d6" : "#cdbfa8", 0.7);
+      this.bodyMats.push(m);
+      const meshes = partsOf(occ, 200, { ...this.defaultEnvForBuild() }).map((part) => {
+        const mesh = this.shapeMesh(`${occ.label} · ${part.part}`, part.shape, m);
+        this.shadows.addShadowCaster(mesh);
+        mesh.receiveShadows = true;
+        return mesh;
+      });
+      this.bodyMeshes.push({ occ, meshes });
+    }
+    const uniform = this.mat("divisa", "#3c4a5c", 0.8);
+    for (let i = 0; i < 4; i++) {
+      const n = new TransformNode(`moto${i}`, this.scene);
+      buildMotorcycle(this.ctx, n, uniform, skin);
+      this.bikes.push(n);
+    }
+  }
+
+  private placeMotorcade(st: SceneState, frame: number) {
+    const env = st.env;
+    const pitch = Math.atan(ANCHORS.tanGrade);
+    const rear = dorsoPoint(frame, env);
+    // L'auto: retro 7 ft dietro il punto dorso, muso 14 ft avanti (come nella pianta del banco).
+    const cs = rear.s + 3.5;
+    const cy = carCenterY(env);
+    this.car.position = W({ s: cs, y: cy, z: -cs * ANCHORS.tanGrade });
+    this.car.rotation.z = -pitch;
+    const fcS = cs - 28;
+    this.followCar.position = W({ s: fcS, y: cy, z: -fcS * ANCHORS.tanGrade });
+    this.followCar.rotation.z = -pitch;
+    const offsets: [number, number][] = [
+      [-9, 9],
+      [-9, -9],
+      [-16, 10],
+      [-16, -10],
+    ];
+    this.bikes.forEach((b, i) => {
+      const [ds, dy] = offsets[i]!;
+      const s = rear.s + ds;
+      b.position = W({ s, y: cy + dy, z: -s * ANCHORS.tanGrade });
+      b.rotation.z = -pitch;
+    });
+    this.placeHeadMarks(st, frame);
+    for (const b of this.bodyMeshes) {
+      const parts = partsOf(b.occ, frame, env);
+      parts.forEach((part, i) => this.placeShape(b.meshes[i]!, part.shape));
+    }
+    const shift = station(frame);
+    for (const w of [...this.woundNodes, ...this.fragNodes]) {
+      const d = shift - station(w.frame);
+      w.node.position.x = d;
+      w.node.position.y = -d * ANCHORS.tanGrade;
+    }
+    if (this.xrayApplied !== st.xray) {
+      this.xrayApplied = st.xray;
+      for (const m of this.bodyMats) {
+        m.alpha = st.xray ? 0.28 : 1;
+        m.transparencyMode = st.xray ? PBRMaterial.MATERIAL_ALPHABLEND : PBRMaterial.MATERIAL_OPAQUE;
+      }
+    }
+  }
+
+  /** Volto e fori anatomici sulla testa del Presidente, secondo la postura dei parametri terminali. */
+  private placeHeadMarks(st: SceneState, frame: number) {
+    if (!this.headMarks) {
+      const mk = (name: string, color: Color3, d: number) => {
+        const m = MeshBuilder.CreateSphere(name, { diameter: d, segments: 8 }, this.scene);
+        const mm = new StandardMaterial(`${name}Mat`, this.scene);
+        mm.emissiveColor = color;
+        mm.disableLighting = true;
+        m.material = mm;
+        return m;
+      };
+      const nose = MeshBuilder.CreateCylinder("volto", { diameterTop: 0, diameterBottom: 0.12, height: 0.18, tessellation: 8 }, this.scene);
+      nose.material = this.mat("volto", "#d6c3a8", 0.7);
+      this.headMarks = { entry: mk("foro d'ingresso", new Color3(1, 0.3, 0.2), 0.07), exit: mk("foro d'uscita", new Color3(0.3, 1, 0.4), 0.12), nose };
+    }
+    const tp = st.terminal;
+    const pose = { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg };
+    const c = capoPoint(frame, st.env);
+    const center = { s: c.s + 0.05, y: c.y, z: c.z };
+    const r = 0.31;
+    const { entry, exit } = anatomicalDirs(pose, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT);
+    const { F } = headAxes(pose);
+    const at = (d: { s: number; y: number; z: number }, k = r) => W({ s: center.s + d.s * k, y: center.y + d.y * k, z: center.z + d.z * k });
+    this.headMarks.entry.position = at(entry, r + 0.01);
+    this.headMarks.exit.position = at(exit, r + 0.01);
+    const nosePos = at(F, r + 0.07);
+    this.headMarks.nose.position = nosePos;
+    const dir = W(F).subtract(W({ s: 0, y: 0, z: 0 })).normalize();
+    const up = new Vector3(0, 1, 0);
+    const axis = Vector3.Cross(up, dir);
+    const ang = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, dir))));
+    this.headMarks.nose.rotationQuaternion = axis.length() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), ang);
+  }
+
+  private defaultEnvForBuild() {
+    return this.state?.env ?? { fps: 18.3, v0: 2160, tempF: 65, pressureInHg: 29.35, windMph: 16, windFromDeg: 250, elmAzimuthDeg: 240, boltMinS: 2.3, hRef: 4, headUp: 0.85, yTrack: 1.6, connallyFwd: 2, connallyLat: -0.5, connallyDn: 0.35, foliageScale: 1, curbS: 420, curbY: -20, toleranceIn: 8, daltexS: -90, daltexY: 8, daltexZ: 24, tagueS: 460, tagueY: -70, tagueZ: 2, slumpFrame: 290, slumpLeft: 0.9, slumpDown: 1.0 };
+  }
+
+  /** Mesh unitaria per una forma: le dimensioni reali si applicano in placeShape. */
+  private shapeMesh(name: string, shape: Shape, mat: PBRMaterial): Mesh {
+    const m =
+      shape.kind === "sfera"
+        ? MeshBuilder.CreateSphere(name, { diameter: 2, segments: 16 }, this.scene)
+        : MeshBuilder.CreateCylinder(name, { diameter: 2, height: 1, tessellation: 16 }, this.scene);
+    m.material = mat;
+    m.rotationQuaternion = Quaternion.Identity();
+    if (shape.kind === "capsula") {
+      // Calotte della capsula come figli, scalate con il raggio.
+      for (const end of [-0.5, 0.5]) {
+        const cap = MeshBuilder.CreateSphere(`${name} calotta`, { diameter: 2, segments: 12 }, this.scene);
+        cap.material = mat;
+        cap.parent = m;
+        cap.metadata = { end };
+        this.shadows.addShadowCaster(cap);
+      }
+    }
+    return m;
+  }
+
+  private placeShape(m: Mesh, shape: Shape) {
+    if (shape.kind === "sfera") {
+      m.position = W(shape.c);
+      m.scaling.setAll(shape.r);
+      return;
+    }
+    const a = W(shape.a);
+    const b = W(shape.b);
+    const axis = b.subtract(a);
+    const L = Math.max(1e-4, axis.length());
+    m.position = a.add(b).scale(0.5);
+    m.scaling = new Vector3(shape.r, L, shape.r);
+    const up = new Vector3(0, 1, 0);
+    const dir = axis.scale(1 / L);
+    const dot = Vector3.Dot(up, dir);
+    if (dot > 0.9999) m.rotationQuaternion = Quaternion.Identity();
+    else if (dot < -0.9999) m.rotationQuaternion = Quaternion.RotationAxis(new Vector3(1, 0, 0), Math.PI);
+    else m.rotationQuaternion = Quaternion.RotationAxis(Vector3.Cross(up, dir).normalize(), Math.acos(dot));
+    for (const c of m.getChildMeshes()) {
+      const end = (c.metadata as { end: number }).end;
+      c.position = new Vector3(0, end, 0);
+      // il genitore è scalato (r, L, r): la calotta deve restare una sfera di raggio r
+      c.scaling = new Vector3(1, shape.r / L, 1);
+    }
+  }
+
+  // -------------------------------------------------------------- traiettorie
+
+  private buildTrajectories(st: SceneState) {
+    for (const m of this.trajMeshes) m.dispose(false, true);
+    this.trajMeshes = [];
+    for (const b of this.bullets) b.dispose(false, true);
+    this.bullets = [];
+    const scene = this.scene;
+    const mk = (name: string, pts: Vector3[], color: Color3, dashed: boolean): LinesMesh => {
+      const l = dashed
+        ? MeshBuilder.CreateDashedLines(name, { points: pts, dashSize: 3, gapSize: 2, dashNb: Math.max(20, pts.length * 2) }, scene)
+        : MeshBuilder.CreateLines(name, { points: pts }, scene);
+      l.color = color;
+      l.isPickable = false;
+      this.trajMeshes.push(l);
+      return l;
+    };
+    const brass = Color3.FromHexString("#e0b04f");
+    const pale = Color3.FromHexString("#eef3ff");
+    const oxide = Color3.FromHexString("#d0573f");
+    const bulletMat = new StandardMaterial("proiettile", scene);
+    bulletMat.emissiveColor = new Color3(1, 0.85, 0.5);
+    bulletMat.disableLighting = true;
+    const addSet = (r: ThesisResult, color: Color3, dashed: boolean, tag: string) => {
+      for (const shot of r.shots) {
+        const pts = shot.samples.map((x) => W(x.pos));
+        pts.push(W(shot.target));
+        mk(`traiettoria ${tag} Z${shot.frame}`, pts, color, dashed);
+        const hit = MeshBuilder.CreateTorus("impatto", { diameter: 1.2, thickness: 0.12, tessellation: 24 }, scene);
+        hit.position = W(shot.target);
+        const hm = new StandardMaterial("impattoMat", scene);
+        hm.emissiveColor = color;
+        hm.disableLighting = true;
+        hit.material = hm;
+        this.trajMeshes.push(hit);
+        const b = MeshBuilder.CreateSphere("proiettile", { diameter: 0.5, segments: 8 }, scene);
+        b.material = bulletMat;
+        b.setEnabled(false);
+        b.metadata = { shot, tag };
+        this.bullets.push(b);
+      }
+    };
+    if (st.show !== "b") addSet(st.a, brass, false, "A");
+    if (st.show !== "a") addSet(st.b, pale, true, "B");
+    for (const w of this.woundNodes) w.node.dispose(false, true);
+    this.woundNodes = [];
+    const entryMat = new StandardMaterial("entrata", scene);
+    entryMat.emissiveColor = Color3.FromHexString("#ff5a3c");
+    entryMat.disableLighting = true;
+    const exitMat = new StandardMaterial("uscita", scene);
+    exitMat.emissiveColor = Color3.FromHexString("#58e07a");
+    exitMat.disableLighting = true;
+    const addWounds = (traces: BodyTrace[], color: Color3) => {
+      for (const tr of traces) {
+        const node = new TransformNode(`ferite Z${tr.frame}`, scene);
+        for (const p of tr.passages) {
+          const e = MeshBuilder.CreateSphere("entrata", { diameter: 0.16, segments: 8 }, scene);
+          e.position = W(p.entry);
+          e.material = entryMat;
+          e.parent = node;
+          const x = MeshBuilder.CreateSphere("uscita", { diameter: 0.16, segments: 8 }, scene);
+          x.position = W(p.exit);
+          x.material = exitMat;
+          x.parent = node;
+          const seg = MeshBuilder.CreateTube("tratto interno", { path: [W(p.entry), W(p.exit)], radius: 0.035 }, scene);
+          const sm = new StandardMaterial("trattoMat", scene);
+          sm.emissiveColor = color;
+          sm.disableLighting = true;
+          seg.material = sm;
+          seg.parent = node;
+        }
+        for (const h of tr.carHits) {
+          const k = MeshBuilder.CreateSphere("impatto auto", { diameter: 0.14, segments: 8 }, scene);
+          k.position = W(h.point);
+          const km = new StandardMaterial("impattoAutoMat", scene);
+          km.emissiveColor = h.wouldPierce ? new Color3(1, 0.2, 0.9) : new Color3(1, 0.9, 0.2);
+          km.disableLighting = true;
+          k.material = km;
+          k.parent = node;
+        }
+        // Percorso terminale nel riferimento dell'auto, colorato per velocità:
+        // bianco-giallo veloce, arancio, rosso lento.
+        const pts = tr.path.filter((q) => q.v > 0);
+        if (pts.length > 1) {
+          const vmax = Math.max(...pts.map((q) => q.v));
+          const col = (v: number) => {
+            const k = Math.max(0, Math.min(1, v / Math.max(1, vmax)));
+            return new Color4(1, 0.25 + 0.7 * k, 0.15 + 0.6 * k * k, 1);
+          };
+          const l = MeshBuilder.CreateLines("percorso terminale", { points: pts.map((q) => W(q.p)), colors: pts.map((q) => col(q.v)) }, scene);
+          l.parent = node;
+        }
+        // Cono di incertezza (2σ) all'uscita dal primo corpo.
+        if (tr.cone && tr.cone.sigmaDeg > 0.05) {
+          const c = tr.cone;
+          const L = Math.min(12, c.lengthFt);
+          const half = Math.tan((2 * c.sigmaDeg * Math.PI) / 180) * L;
+          const cone = MeshBuilder.CreateCylinder("cono 2σ", { diameterTop: 2 * half, diameterBottom: 0.02, height: L, tessellation: 24 }, scene);
+          const from = W(c.from);
+          const dir = W({ s: c.dir.s, y: c.dir.y, z: c.dir.z });
+          cone.position = from.add(dir.scale(L / 2));
+          const up = new Vector3(0, 1, 0);
+          const axis = Vector3.Cross(up, dir);
+          const ang = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, dir))));
+          cone.rotationQuaternion = axis.length() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), ang);
+          const cm = new StandardMaterial("conoMat", scene);
+          cm.emissiveColor = new Color3(1, 0.6, 0.3);
+          cm.alpha = 0.16;
+          cm.disableLighting = true;
+          cm.backFaceCulling = false;
+          cone.material = cm;
+          cone.parent = node;
+        }
+        this.woundNodes.push({ node, frame: tr.frame });
+      }
+    };
+    if (st.show !== "b") addWounds(st.bodiesA, brass);
+    if (st.show !== "a") addWounds(st.bodiesB, pale);
+    if (st.show2004) {
+      const sets = st.show === "b" ? [st.b2004] : st.show === "a" ? [st.a2004] : [st.a2004, st.b2004];
+      for (const set of sets) for (const c of set) mk(`2004 Z${c.frame}`, c.path2004.map(W), oxide, true);
+    }
+  }
+
+  private placeBullets(st: SceneState, frame: number) {
+    const t = frame / st.env.fps;
+    for (const b of this.bullets) {
+      const shot = b.metadata.shot as ThesisResult["shots"][number];
+      const tt = t - shot.muzzleTime;
+      if (tt < 0 || tt > shot.tof) {
+        b.setEnabled(false);
+        continue;
+      }
+      const sm = shot.samples;
+      let i = 1;
+      while (i < sm.length - 1 && sm[i]!.t < tt) i++;
+      const a = sm[i - 1]!;
+      const c = sm[i]!;
+      const k = c.t > a.t ? (tt - a.t) / (c.t - a.t) : 0;
+      const p = { s: a.pos.s + (c.pos.s - a.pos.s) * k, y: a.pos.y + (c.pos.y - a.pos.y) * k, z: a.pos.z + (c.pos.z - a.pos.z) * k };
+      b.position = W(p);
+      b.metadata.vel = W(c.vel);
+      b.setEnabled(true);
+    }
+    if (this.crownCalc && this.state) this.crownCalc.isVisible = this.state.showCrown;
+  }
+
+  // -------------------------------------------------------------- frammenti
+
+  private buildFragments(st: SceneState) {
+    this.fragNodes = this.fragNodes.filter((f) => {
+      if (f.node.name === "retroproiezione") return true;
+      f.node.dispose(false, true);
+      return false;
+    });
+    const colors: Record<string, Color3> = {
+      "incrina il parabrezza": new Color3(1, 0.92, 0.2),
+      "fora il parabrezza": new Color3(1, 0.2, 0.9),
+      "segno lieve sul vetro": new Color3(0.9, 0.9, 0.6),
+      "ammacca la cornice": new Color3(1, 0.55, 0.1),
+      "tocca la cornice": new Color3(0.9, 0.7, 0.5),
+      specchietto: new Color3(0.8, 0.8, 1),
+      "nel corpo": new Color3(0.9, 0.15, 0.15),
+      "esce dall'auto": new Color3(0.95, 0.95, 0.95),
+      "sul pianale": new Color3(0.55, 0.55, 0.55),
+    };
+    for (const f of st.fragments) {
+      if ((f.side === "a" && st.show === "b") || (f.side === "b" && st.show === "a")) continue;
+      const node = new TransformNode(`frammenti Z${f.frame}`, this.scene);
+      for (const fr of f.run.fragments) {
+        const col = colors[fr.outcome] ?? new Color3(1, 1, 1);
+        if (fr.path.length > 1) {
+          const l = MeshBuilder.CreateLines("frammento", { points: fr.path.map(W) }, this.scene);
+          l.color = col;
+          l.parent = node;
+        }
+        for (const e of fr.events) {
+          const em = MeshBuilder.CreateSphere("urto", { diameter: 0.07, segments: 6 }, this.scene);
+          em.position = W(e.point);
+          const mm = new StandardMaterial("urtoMat", this.scene);
+          mm.emissiveColor = colors[e.kind] ?? new Color3(1, 1, 1);
+          mm.disableLighting = true;
+          em.material = mm;
+          em.parent = node;
+        }
+        const end = MeshBuilder.CreateSphere("frammento fine", { diameter: 0.05 + 0.012 * Math.cbrt(fr.grains) * 3, segments: 6 }, this.scene);
+        end.position = W(fr.point);
+        const m = new StandardMaterial("frammentoMat", this.scene);
+        m.emissiveColor = col;
+        m.disableLighting = true;
+        end.material = m;
+        end.parent = node;
+      }
+      this.fragNodes.push({ node, frame: f.frame });
+    }
+  }
+
+  // -------------------------------------------------------------- parabrezza e reperti
+
+  /** Coordinate locali dell'auto: x avanti dal centro, y su dal piano stradale, z = −y del banco. */
+  private wsLocal() {
+    const L = CAR_LAYOUT;
+    const st = Math.sin(L.wsTilt);
+    const ct = Math.cos(L.wsTilt);
+    const bottom = new Vector3(L.wsX + st * L.wsHalfH, L.wsZ - ct * L.wsHalfH, 0);
+    const top = new Vector3(L.wsX - st * L.wsHalfH, L.wsZ + ct * L.wsHalfH, 0);
+    return { bottom, top, st, ct };
+  }
+
+  private buildWindshield() {
+    const L = CAR_LAYOUT;
+    const { bottom, top, st, ct } = this.wsLocal();
+    const glass = new PBRMaterial("vetro parabrezza", this.scene);
+    glass.albedoColor = new Color3(0.6, 0.68, 0.72);
+    glass.alpha = 0.22;
+    glass.roughness = 0.03;
+    glass.metallic = 0.1;
+    glass.backFaceCulling = false;
+    const pane = MeshBuilder.CreateRibbon(
+      "parabrezza",
+      { pathArray: [[bottom.add(new Vector3(0, 0, -L.wsHalfW)), bottom.add(new Vector3(0, 0, L.wsHalfW))], [top.add(new Vector3(0, 0, -L.wsHalfW)), top.add(new Vector3(0, 0, L.wsHalfW))]], sideOrientation: Mesh.DOUBLESIDE },
+      this.scene,
+    );
+    pane.material = glass;
+    pane.parent = this.car;
+    const chrome = this.mat("cromo", "#d8dade", 0.12, 1);
+    const topBar = MeshBuilder.CreateTube("cornice cromata", { path: [top.add(new Vector3(0, L.chromeR, -L.wsHalfW)), top.add(new Vector3(0, L.chromeR, L.wsHalfW))], radius: L.chromeR, tessellation: 10 }, this.scene);
+    topBar.material = chrome;
+    topBar.parent = this.car;
+    for (const z of [-L.wsHalfW, L.wsHalfW]) {
+      const post = MeshBuilder.CreateTube("montante", { path: [bottom.add(new Vector3(0, 0, z)), top.add(new Vector3(0, 0, z))], radius: 0.05, tessellation: 8 }, this.scene);
+      post.material = chrome;
+      post.parent = this.car;
+    }
+    const mirror = MeshBuilder.CreateBox("specchietto", { width: 0.08, height: 0.22, depth: 0.7 }, this.scene);
+    mirror.position = top.add(new Vector3(st * 0.35 - ct * 0.15, -ct * 0.35 - st * 0.15, 0));
+    mirror.material = chrome;
+    mirror.parent = this.car;
+  }
+
+  private buildMarks(tp: TerminalParams) {
+    this.marksNode?.dispose(false, true);
+    for (const l of this.markLabels) l.el.remove();
+    this.markLabels = [];
+    const node = new TransformNode("reperti", this.scene);
+    node.parent = this.car;
+    this.marksNode = node;
+    const L = CAR_LAYOUT;
+    const { top, st, ct } = this.wsLocal();
+    const down = tp.crackFromTopIn / 12;
+    const crack = top.add(new Vector3(st * down, -ct * down, -(-L.wsHalfW + tp.crackFromLeftIn / 12)));
+    const dent = top.add(new Vector3(0, 2 * L.chromeR, -tp.dentRightIn / 12));
+    const crackMat = new StandardMaterial("incrinatura", this.scene);
+    crackMat.emissiveColor = new Color3(1, 1, 1);
+    crackMat.disableLighting = true;
+    // Incrinatura a stella: quattro trattini incrociati sul piano del vetro.
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 4;
+      const dir = new Vector3(-st * Math.cos(a), ct * Math.cos(a), Math.sin(a)).scale(0.12);
+      const l = MeshBuilder.CreateTube("incrinatura", { path: [crack.subtract(dir), crack.add(dir)], radius: 0.008 }, this.scene);
+      l.material = crackMat;
+      l.parent = node;
+    }
+    const dentMat = new StandardMaterial("ammaccatura", this.scene);
+    dentMat.emissiveColor = new Color3(1, 0.25, 0.2);
+    dentMat.disableLighting = true;
+    const d = MeshBuilder.CreateSphere("ammaccatura", { diameter: 0.09, segments: 8 }, this.scene);
+    d.position = dent;
+    d.material = dentMat;
+    d.parent = node;
+    const el1 = document.createElement("div");
+    el1.className = "scene-label mute";
+    el1.textContent = "Piombo e crepe nel parabrezza · Frazier: 13½ in dall'alto, 23 in da sinistra";
+    this.overlay.appendChild(el1);
+    const el2 = document.createElement("div");
+    el2.className = "scene-label mute";
+    el2.textContent = "Ammaccatura della cornice · lato documentato, distanza schema";
+    this.overlay.appendChild(el2);
+    this.markLabels.push({ el: el1, pos: () => Vector3.TransformCoordinates(crack, this.car.getWorldMatrix()).add(new Vector3(0, 0.3, 0)) });
+    this.markLabels.push({ el: el2, pos: () => Vector3.TransformCoordinates(dent, this.car.getWorldMatrix()).add(new Vector3(0, 0.6, 0)) });
+  }
+
+  // -------------------------------------------------------------- testimoni e acustica
+
+  private buildWitnesses(st: SceneState) {
+    this.witnessNode?.dispose(false, true);
+    for (const l of this.witnessLabels) l.el.remove();
+    this.witnessLabels = [];
+    const node = new TransformNode("testimoni", this.scene);
+    this.witnessNode = node;
+    const base = this.mat("testimone", "#e0803a", 0.6);
+    const sel = new StandardMaterial("testimone scelto", this.scene);
+    sel.emissiveColor = new Color3(1, 0.55, 0.2);
+    for (const w of st.witnesses) {
+      // Gli occupanti sono già in scena: per loro solo un anello all'altezza dell'orecchio.
+      const isOcc = w.id === "jfk" || w.id === "connally" || w.id === "autista" || w.id === "scorta";
+      const chosen = st.selectedWitness === w.id;
+      if (!isOcc) {
+        const f = figureMesh(this.ctx, `testimone ${w.id}`);
+        f.material = chosen ? sel : base;
+        f.position = W({ s: w.pos.s, y: w.pos.y, z: w.pos.z - 5.4 });
+        f.parent = node;
+        this.shadows.addShadowCaster(f);
+      }
+      const ring = MeshBuilder.CreateTorus("orecchio", { diameter: chosen ? 2.2 : 1.4, thickness: 0.12, tessellation: 24 }, this.scene);
+      ring.position = W(w.pos);
+      ring.material = sel;
+      ring.parent = node;
+      const el = document.createElement("div");
+      el.className = `scene-label ${chosen ? "brass" : "mute"}`;
+      el.textContent = `${w.label}${w.source === "schema" ? " · schema" : ""}`;
+      this.overlay.appendChild(el);
+      this.witnessLabels.push({ el, pos: () => W(w.pos).add(new Vector3(0, 1.5, 0)) });
+    }
+  }
+
+  private buildAcousticMap(st: SceneState) {
+    this.mapMesh?.dispose(false, true);
+    this.mapMesh = null;
+    const m = st.acoustic;
+    if (!m) return;
+    const over = st.plaza.overpassS;
+    const width = m.s1 - m.s0;
+    const height = m.y1 - m.y0;
+    const g = MeshBuilder.CreateGround("mappa acustica", { width, height, subdivisions: 120, updatable: true }, this.scene);
+    g.position = new Vector3((m.s0 + m.s1) / 2, 0, -(m.y0 + m.y1) / 2);
+    const pos = g.getVerticesData(VertexBuffer.PositionKind)!;
+    for (let i = 0; i < pos.length; i += 3) {
+      const s = pos[i]! + g.position.x;
+      const y = -(pos[i + 2]! + g.position.z);
+      pos[i + 1] = terrainZ(s, y, over) + 0.35;
+    }
+    g.updateVerticesData(VertexBuffer.PositionKind, pos);
+    g.refreshBoundingInfo();
+    const tex = new DynamicTexture("mappaTx", { width: m.w, height: m.h }, this.scene, false, Texture.NEAREST_SAMPLINGMODE);
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const img = ctx.createImageData(m.w, m.h);
+    img.data.set(m.rgba);
+    ctx.putImageData(img, 0, 0);
+    // riga 0 della mappa = nord: senza inversione finisce dal lato giusto del terreno
+    tex.update(false);
+    tex.hasAlpha = true;
+    const mat = new StandardMaterial("mappaMat", this.scene);
+    mat.diffuseTexture = tex;
+    mat.emissiveTexture = tex;
+    mat.useAlphaFromDiffuseTexture = true;
+    mat.disableLighting = true;
+    mat.backFaceCulling = false;
+    mat.zOffset = -2;
+    g.material = mat;
+    g.isPickable = false;
+    this.mapMesh = g;
+  }
+
+  /** Porta la camera nella posizione di un ascoltatore, rivolta verso il bersaglio. */
+  lookFrom(pos: Vec, _target: Vec) {
+    this.witnessView = pos;
+    this.setMode("testimone");
+  }
+
+  /** Al prossimo clic nella scena restituisce il punto toccato come postazione. */
+  pickOnce(cb: (p: Vec) => void) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.pickCb = cb;
+  }
+
+  /** Posizione della camera attiva nel sistema del banco (per «ascolta da qui»). */
+  cameraModelPos(): Vec {
+    const p = this.scene.activeCamera!.globalPosition;
+    return { s: p.x, y: -p.z, z: p.y };
+  }
+
+  /** Il passo di integrazione del 2004, per la didascalia. */
+  static engineNote() {
+    return `${ENGINE_2004.dt * 1000} ms`;
+  }
+}

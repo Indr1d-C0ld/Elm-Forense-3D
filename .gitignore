@@ -1,0 +1,26 @@
+# Dipendenze e build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Installer e archivio del gioco JFK Reloaded: materiale protetto da copyright, non versionato
+pre_assets/
+
+# Dati estratti dal gioco e progetto Ghidra (grandi e derivati da materiale protetto);
+# si tengono solo gli strumenti scritti da noi
+work/*
+!work/wadtool.py
+!work/ghidra/
+work/ghidra/*
+!work/ghidra/scripts/
+
+# Copia estratta del progetto di partenza (resta elm.zip, l'originale)
+elm/
+
+# Impostazioni locali di Claude Code
+.claude/settings.local.json
+
+# Sistema
+.DS_Store
+*.log
+*.tmp
