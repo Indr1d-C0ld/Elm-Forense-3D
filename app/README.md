@@ -470,12 +470,13 @@ Il Governatore seduto sul bordo interno dello strapuntino è coerente con l'idea
 
 `backToBackBand` in `src/forense/body.ts`. Kelley misura 8 ½ in fra lo schienale dello strapuntino e il bordo anteriore del sedile posteriore. Per passare alla distanza fra i dorsi dei due uomini servono anche:
 - lo schienale dello strapuntino, ~1 in (disegno Hess & Eisenhardt, seconda mano);
-- la profondità del sedile posteriore, che non è documentata in nessuna fonte trovata; schema: 16–21 in.
+- la profondità del sedile posteriore. Nessuna fonte trovata la misura per l'SS-100-X: non la riportano le deposizioni, la scheda del museo Henry Ford né le schede della Continental 1961, che danno solo lo spazio per le gambe della berlina di serie (40–43 in), su un abitacolo diverso da quello allungato dell'SS-100-X. Schema: 16–21 in, valore usato ~18 in.
 
 Con entrambi appoggiati agli schienali, i dorsi distano **25,5–30,5 in**. Il banco usava 24 in, cioè 1,5 in sotto il minimo.
 
 - **Nuovo criterio**: «Distanza fra i dorsi del Presidente e del Governatore».
 - **Nuovo valore**: 27,6 in (2,3 ft), a metà della fascia, con un sedile posteriore di ~18 in.
+- **Controllo**: la voce «Single-bullet theory» di Wikipedia dà 25,5 in fra il Presidente e il Governatore, dalla gola al dorso, senza una fonte precisa per quel numero. Nel modello la stessa distanza è 24,7 in: lo schema da ~18 in è coerente con quel valore entro 1 in. Un sedile da ~19–20 in lo eguaglierebbe, e darebbe indici 85 e 78–80.
 - **Altezza**: spostando il Governatore in avanti, il proiettile in discesa lo raggiunge più in basso. Con la differenza d'altezza precedente (4,2 in) l'allineamento peggiorava e il Monte Carlo della tesi A scendeva a 102 su 200. La differenza fra le due ferite al dorso è ora **6 in**: 3 in perché lo strapuntino è più basso (Kelley) e ~3 in perché la ferita del Governatore è più in basso sul corpo (quinta costola, contro il margine superiore della scapola del Presidente; schema).
 
 | Distanza fra i dorsi / differenza d'altezza | Indice A / B | Monte Carlo A / B | Tesi A: perdita nel torace (prove ~400) |
