@@ -26,8 +26,10 @@ export const AUTOPSY = {
   },
   /** uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale (poi tracheotomia) */
   neckExit: "3° e 4° anello tracheale",
-  /** riesame del comitato della Camera (HSCA): ingresso ~10 cm sopra la protuberanza occipitale */
-  hscaEntryAboveEopCm: 10,
+  /** riesame del comitato della Camera (HSCA, vol. VI, analisi della traiettoria): ingresso 9,0 cm sopra la
+   *  protuberanza occipitale e 1,8 cm a destra del piano mediano, misurati sulle radiografie */
+  hscaEntryAboveEopCm: 9.0,
+  hscaEntryRightCm: 1.8,
 };
 
 /** Schema antropometrico (non nel referto): posizioni dei punti di repere sui volumi del banco. */
@@ -57,9 +59,9 @@ function onSphereFromBack(rightDeg: number, elevDeg: number) {
 }
 
 /** Ingresso e uscita nel sistema della testa dalle misure del referto (aboveEopCm: «leggermente sopra» o 10 cm per l'HSCA). */
-export function autopsyAnatomy(aboveEopCm: number = LANDMARKS.entryAboveEopCm): HeadAnatomy {
+export function autopsyAnatomy(aboveEopCm: number = LANDMARKS.entryAboveEopCm, rightCm: number = AUTOPSY.head.entryRightOfEopCm): HeadAnatomy {
   const r = LANDMARKS.headRadiusCm;
-  const entry = onSphereFromBack(AUTOPSY.head.entryRightOfEopCm / r / R, LANDMARKS.eopElevationDeg + aboveEopCm / r / R);
+  const entry = onSphereFromBack(rightCm / r / R, LANDMARKS.eopElevationDeg + aboveEopCm / r / R);
   const ex = { F: -Math.cos(LANDMARKS.defectElevationDeg * R) * Math.sin(LANDMARKS.defectBehindDeg * R), R: Math.cos(LANDMARKS.defectElevationDeg * R) * Math.cos(LANDMARKS.defectBehindDeg * R), U: Math.sin(LANDMARKS.defectElevationDeg * R) };
   return { entryF: entry.F, entryR: entry.R, entryU: entry.U, exitF: ex.F, exitR: ex.R, exitU: ex.U };
 }

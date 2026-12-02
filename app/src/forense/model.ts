@@ -111,8 +111,9 @@ export const DEFAULT_ENV: Environment = {
   slumpLeft: 0.9,
   slumpDown: 1.0,
   // Postura stimata: miglior accordo con declinazione, ingresso e uscita documentati (Frazier: «girato leggermente a destra»; Rapporto: forse inclinato all'indietro).
-  // Ristimata con la curva di Elm per entrambe le tesi: 20° a destra, 5° indietro (prima 15°).
-  connallyYawDeg: 20,
+  // Ristimata con la curva di Elm per entrambe le tesi (20°), poi portata al valore misurato dall'HSCA sulle
+  // fotografie: 30° o poco più (vol. VI, analisi della traiettoria). Indici e Monte Carlo identici a 20°.
+  connallyYawDeg: 30,
   connallyLeanDeg: 5,
   connallyWoundRightIn: 7.25,
   // Referto d'autopsia: ferita 14 cm sotto la mastoide e 14 cm dall'acromion → capo 18,5 cm sopra, linea mediana 5,8 cm a sinistra.

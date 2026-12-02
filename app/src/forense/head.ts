@@ -31,8 +31,8 @@ export interface HeadAnatomy {
 
 /** Dal referto d'autopsia (CE 387): ingresso ~2,5 cm a destra e poco sopra la protuberanza occipitale; uscita nel grande difetto parietale destro (autopsy.ts). */
 export const ANATOMY_DEFAULT: HeadAnatomy = autopsyAnatomy();
-/** variante del riesame HSCA: ingresso ~10 cm sopra la protuberanza occipitale, per confronto */
-export const ANATOMY_HIGH: HeadAnatomy = autopsyAnatomy(AUTOPSY.hscaEntryAboveEopCm);
+/** variante del riesame HSCA: ingresso 9,0 cm sopra la protuberanza occipitale e 1,8 cm a destra, per confronto */
+export const ANATOMY_HIGH: HeadAnatomy = autopsyAnatomy(AUTOPSY.hscaEntryAboveEopCm, AUTOPSY.hscaEntryRightCm);
 
 const R = Math.PI / 180;
 const norm = (a: Vec): Vec => {

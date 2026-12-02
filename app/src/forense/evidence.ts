@@ -90,6 +90,15 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Strapuntino da 10,9 a 31,4 in a destra dell'asse dell'auto (interno ~74,8 in, schema); con il bacino a ±7 in, linea mediana del Governatore fra 17,9 e 24,4 in. Criterio «Governatore seduto sullo strapuntino». Posizione ristimata a 18 in. Lungo l'auto: dorsi a 27,6 in (sedile posteriore ~18 in, non documentato, + 8 ½ + 1), criterio con fascia 25,5–30,5 in. Ferita del Governatore 6 in più bassa: 3 in di sedile + ~3 in perché più in basso sul corpo (quinta costola).",
   },
   {
+    id: "hscaposition",
+    title: "Posizione relativa dei due uomini secondo l'HSCA",
+    what: "HSCA, vol. VI, analisi della traiettoria (Zapruder 182–207, foto Croft e Betzner, coppie stereo e analisi Itek): strapuntino a poco meno di 15 cm dalla porta; Governatore 10,2–20,3 cm a sinistra di una linea in avanti dal Presidente, spalle contro lo schienale, busto girato a destra di 30° o poco più; ~60 cm dalla ferita al collo del Presidente a quella al dorso del Governatore; ferita del Presidente 22,5 cm più alta rispetto all'auto (14,5 cm di anatomia, ferita del Governatore 18 cm sotto la prima vertebra toracica; 8 cm perché il Presidente sedeva più in alto); pendenza 22° rispetto all'auto, 25° rispetto all'orizzontale; direzione 19,7° da destra a sinistra rispetto all'auto (linea tracciata a 12,7°). Ingresso nel capo 9,0 cm sopra la protuberanza occipitale e 1,8 cm a destra.",
+    status: "documentato",
+    source: "House Select Committee on Assassinations, vol. VI, «The Trajectory Analysis»",
+    url: "https://www.jfk-assassination.net/russ/infojfk/jfk6/traj.htm",
+    use: "Busto del Governatore girato di 30°; criterio «Posizione relativa dei due uomini (HSCA)» su spostamento laterale, distanza e dislivello fra le ferite; variante «ingresso alto» del capo con le misure HSCA.",
+  },
+  {
     id: "connallypose",
     title: "Postura del Governatore al colpo al dorso",
     what: "Frazier: fra Z207 e Z225 il Governatore era in posizione per ricevere le ferite; nella ricostruzione il suo sostituto «girato leggermente a destra». I 25° furono misurati «da seduto eretto»; la Commissione spiega la differenza con la traiettoria con una deviazione sulla quinta costola o un'inclinazione all'indietro. Foro sul dorso della giacca a 7 ¼ in a destra della mediana.",

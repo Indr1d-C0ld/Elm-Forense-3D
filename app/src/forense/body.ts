@@ -598,6 +598,31 @@ export const JUMP_SEAT = { rightClearanceIn: 6, widthIn: 20.5, depthIn: 22, gapT
  * Eisenhardt), con entrambi appoggiati agli schienali.
  */
 export const REAR_SEAT_DEPTH_IN = { min: 16, max: 21 };
+
+/**
+ * Posizione relativa dei due uomini secondo l'HSCA (vol. VI, analisi della traiettoria, Zapruder 190, foto Croft e
+ * Betzner, coppie stereo): Governatore 10,2–20,3 cm a sinistra di una linea in avanti dal Presidente; ~60 cm dalla
+ * ferita al collo del Presidente a quella al dorso del Governatore; ferita del Presidente 22,5 cm più alta rispetto
+ * all'auto (14,5 cm di anatomia + 8 cm perché sedeva più in alto); busto del Governatore girato a destra di 30° o poco più.
+ */
+export const HSCA_POSITION = { leftCm: [10.2, 20.3] as const, neckToBackCm: 60, dropCm: 22.5, twistDeg: 30 };
+
+/** Misure del modello confrontabili con l'HSCA: spostamento laterale, distanza e dislivello fra le due ferite (cm). */
+export function hscaComparison(trace: BodyTrace, env: Environment) {
+  const ps = trace.passages;
+  const jfk = ps.find((p) => p.occupant.includes("JFK"));
+  const con = ps.find((p) => p.occupant.startsWith("Strapuntino destro"));
+  if (!jfk || !con || jfk.lodged) return null;
+  const jfkMid = ((env.jfkFromCenter ?? JFK_FROM_CENTER) - (env.jfkMidlineLeftFt ?? 0)) * 12;
+  const d = { s: con.entry.s - jfk.exit.s, y: con.entry.y - jfk.exit.y, z: con.entry.z - jfk.exit.z };
+  return {
+    leftCm: (jfkMid - connallyMidlineIn(env)) * 2.54,
+    neckToBackCm: Math.hypot(d.s, d.y, d.z) * 30.48,
+    dropCm: -d.z * 30.48,
+    rightToLeftDeg: (Math.atan2(-d.y, d.s) * 180) / Math.PI,
+    slopeDeg: (Math.atan2(-d.z, Math.hypot(d.s, d.y)) * 180) / Math.PI,
+  };
+}
 export function backToBackBand() {
   const fixed = JUMP_SEAT.gapToRearSeatIn + JUMP_SEAT.backIn;
   return { minIn: REAR_SEAT_DEPTH_IN.min + fixed, maxIn: REAR_SEAT_DEPTH_IN.max + fixed };

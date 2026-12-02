@@ -287,7 +287,7 @@ Effetto sui reperti (colpo alla testa dal deposito, 300 rotture per riga):
 | Ferita al dorso a destra della linea mediana | 0 (capo sopra la ferita) | **5,8 cm** |
 | Ingresso nel capo (avanti, destra, alto) | −0,95, 0,15, −0,10 | −0,96, 0,26, −0,07 |
 | Centro del grande difetto (avanti, destra, alto) | +0,25, 0,75, 0,45 (davanti all'orecchio) | −0,15, 0,85, 0,50 (dietro l'orecchio) |
-| Variante a ingresso alto | schema | HSCA: 10 cm sopra la protuberanza |
+| Variante a ingresso alto | schema | HSCA: 9,0 cm sopra la protuberanza, 1,8 cm a destra |
 
 - Il corpo del Presidente è centrato sulla linea mediana, 5,8 cm a sinistra della ferita, che resta il bersaglio del colpo al dorso.
 - La base del collo e il torace alto sono più larghi (~11 × 5,5 in, due capsule): con la ferita a destra della mediana il tragitto resta di ~6 in (Rapporto: ~5½) e l'uscita a 1777 ft/s (Commissione: 1772–1779).
@@ -485,6 +485,25 @@ Con entrambi appoggiati agli schienali, i dorsi distano **25,5–30,5 in**. Il b
 | 27,6 in / 4,2 in | 85 / 80 | 102 / 141 | 488 ft/s |
 | **27,6 in / 6 in** | **85 / 78** | **139 / 163** | **392 ft/s** |
 | 27,6 in / ≥ 7,2 in | — | — | nella tesi B il proiettile manca il torace |
+
+### Posizione del Governatore secondo l'HSCA
+
+Fonte: House Select Committee on Assassinations, vol. VI, [«The Trajectory Analysis»](https://www.jfk-assassination.net/russ/infojfk/jfk6/traj.htm) (documento federale). Le misure vengono dalle fotografie: coppie stereo dal filmato Zapruder (fotogrammi 182–207), foto Croft e Betzner, analisi Itek verificata dal comitato.
+
+| | HSCA (Z190) | Modello (tesi A, Z210) |
+|---|---|---|
+| Strapuntino dalla porta | poco meno di 15 cm | 6 in = 15,2 cm (Kelley) |
+| Governatore a sinistra di una linea in avanti dal Presidente | 10,2–20,3 cm | 17,2 cm |
+| Dalla gola del Presidente al dorso del Governatore | ~60 cm | 63 cm |
+| Dislivello fra le due ferite, rispetto all'auto | 22,5 cm (14,5 di anatomia + 8 perché il Presidente sedeva più in alto) | 23,4 cm |
+| Pendenza rispetto all'auto | 22° | 21,8° |
+| Direzione da destra a sinistra, rispetto all'auto | 19,7° (linea tracciata poi a 12,7°) | 12,4° |
+| Rotazione del busto del Governatore | 30° o poco più | **30°** (prima 20°) |
+
+- Il modello concordava già con l'HSCA su posizione laterale, distanza e dislivello. Le sue misure, ricavate indipendentemente dal referto, da Kelley e dalla curva di Elm, cadono dentro gli intervalli fotogrammetrici del comitato.
+- **Rotazione del busto**: ora 30°, il valore dell'HSCA. Con 30° invece di 20° indici e Monte Carlo restano invariati, e l'ingresso nel dorso migliora di poco (4,6 in contro 4,2).
+- **Nuovo criterio**: «Posizione relativa dei due uomini (HSCA)». Tesi A dentro (scarto 0,46). Tesi B al bordo (1,28), perché il colpo al dorso a Z223 fa un percorso di 68 cm invece di 60; il suo indice scende a 77.
+- **Variante «ingresso alto» del capo**: ora usa le misure HSCA (9,0 cm sopra la protuberanza occipitale, 1,8 cm a destra) invece dello schema a 10 cm. Dal deposito, a testa diritta l'ingresso è a 32° dal foro; il minimo è 3°, con la testa flessa all'indietro di 30°. Con l'ingresso di Bethesda il minimo è 2°, con la testa flessa in avanti di 15°.
 
 ## Polso e coscia del Governatore
 

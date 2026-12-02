@@ -8,7 +8,7 @@
  * È un indice di coerenza con i vincoli scelti, non una probabilità di verità.
  */
 import { ENGINE_2004, shot2004 } from "./engine2004.ts";
-import { TERMINAL_DEFAULTS, backToBackBand, connallyCheck, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
+import { HSCA_POSITION, TERMINAL_DEFAULTS, backToBackBand, connallyCheck, hscaComparison, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
 import { EVIDENCE_REF } from "./evidence.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg } from "./head.ts";
@@ -285,6 +285,26 @@ export function rateThesis(
             note: "con entrambi appoggiati agli schienali",
           }),
         );
+      }
+      // Posizione relativa dei due uomini misurata dall'HSCA sulle fotografie.
+      {
+        const h = hscaComparison(body, env);
+        if (h) {
+          const H = HSCA_POSITION;
+          const latOut = h.leftCm < H.leftCm[0] ? H.leftCm[0] - h.leftCm : h.leftCm > H.leftCm[1] ? h.leftCm - H.leftCm[1] : 0;
+          c.push(
+            crit({
+              group: tag,
+              label: "Posizione relativa dei due uomini (HSCA)",
+              value: `Governatore ${f(h.leftCm, 1)} cm a sinistra; dalla gola al dorso ${f(h.neckToBackCm, 0)} cm, dislivello ${f(h.dropCm, 1)} cm`,
+              reference: `HSCA (vol. VI): ${f(H.leftCm[0], 1)}–${f(H.leftCm[1], 1)} cm a sinistra di una linea in avanti dal Presidente; ~${H.neckToBackCm} cm; ${f(H.dropCm, 1)} cm`,
+              dev: Math.max(latOut / 5, Math.abs(h.neckToBackCm - H.neckToBackCm) / 6, Math.abs(h.dropCm - H.dropCm) / 4),
+              weight: 1,
+              hard: false,
+              note: `misure fotogrammetriche dell'HSCA a Zapruder 190; nel modello il colpo al dorso è a Z${shot.frame}`,
+            }),
+          );
+        }
       }
       const cc = connallyCheck(body, shot.frame, env);
       if (cc) {

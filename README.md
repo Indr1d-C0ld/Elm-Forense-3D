@@ -29,7 +29,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 ## Cosa dice oggi il banco
 
-Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 85, contro 78 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
+Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 85, contro 77 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
 
 - **la traccia di piombo sul parabrezza**: i frammenti simulati incrinano il vetro all'altezza giusta (13,4 in dall'alto contro 13,5), ma ~30 in più a destra del segno di Frazier, con qualunque misura plausibile del vetro;
 - **la ferita alla coscia del Governatore**: il percorso arriva nel punto documentato, ma a ~975 ft/s, contro i 118–138 ft/s compatibili con una puntura che si ferma subito dopo la pelle.
