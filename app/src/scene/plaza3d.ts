@@ -1330,6 +1330,7 @@ export class PlazaScene {
       "nel corpo": new Color3(0.9, 0.15, 0.15),
       "esce dall'auto": new Color3(0.95, 0.95, 0.95),
       "sul pianale": new Color3(0.55, 0.55, 0.55),
+      "nella fiancata": new Color3(0.35, 0.45, 0.75),
     };
     for (const f of st.fragments) {
       if ((f.side === "a" && st.show === "b") || (f.side === "b" && st.show === "a")) continue;

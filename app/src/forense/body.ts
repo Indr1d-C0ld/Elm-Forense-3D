@@ -262,6 +262,8 @@ export interface TerminalParams {
   ricochetRatio: number;
   /** dispersione del rimbalzo, gradi */
   ricochetScatterDeg: number;
+  /** 1 = superfici dell'abitacolo: bordi cromati delle portiere e montanti (rimbalzo), pannelli imbottiti (arresto) */
+  cabinSurfaces: number;
 }
 
 export const TERMINAL_DEFAULTS: TerminalParams = {
@@ -312,6 +314,7 @@ export const TERMINAL_DEFAULTS: TerminalParams = {
   ricochetCritDeg: 35,
   ricochetRatio: 0.6,
   ricochetScatterDeg: 8,
+  cabinSurfaces: 1,
 };
 
 export interface Passage {
@@ -493,6 +496,45 @@ export interface CarGlass {
   dent: Vec;
   /** sedile anteriore: seduta e schienale */
   seat: { s0: number; s1: number; y0: number; y1: number; z0: number; z1: number }[];
+  /** bordi metallici dell'abitacolo (capsule): rimbalzo */
+  rails: CabinRail[];
+  /** pannelli imbottiti delle portiere (piani verticali): arresto */
+  panels: CabinPanel[];
+}
+
+export interface CabinRail {
+  id: string;
+  label: string;
+  a: Vec;
+  b: Vec;
+  r: number;
+}
+
+export interface CabinPanel {
+  label: string;
+  /** piano y = y, lato verso l'esterno (+1 destra, −1 sinistra) */
+  y: number;
+  side: 1 | -1;
+  s0: number;
+  s1: number;
+  z0: number;
+  z1: number;
+}
+
+/**
+ * Abitacolo schematico (ft, sistema dell'auto): larghezza esterna 80 in (museo Henry Ford), fiancate spesse
+ * ~2,6 in, linea di cintura a 3,45 ft dal piano stradale, abitacolo da 6 ft dietro il centro fino al parabrezza.
+ * Le posizioni sono quelle della scena, non misure documentate.
+ */
+export const CABIN = { innerHalfW: 3.115, railHalfW: 3.2, beltZ: 3.45, floorZ: 1.6, rearX: -6.0, railR: 0.06, postR: 0.05 };
+
+/** Distanza da un segmento e punto più vicino. */
+export function segClosest(p: Vec, a: Vec, b: Vec): { q: Vec; d: number } {
+  const ab = { s: b.s - a.s, y: b.y - a.y, z: b.z - a.z };
+  const l2 = ab.s * ab.s + ab.y * ab.y + ab.z * ab.z || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p.s - a.s) * ab.s + (p.y - a.y) * ab.y + (p.z - a.z) * ab.z) / l2));
+  const q = { s: a.s + ab.s * t, y: a.y + ab.y * t, z: a.z + ab.z * t };
+  return { q, d: Math.hypot(p.s - q.s, p.y - q.y, p.z - q.z) };
 }
 
 /**
@@ -559,7 +601,25 @@ export function carGlass(frame: number, env: Environment, tp: TerminalParams = T
     { s0: cs + 0.72, s1: cs + 2.72, y0: cy - 3, y1: cy + 3, z0: pav + 1.6, z1: pav + 2.35 },
     { s0: cs + 0.4, s1: cs + 0.85, y0: cy - 3, y1: cy + 3, z0: pav + 1.6, z1: pav + 3.6 },
   ];
-  return { bottom, top, halfW, n, u, chromeR: L.chromeR, heightFt, cy, mirror, crack, dent, seat };
+  const C = CABIN;
+  const front = cs + G.bottomX;
+  const rear = cs + C.rearX;
+  const rails: CabinRail[] = [
+    { id: "portiera-dx", label: "bordo della portiera destra", a: { s: rear, y: cy + C.railHalfW, z: pav + C.beltZ }, b: { s: front, y: cy + C.railHalfW, z: pav + C.beltZ }, r: C.railR },
+    { id: "portiera-sx", label: "bordo della portiera sinistra", a: { s: rear, y: cy - C.railHalfW, z: pav + C.beltZ }, b: { s: front, y: cy - C.railHalfW, z: pav + C.beltZ }, r: C.railR },
+    { id: "montante-dx", label: "montante destro del parabrezza", a: { s: bottom.s, y: cy + halfW, z: bottom.z }, b: { s: top.s, y: cy + halfW, z: top.z }, r: C.postR },
+    { id: "montante-sx", label: "montante sinistro del parabrezza", a: { s: bottom.s, y: cy - halfW, z: bottom.z }, b: { s: top.s, y: cy - halfW, z: top.z }, r: C.postR },
+  ];
+  const panels: CabinPanel[] = [1, -1].map((side) => ({
+    label: side > 0 ? "pannello della portiera destra" : "pannello della portiera sinistra",
+    y: cy + side * C.innerHalfW,
+    side: side as 1 | -1,
+    s0: rear,
+    s1: front,
+    z0: pav + C.floorZ,
+    z1: pav + C.beltZ - C.railR,
+  }));
+  return { bottom, top, halfW, n, u, chromeR: L.chromeR, heightFt, cy, mirror, crack, dent, seat, rails, panels };
 }
 
 export interface MarkCheck {
@@ -886,7 +946,7 @@ export function dispersion(shot: ShotResult, env: Environment, tp: TerminalParam
 
 // ------------------------------------------------------------------ frammenti
 
-export type FragOutcome = "sul sedile anteriore" | "incrina il parabrezza" | "fora il parabrezza" | "segno lieve sul vetro" | "ammacca la cornice" | "tocca la cornice" | "specchietto" | "nel corpo" | "esce dall'auto" | "sul pianale";
+export type FragOutcome = "sul sedile anteriore" | "incrina il parabrezza" | "fora il parabrezza" | "segno lieve sul vetro" | "ammacca la cornice" | "tocca la cornice" | "specchietto" | "nel corpo" | "esce dall'auto" | "sul pianale" | "nella fiancata";
 
 export interface FragmentPath {
   grains: number;
@@ -932,6 +992,8 @@ export interface FragmentStats {
   pBigOnSeat: number;
   /** il grande più pesante a sinistra (lato autista) e il secondo a destra, come i reperti */
   pSidesMatch: number;
+  /** rotture con una crepa entro nearIn dalla traccia, per ultimo urto prima della crepa ("diretto" = nessun urto) */
+  nearVia: { via: string; share: number }[];
   /** dove i frammenti incrinano il vetro, nelle coordinate della deposizione (pollici dall'alto e da sinistra): media e dispersione */
   glassHits: { fromTop: number; fromLeft: number; sdTop: number; sdLeft: number; n: number } | null;
   /** masse simulate dei due frammenti grandi (media), grani */
@@ -987,7 +1049,9 @@ function fragmentMasses(tp: TerminalParams, rand: () => number): number[] {
 }
 
 export interface ImpactEvent {
-  kind: "incrina il parabrezza" | "fora il parabrezza" | "segno lieve sul vetro" | "ammacca la cornice" | "tocca la cornice" | "specchietto";
+  kind: "incrina il parabrezza" | "fora il parabrezza" | "segno lieve sul vetro" | "ammacca la cornice" | "tocca la cornice" | "specchietto" | "rimbalza nell'abitacolo";
+  /** superficie dell'abitacolo, per i rimbalzi su bordi e montanti */
+  surface?: string;
   point: Vec;
   v: number;
   ea: number;
@@ -1079,6 +1143,24 @@ function flyFragment(
         bounce(inward, true);
         continue;
       }
+      if (tp.cabinSurfaces >= 0.5) {
+        const rail = g.rails.find((r) => segClosest(next, r.a, r.b).d < r.r + 0.02);
+        if (rail) {
+          p = next;
+          const { q } = segClosest(p, rail.a, rail.b);
+          const nl = Math.hypot(p.s - q.s, p.y - q.y, p.z - q.z) || 1;
+          const nrm = { s: (p.s - q.s) / nl, y: (p.y - q.y) / nl, z: (p.z - q.z) / nl };
+          events.push({ kind: "rimbalza nell'abitacolo", surface: rail.label, point: { ...p }, v, ea: ea(v), toMarkIn: d3(p, g.crack) * 12, grazingDeg: grazingOf(nrm) });
+          if (!canBounce()) return done("nella fiancata", rail.label, null);
+          bounce(nrm, true);
+          continue;
+        }
+        const panel = g.panels.find((w) => (next.y - w.y) * w.side > 0 && (p.y - w.y) * w.side <= 0 && next.s > w.s0 && next.s < w.s1 && next.z > w.z0 && next.z < w.z1);
+        if (panel) {
+          p = next;
+          return done("nella fiancata", panel.label, null);
+        }
+      }
       if (chromeDist(next, g) < g.chromeR + 0.02) {
         p = next;
         const ax = { s: g.top.s, z: g.top.z + g.chromeR };
@@ -1127,11 +1209,37 @@ function fragmentOnce(start: Start, brk: { p: Vec; dir: Vec; v: number }, parts:
   return { origin: brk.p, vAtBreak: brk.v, fragments };
 }
 
+/** Punto di rottura, asse della rosa e volumi dei corpi per un colpo: base comune delle analisi sui frammenti. */
+export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS) {
+  const parts = allParts(shot.frame, env);
+  const start = approach(shot, env, parts, tp);
+  const brk = untilBreak(start, parts, tp);
+  if (!brk) return null;
+  const breakPart = mediumAt(brk.p, parts, tp)?.part ?? null;
+  const axis =
+    breakPart && breakPart.part === "capo" && breakPart.occupant.includes("JFK")
+      ? sprayAxis(brk.dir, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.sprayWeight, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT)
+      : brk.dir;
+  /** il frammento è dentro un corpo diverso da quello della rottura? */
+  const blockedAt = (q: Vec): string | null => {
+    const m = mediumAt(q, parts, tp);
+    return m && m.part !== breakPart ? `${m.part.occupant} · ${m.part.part}` : null;
+  };
+  /** densità d'energia d'impatto di un frammento, ft·lb/in² (come nel volo) */
+  const energyDensity = (grains: number, v: number) => {
+    const m = grains * GRAIN_KG;
+    const dEq = Math.cbrt((6 * (m / 11340)) / Math.PI);
+    const ain2 = ((tp.fragShape * Math.PI * dEq * dEq) / 4) * 1550;
+    return (grains * v * v) / 450437 / ain2;
+  };
+  return { parts, glass: start.glass, p: brk.p, dir: brk.dir, v: brk.v, where: brk.where, axis, blockedAt, energyDensity };
+}
+
 /** Frammentazione Monte Carlo di un colpo: probabilità di riprodurre i reperti del parabrezza e della cornice. */
 export function fragmentStats(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 60, seed = 313, nearIn = 3): FragmentStats {
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
-  const empty: FragmentStats = { runs: 0, breaks: false, vAtBreak: 0, where: "", pCrack: 0, pCrackNear: 0, pPierce: 0, pDent: 0, pDentNear: 0, pEvidence: 0, pDentThenCrack: 0, pDentThenCrackNear: 0, pBounceToSeat: 0, bodies: [], pBigOnSeat: 0, pSidesMatch: 0, glassHits: null, bigGrains: [0, 0], representative: null };
+  const empty: FragmentStats = { runs: 0, breaks: false, vAtBreak: 0, where: "", pCrack: 0, pCrackNear: 0, pPierce: 0, pDent: 0, pDentNear: 0, pEvidence: 0, pDentThenCrack: 0, pDentThenCrackNear: 0, pBounceToSeat: 0, bodies: [], pBigOnSeat: 0, pSidesMatch: 0, nearVia: [], glassHits: null, bigGrains: [0, 0], representative: null };
   const brk = untilBreak(start, parts, tp);
   if (!brk) return empty;
   const sImpact = station(shot.frame);
@@ -1142,6 +1250,7 @@ export function fragmentStats(shot: ShotResult, env: Environment, tp: TerminalPa
   const hitsTL: [number, number][] = [];
   const gl = start.glass;
   const bodies = new Map<string, number>();
+  const nearVia = new Map<string, number>();
   let representative: FragmentRun | null = null;
   for (let i = 0; i < runs; i++) {
     const run = fragmentOnce(start, brk, parts, tp, sImpact, rand);
@@ -1166,6 +1275,16 @@ export function fragmentStats(shot: ShotResult, env: Environment, tp: TerminalPa
     }
     if (c) crack++;
     if (ev.some((e) => e.kind === "incrina il parabrezza" && e.toMarkIn <= nearIn)) crackNear++;
+    const vias = new Set<string>();
+    for (const x of f) {
+      const i = x.events.findIndex((e) => e.kind === "incrina il parabrezza" && e.toMarkIn <= nearIn);
+      if (i < 0) continue;
+      const prev = x.events[i - 1];
+      vias.add(
+        !prev ? "diretto" : prev.kind === "rimbalza nell'abitacolo" ? prev.surface ?? "abitacolo" : prev.kind === "specchietto" ? "specchietto" : prev.kind.includes("cornice") ? "cornice cromata" : "vetro",
+      );
+    }
+    for (const k of vias) nearVia.set(k, (nearVia.get(k) ?? 0) + 1);
     if (pc) pierce++;
     if (d) dent++;
     if (ev.some((e) => e.kind === "ammacca la cornice" && e.toMarkIn <= nearIn)) dentNear++;
@@ -1207,6 +1326,7 @@ export function fragmentStats(shot: ShotResult, env: Environment, tp: TerminalPa
       : null,
     pBigOnSeat: bigSeat / runs,
     pSidesMatch: sides / runs,
+    nearVia: [...nearVia.entries()].map(([via, k]) => ({ via, share: k / runs })).sort((a, b) => b.share - a.share),
     bigGrains: [g1 / runs, g2 / runs],
     representative,
   };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { backProject, directionBudget, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
 import { deduceWrist, fragmentStats, thighStats, type ThighStats, type TerminalParams } from "@/forense/body";
+import { bounceSearch, type BounceSearch } from "@/forense/ricochet";
 import { evaluateThesis, n, plazaOf, type Environment, type Thesis, type Vec } from "@/forense/model";
 
 export function GapAnalysis({
@@ -21,7 +22,8 @@ export function GapAnalysis({
   const head = thesis.shots.find((s) => s.aim === "capo");
   const [bp, setBp] = useState<BackProjection | null>(null);
   const [rows, setRows] = useState<SensRow[]>([]);
-  const [near, setNear] = useState<{ p: number; pierce: number; crack: number } | null>(null);
+  const [near, setNear] = useState<{ p: number; pierce: number; crack: number; via: { via: string; share: number }[] } | null>(null);
+  const [bounces, setBounces] = useState<BounceSearch | null>(null);
   const [busy, setBusy] = useState(false);
   const [poses, setPoses] = useState<PoseSearch | null>(null);
   const [budget, setBudget] = useState<DirectionBudget | null>(null);
@@ -36,10 +38,11 @@ export function GapAnalysis({
     setBp(b);
     setPoses(poseSearch(shot, env, tp));
     setBudget(directionBudget(shot, env, tp));
+    setBounces(bounceSearch(shot, env, tp));
     onLine({ frame: shot.frame, pts: b.line });
     window.setTimeout(() => {
       const f = fragmentStats(shot, env, tp, 400, 99, 6);
-      setNear({ p: f.pCrackNear, pierce: f.pPierce, crack: f.pCrack });
+      setNear({ p: f.pCrackNear, pierce: f.pPierce, crack: f.pCrack, via: f.nearVia });
       const it = sensitivity(thesis, head.id, env, tp);
       const step = () => {
         const r = it.next();
@@ -113,6 +116,7 @@ export function GapAnalysis({
         </div>
       )}
       {budget && <DirectionCard b={budget} />}
+      {bounces && <BounceCard b={bounces} near={near} cabin={tp.cabinSurfaces >= 0.5 && tp.ricochet >= 0.5} />}
       {poses && <PoseMap ps={poses} current={{ yaw: tp.headYawDeg, pitch: tp.headPitchDeg }} onApply={setTp ? (yaw, pitch) => setTp({ ...tp, headYawDeg: yaw, headPitchDeg: pitch }) : undefined} />}
       {rows.length > 0 && (
         <div className="mt-3 overflow-x-auto">
@@ -434,6 +438,65 @@ function DirectionCard({ b }: { b: DirectionBudget }) {
       <p className="text-mute mt-1 text-xs">
         Resta la dispersione: un frammento piccolo che devia per caso dalla rosa (probabilità sopra, «Deviazione richiesta»), un rimbalzo, o un frammento di un
         altro colpo.
+      </p>
+    </div>
+  );
+}
+
+function BounceCard({ b, near, cabin }: { b: BounceSearch; near: { p: number; via: { via: string; share: number }[] } | null; cabin: boolean }) {
+  return (
+    <div className="border-rule mt-4 border-t pt-3 text-sm">
+      <p className="font-medium">Rimbalzi nell'abitacolo</p>
+      <p className="text-mute mt-0.5">
+        Ricerca a ritroso: per ogni superficie metallica, il punto in cui un frammento partito dalla rottura nella testa rimbalza (legge del modello) e arriva
+        più vicino alla traccia. «Peso» = probabilità relativa di partire in quella direzione (rosa) e di essere deviato dal rimbalzo quanto serve; il
+        percorso diretto vale {n(b.direct.weight, 3)} (partenza a {n(b.direct.offAxisDeg, 1)}° dall'asse
+        {b.direct.blockedBy ? `, attraversa ${b.direct.blockedBy}` : ""}).
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[48rem] tabular-nums">
+          <thead className="text-mute text-left text-xs">
+            <tr>
+              <th className="py-1 font-normal">Superficie</th>
+              <th className="font-normal">Partenza dall'asse</th>
+              <th className="font-normal">Urto radente</th>
+              <th className="font-normal">Sul vetro, dalla traccia</th>
+              <th className="font-normal">Deviazione nel rimbalzo</th>
+              <th className="font-normal">Velocità dopo</th>
+              <th className="font-normal">Peso</th>
+              <th className="font-normal">Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.best.map((p) => (
+              <tr key={p.surfaceId} className="border-rule border-t align-top">
+                <td className="py-1 pr-3">{p.surface}</td>
+                <td className="pr-3">{n(p.offAxisDeg, 0)}°</td>
+                <td className="pr-3">{n(p.grazingDeg, 0)}°</td>
+                <td className="pr-3">{n(p.missIn, 0)} in</td>
+                <td className="pr-3">{n(p.scatterDeg, 1)}°</td>
+                <td className="pr-3">{n(p.vOut, 0)} ft/s</td>
+                <td className="pr-3">{n(p.weight, 3)}</td>
+                <td className="text-mute text-xs">
+                  {p.blockedBy ? `attraversa ${p.blockedBy}` : "libero"}
+                  {p.toDentIn != null ? ` · a ${n(p.toDentIn, 1)} in dall'ammaccatura` : ""}
+                  {p.crackGrains[0] < p.crackGrains[1] ? ` · incrina senza forare sotto ${n(p.crackGrains[1], 0)} grani` : ""}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {b.none.length > 0 && <p className="text-mute mt-1 text-xs">Nessun rimbalzo arriva sul vetro da: {b.none.join(", ")}.</p>}
+      {near && (
+        <p className="mt-2">
+          Nelle 400 rotture{cabin ? " con le superfici dell'abitacolo" : " (superfici dell'abitacolo spente)"}: crepe entro 6 in dalla traccia{" "}
+          {near.via.length ? near.via.map((v) => `${v.via} ${n(100 * v.share, 2)}%`).join(", ") : "nessuna"}.
+        </p>
+      )}
+      <p className="text-mute mt-1 text-xs">
+        Superfici schematiche: bordi delle portiere sulla linea di cintura, montanti del parabrezza, cornice cromata, specchietto; i pannelli imbottiti
+        delle portiere fermano i frammenti. Le posizioni sono quelle della scena, non misure documentate.
       </p>
     </div>
   );

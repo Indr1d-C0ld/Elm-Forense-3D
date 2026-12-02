@@ -502,6 +502,7 @@ const TERMINAL_FIELDS: { key: keyof TerminalParams; label: string; unit: string;
   { key: "ricochetCritDeg", label: "Rimbalzo sul metallo: angolo radente critico", unit: "°", step: 5 },
   { key: "ricochetRatio", label: "Rimbalzo: uscita / arrivo (angolo)", unit: "", step: 0.05 },
   { key: "ricochetScatterDeg", label: "Rimbalzo: dispersione", unit: "°", step: 1 },
+  { key: "cabinSurfaces", label: "Abitacolo: bordi e montanti cromati, pannelli delle portiere (1 = sì)", unit: "", step: 1 },
 ];
 
 function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalParams) => void }) {
@@ -526,7 +527,7 @@ function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalPara
               value={tp[f.key]}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                const signed = f.key === "dentRightIn" || f.key === "headYawDeg" || f.key === "headPitchDeg" || f.key === "headRollDeg" || f.key === "entryHigh" || f.key === "fragAtExit" || f.key === "sprayWeight" || f.key === "ricochet" || f.key === "airYawDegFt";
+                const signed = f.key === "dentRightIn" || f.key === "headYawDeg" || f.key === "headPitchDeg" || f.key === "headRollDeg" || f.key === "entryHigh" || f.key === "fragAtExit" || f.key === "sprayWeight" || f.key === "ricochet" || f.key === "cabinSurfaces" || f.key === "airYawDegFt";
                 if (Number.isFinite(v) && (signed || v > 0)) set({ ...tp, [f.key]: v });
               }}
             />

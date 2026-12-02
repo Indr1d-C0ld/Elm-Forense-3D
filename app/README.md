@@ -241,7 +241,7 @@ Risultati con i valori predefiniti:
 - **Dal deposito**: l'ingresso coincide con il foro anatomico con la testa flessa in avanti di ~20° e quasi senza rotazione (variante a ingresso alto: testa leggermente all'indietro).
 - **Dalla staccionata**: nessuna postura rende coerente l'ingresso. Il minimo è 25° di scarto e richiede la testa girata di 90° verso sinistra; a testa diritta lo scarto è 106–117°.
 - **Parabrezza**: considerare l'anatomia **non** avvicina i frammenti alla traccia. L'uscita è sul lato destro e la traccia sul lato sinistro del vetro: con le posture coerenti l'asse della rosa arriva a ~35 in dalla traccia (vetro 64 × 24 in) e quasi nessuna rottura simulata la raggiunge (≤ 0,5% entro 6 in). Il perché è nella sezione «Direzione dei frammenti».
-- **Ipotesi da verificare**: un frammento che rimbalzi su cornice o specchietto prima di toccare il vetro; un frammento di un altro colpo.
+- **Ipotesi da verificare**: un frammento di un altro colpo. I rimbalzi nell'abitacolo sono in «Rimbalzi nell'abitacolo».
 
 ## Rimbalzi dei frammenti
 
@@ -259,6 +259,44 @@ Risultati per la tesi Commissione, colpo al capo a Z313, 400 rotture:
   - la sequenza "ammacca la cornice, poi incrina il vetro" con lo stesso frammento (≤ 0,5%);
   - la disposizione dei lati (punta a sinistra, base a destra: 0%).
 - **Colpo dalla staccionata**: senza una postura anatomicamente coerente nessun frammento raggiunge vetro o cornice. Con la testa flessa, che però resta incoerente con l'ingresso, forerebbe il vetro nel 36% dei casi.
+
+### Rimbalzi nell'abitacolo
+
+`src/forense/ricochet.ts` e superfici in `carGlass` (`src/forense/body.ts`). Parametro `cabinSurfaces` (1 = sì, predefinito).
+
+- **Superfici aggiunte al volo dei frammenti** (posizioni della scena, non misure documentate):
+  - bordi delle portiere sulla linea di cintura (3,45 ft) e montanti del parabrezza: metallo, il frammento rimbalza con la legge già usata per cornice e specchietto;
+  - pannelli imbottiti delle portiere, dal pianale alla cintura: il frammento si ferma («nella fiancata»).
+
+  Prima un frammento diretto a destra usciva dall'auto senza toccare nulla.
+- **Ricerca a ritroso**: per ogni superficie metallica cerca il punto di rimbalzo che porta un frammento dalla rottura nella testa alla traccia di Frazier. Misura quanto la partenza si scosta dall'asse della rosa, quanto il rimbalzo deve deviare per caso, la velocità dopo l'urto, se un corpo sta in mezzo e quali masse incrinano il vetro senza forarlo. Riquadro «Rimbalzi nell'abitacolo» nell'Analisi dello scarto.
+
+![Rimbalzi nell'abitacolo verso la traccia](docs/rimbalzi-abitacolo.png)
+
+Colpo alla testa dal deposito a Z313:
+
+| Percorso | Partenza dall'asse | Urto | Sul vetro, dalla traccia | Deviazione casuale | Peso relativo |
+|---|---|---|---|---|---|
+| Diretto, senza rimbalzi | 21° | — | — | — | 0,20 |
+| Cornice cromata sopra il vetro | 22° | radente 19°, 828 ft/s dopo | 14 in | 7° | 0,12 |
+| Bordo della portiera destra | 34° | 40°, 422 ft/s dopo | 6 in | 4° | 0,017 |
+| Bordo della portiera sinistra | 47° | 50° | 10 in | 10° | < 0,001 |
+| Montanti del parabrezza | 10–37° | — | 25–41 in | 20–39° | < 0,001 (il sinistro passa per la testa dell'autista) |
+| Specchietto | nessun rimbalzo arriva sul vetro | | | | |
+
+Monte Carlo, 2000 rotture per riga:
+
+| Variante | Crepa entro 6 in dalla traccia | Di cui dopo un rimbalzo |
+|---|---|---|
+| Senza superfici dell'abitacolo | 0,35% | — |
+| Con le superfici (predefinito) | 0,20% | 0 |
+| Con piega della rosa 0,3 / 0,6 | 0% / 0% | 0 |
+
+**Lettura**:
+- **Cornice cromata**: il punto di rimbalzo cade a 1,4 in dall'ammaccatura documentata, e il frammento rimbalza giù verso la traccia (~14 in) incrinando il vetro senza forarlo sotto ~7 grani. È una spiegazione geometricamente coerente della sequenza «ammacca la cornice, poi incrina il vetro» con un solo frammento. Non risolve però la direzione: per arrivare alla cornice il frammento deve partire già ~22° a sinistra, come per andare dritto alla traccia.
+- **Bordo della portiera destra**: è l'unico percorso che parte verso destra, dal lato dell'uscita documentata, e torna a sinistra fino a 6 in dalla traccia. Richiede però una partenza a 34° dall'asse e un urto ripido (40°, oltre l'angolo critico) che lascia il frammento a ~420 ft/s. È poco probabile: nessuna delle 2000 rotture lo realizza.
+- **Conclusione**: un rimbalzo nell'abitacolo non rende la traccia più probabile del percorso diretto. Lo scarto di direzione resta il punto aperto, e il rimbalzo sulla cornice spiega al più l'ammaccatura e la traccia insieme, non perché il frammento andò a sinistra.
+- **Effetto sulla valutazione**: l'indice della tesi A passa da 85 a 84. Il criterio «frammenti grandi sul sedile» si calcola su poche rotture; con 2000 rotture la quota resta circa la stessa (1,7% → 2,1%).
 
 ## Postura del Governatore
 
