@@ -582,6 +582,27 @@ export function segClosest(p: Vec, a: Vec, b: Vec): { q: Vec; d: number } {
  * Interno largo ~74 in (80 in esterni, museo Henry Ford): il dorso a ~10 in dal pannello porta = 2,25 ft a destra dell'asse.
  */
 export const JFK_FROM_CENTER = 2.25;
+
+/**
+ * Strapuntino destro, dove sedeva il Governatore. Thomas J. Kelley (Servizi Segreti), udienze della Commissione
+ * Warren vol. V pp. 131–132: bordo destro a 6 in dalla porta destra, 8 ½ in fra lo schienale dello strapuntino e il
+ * bordo anteriore del sedile posteriore, strapuntino 3 in più basso del sedile posteriore (nella posizione più bassa).
+ * Larghezza 20,5 in e profondità 22 in: disegno di carrozzeria Hess & Eisenhardt, letto da terzi (seconda mano).
+ * Metà bacino seduto 7 in: schema.
+ */
+export const JUMP_SEAT = { rightClearanceIn: 6, widthIn: 20.5, depthIn: 22, gapToRearSeatIn: 8.5, lowerThanRearIn: 3, hipHalfIn: 7 };
+
+/** Strapuntino destro nel sistema dell'auto: bordi e fascia ammessa per la linea mediana del Governatore, pollici a destra dell'asse. */
+export function jumpSeatBand() {
+  const right = CABIN.innerHalfW * 12 - JUMP_SEAT.rightClearanceIn;
+  const left = right - JUMP_SEAT.widthIn;
+  return { rightIn: right, leftIn: left, centerIn: (left + right) / 2, midMinIn: left + JUMP_SEAT.hipHalfIn, midMaxIn: right - JUMP_SEAT.hipHalfIn };
+}
+
+/** Linea mediana del Governatore, pollici a destra dell'asse dell'auto (prima della rotazione del busto, attorno alle anche). */
+export function connallyMidlineIn(env: Environment): number {
+  return ((env.jfkFromCenter ?? JFK_FROM_CENTER) + env.connallyLat) * 12 - (env.connallyWoundRightIn ?? 7.25);
+}
 export function carCenterY(env: Environment) {
   return env.yTrack - (env.jfkFromCenter ?? JFK_FROM_CENTER);
 }

@@ -421,7 +421,7 @@ Nel modello:
 - la rotazione del busto conta poco (15–30° quasi equivalenti);
 - conta la posizione sullo strapuntino: il miglior accordo sta fra 0,15 e 0,3 ft a sinistra del dorso del Presidente.
 
-Valori predefiniti ora: **ferita 0,2 ft a sinistra, busto 20° a destra, 5° indietro**. Più a sinistra la tesi B guadagna punti solo perché un criterio non si può più calcolare, quindi quei valori sono scartati.
+Valori predefiniti dopo questa ristima: ferita 0,2 ft a sinistra, busto 20° a destra, 5° indietro. Sono poi corretti dalla larghezza dello strapuntino (vedi sotto). Più a sinistra la tesi B guadagna punti solo perché un criterio non si può più calcolare, quindi quei valori sono scartati.
 
 | | Strada dritta, vecchi valori | Curva, vecchi valori | Curva, ristima |
 |---|---|---|---|
@@ -435,6 +435,36 @@ Valori predefiniti ora: **ferita 0,2 ft a sinistra, busto 20° a destra, 5° ind
 Nella tesi B (colpo al dorso a Z223) il proiettile ora sfiora il torace del Governatore: perde solo ~100 ft/s. La postura delle gambe dedotta esce dai limiti (ginocchia alzate di 20°, deviazione ~22°).
 
 Risultato con la strada dritta (valori precedenti): con il Governatore girato di ~15–25° a destra e inclinato ~5° all'indietro, la declinazione rispetto al corpo è 26–26,5° (25° documentati), l'ingresso 4,4–5,0 in a destra della mediana (7 ¼ dalla giacca) e l'uscita ~2 in a destra, sotto il capezzolo destro. Seduto dritto la declinazione resta ~22°. È la combinazione indicata dalla Commissione (girato a destra, forse inclinato all'indietro). Le due tesi non si distinguono qui: in entrambe il colpo al dorso viene dalla finestra. Il proiettile, dopo il torace, nel modello prosegue verso l'agente seduto davanti invece di fermarsi su polso e coscia, perché quei volumi sono schematici. Le valutazioni salvate nel browser sono ripartite dai nuovi valori predefiniti (chiave di salvataggio v2).
+
+### Larghezza e posizione dello strapuntino
+
+`JUMP_SEAT` e `jumpSeatBand` in `src/forense/body.ts`.
+
+**Fonti**:
+- Thomas J. Kelley (Servizi Segreti), [udienze vol. V, pp. 131–132](https://www.jfk-assassination.net/russ/testimony/kelley1.htm):
+  - 6 in fra il bordo destro dello strapuntino destro e la porta;
+  - 8 ½ in fra lo schienale dello strapuntino e il bordo anteriore del sedile posteriore;
+  - strapuntino 3 in più basso del sedile posteriore, che era nella posizione più bassa.
+- Larghezza **20,5 in** e profondità 22 in: disegno di carrozzeria Hess & Eisenhardt, letto da terzi. È una fonte di seconda mano; il disegno non è stato visto.
+
+**Nel modello**:
+- Con l'interno largo ~74,8 in (schema), lo strapuntino destro va da 10,9 a 31,4 in a destra dell'asse dell'auto.
+- Con metà bacino di 7 in (schema), la linea mediana del Governatore deve stare fra 17,9 e 24,4 in. La posizione stimata prima (17,35 in) era appena fuori, verso l'interno.
+- **Nuovo criterio**: «Governatore seduto sullo strapuntino».
+- **Ristima** dentro la fascia, per entrambe le tesi: ferita **0,15 ft a sinistra** del dorso del Presidente, cioè linea mediana a 18 in, appena dentro il bordo interno; busto 20° a destra, 5° indietro.
+- **Altezza**: la ferita del Governatore resta 0,35 ft (4,2 in) più bassa di quella del Presidente. I 3 in del sedile di Kelley sono un minimo, perché la ferita del Governatore è anche più in basso sul corpo (quinta costola, contro il margine superiore della scapola). Con soli 3 in l'allineamento peggiora e il Monte Carlo della tesi A scende a 118 su 200.
+- **Scena**: i due strapuntini (seduta e schienale) sono disegnati con queste misure, sotto il Governatore e la moglie.
+- **Fore-aft**: gli 8 ½ in fra i sedili non si usano ancora. Servirebbe la profondità del sedile posteriore, che non è documentata.
+
+| | Prima (fuori dallo strapuntino) | Dentro lo strapuntino |
+|---|---|---|
+| Linea mediana del Governatore | 17,3 in | **18,0 in** |
+| Indice tesi A / B | 85 / 77 | **85 / 78** |
+| Monte Carlo A / B (su 200) | 157 / 163 | 146 / 163 |
+| Tesi A: ingresso nel dorso, uscita (giacca 7 ¼; sotto il capezzolo) | 5,4 / 2,1 in | 5,0 / 1,5 in |
+| Tesi B: ingresso nel dorso, uscita | 5,6 / 4,4 in | 5,5 / 3,6 in |
+
+Il Governatore seduto sul bordo interno dello strapuntino è coerente con l'idea, diffusa nelle ricostruzioni, che sedesse più verso il centro dell'auto rispetto al Presidente. Qui la sua linea mediana è ~6,7 in più a sinistra di quella del Presidente.
 
 ## Polso e coscia del Governatore
 

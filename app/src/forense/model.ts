@@ -97,10 +97,13 @@ export const DEFAULT_ENV: Environment = {
   headUp: 0.85,
   yTrack: 1.6,
   connallyFwd: 2,
-  // Ferita al dorso del Governatore rispetto al dorso del Presidente. Con la curva di Elm (dicembre 2026) è ristimata
-  // insieme alla postura: −0,2 ft, cioè linea mediana ~17 in a destra dell'asse dell'auto, ~3,6 in più a sinistra
-  // del centro schematico dello strapuntino (bordo destro a 6 in dalla porta, larghezza non documentata). Prima: 0,1.
-  connallyLat: -0.2,
+  // Ferita al dorso del Governatore rispetto al dorso del Presidente, ristimata con la curva di Elm e la larghezza
+  // dello strapuntino (Kelley; disegno Hess & Eisenhardt): −0,15 ft, linea mediana 18 in a destra dell'asse dell'auto,
+  // appena dentro il bordo interno della fascia ammessa (17,9–24,4 in). Prima: 0,1, poi −0,2.
+  connallyLat: -0.15,
+  // Ferita al dorso del Governatore più bassa di quella del Presidente: lo strapuntino è 3 in più basso del sedile
+  // posteriore (Kelley) e la ferita del Governatore è più in basso sul corpo (quinta costola, contro il margine della scapola).
+  // 0,35 ft = 4,2 in, cioè almeno i 3 in del sedile.
   connallyDn: 0.35,
   slumpFrame: 290,
   slumpLeft: 0.9,

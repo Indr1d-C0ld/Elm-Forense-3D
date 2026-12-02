@@ -45,6 +45,7 @@ import { ENGINE_2004 } from "@/forense/engine2004";
 import {
   ANCHORS,
   anteriorePoint,
+  anterioreCar,
   capoCar,
   capoPoint,
   carPose,
@@ -59,7 +60,7 @@ import {
   type Vec,
 } from "@/forense/model";
 import type { Compare2004 } from "@/forense/rating";
-import { CAR_LAYOUT, OCCUPANTS, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
+import { CAR_LAYOUT, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
 import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
@@ -133,6 +134,8 @@ export class PlazaScene {
   private followCar: TransformNode;
   private bikes: TransformNode[] = [];
   private bodyMeshes: { occ: (typeof OCCUPANTS)[number]; meshes: Mesh[] }[] = [];
+  /** strapuntini (seduta e schienale), nel sistema dell'auto: misure di Kelley e del disegno Hess & Eisenhardt */
+  private jumpSeats: { side: 1 | -1; cushion: Mesh; back: Mesh }[] = [];
   private bodyMats: PBRMaterial[] = [];
   private woundNodes: { node: TransformNode; frame: number }[] = [];
   private bullets: Mesh[] = [];
@@ -1055,6 +1058,22 @@ export class PlazaScene {
       });
       this.bodyMeshes.push({ occ, meshes });
     }
+    {
+      const seatMat = this.mat("strapuntino", "#2a3550", 0.85);
+      const w = JUMP_SEAT.widthIn / 12;
+      const dpt = JUMP_SEAT.depthIn / 12;
+      for (const side of [1, -1] as const) {
+        const cushion = MeshBuilder.CreateBox(`strapuntino ${side > 0 ? "destro" : "sinistro"}`, { width: dpt, depth: w, height: 0.33 }, this.scene);
+        const back = MeshBuilder.CreateBox(`schienale strapuntino ${side > 0 ? "destro" : "sinistro"}`, { width: 0.12, depth: w, height: 1.1 }, this.scene);
+        for (const m of [cushion, back]) {
+          m.material = seatMat;
+          m.parent = this.carFrame;
+          this.shadows.addShadowCaster(m);
+          m.receiveShadows = true;
+        }
+        this.jumpSeats.push({ side, cushion, back });
+      }
+    }
     const uniform = this.mat("divisa", "#3c4a5c", 0.8);
     for (let i = 0; i < 4; i++) {
       const n = new TransformNode(`moto${i}`, this.scene);
@@ -1099,6 +1118,20 @@ export class PlazaScene {
       b.rotation.y = q.psi;
     });
     this.placeHeadMarks(st, frame);
+    {
+      // Strapuntini: schienale subito dietro il dorso del Governatore, seduta sotto le cosce, fascia laterale dalle misure.
+      const a = anterioreCar(frame, env);
+      const band = jumpSeatBand();
+      const cy = carCenterY(env);
+      const dpt = JUMP_SEAT.depthIn / 12;
+      const top = a.z - 1.55 - 0.27;
+      for (const js of this.jumpSeats) {
+        const y = cy + (js.side * band.centerIn) / 12;
+        const s0 = a.s - 0.12;
+        js.cushion.position = W({ s: s0 + dpt / 2, y, z: top - 0.165 });
+        js.back.position = W({ s: s0 - 0.06, y, z: top + 0.55 });
+      }
+    }
     for (const b of this.bodyMeshes) {
       const parts = partsOf(b.occ, frame, env);
       parts.forEach((part, i) => this.placeShape(b.meshes[i]!, part.shape));

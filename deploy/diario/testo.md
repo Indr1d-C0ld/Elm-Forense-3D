@@ -11,6 +11,6 @@ Il cuore è il **banco**. Ogni ipotesi di sparo, la tesi della Commissione Warre
 
 Ogni criterio dice quanto la simulazione si discosta dal reperto, in unità d'incertezza, e ogni numero porta la sua fonte: Rapporto Warren, deposizione di Frazier, museo Henry Ford. Dove una misura non esiste, come le dimensioni del parabrezza, il banco lo dichiara e prova tutto l'intervallo plausibile.
 
-Con i valori di partenza, e l'auto che segue la curva vera di Elm Street, la tesi della Commissione ottiene 85 su 100, il colpo dalla staccionata 77. Restano aperti punti precisi, mostrati senza nasconderli: la traccia di piombo sul parabrezza, che i frammenti simulati raggiungono all'altezza giusta ma 30 pollici troppo a destra, e la ferita poco profonda alla coscia del Governatore.
+Con i valori di partenza, e l'auto che segue la curva vera di Elm Street, la tesi della Commissione ottiene 85 su 100, il colpo dalla staccionata 78. Restano aperti punti precisi, mostrati senza nasconderli: la traccia di piombo sul parabrezza, che i frammenti simulati raggiungono all'altezza giusta ma 30 pollici troppo a destra, e la ferita poco profonda alla coscia del Governatore.
 
 Il banco non indica un colpevole: misura. Il codice è libero, GPL-3.0, su GitHub: [Elm-Forense-3D](https://github.com/Indr1d-C0ld/Elm-Forense-3D). Serve un computer con WebGL (Chrome, Firefox o Edge).

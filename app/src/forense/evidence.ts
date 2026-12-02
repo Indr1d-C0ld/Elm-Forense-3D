@@ -81,13 +81,22 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Centro del capo 18,5 cm sopra la ferita e linea mediana 5,8 cm a sinistra, con mastoide e acromion in posizioni stimate per quella statura. Corpo del Presidente centrato sulla linea mediana; base del collo larga ~11 in. Criterio: uscita dal collo sulla linea mediana.",
   },
   {
+    id: "jumpseat",
+    title: "Strapuntino del Governatore: a 6 in dalla porta, 3 in più basso, 8 ½ in davanti al sedile posteriore",
+    what: "Thomas J. Kelley (Servizi Segreti): 6 in di spazio fra il bordo destro dello strapuntino destro e la porta; 8 ½ in fra lo schienale dello strapuntino e il bordo anteriore del sedile posteriore; strapuntino 3 in più basso del sedile posteriore, che era nella posizione più bassa (si alzava di 10 ½ in). Larghezza 20,5 in e profondità 22 in dal disegno di carrozzeria Hess & Eisenhardt, letto da terzi.",
+    status: "misto",
+    source: "Udienze della Commissione Warren, vol. V pp. 131–132, deposizione di Thomas J. Kelley; disegno Hess & Eisenhardt (seconda mano)",
+    url: "https://www.jfk-assassination.net/russ/testimony/kelley1.htm",
+    use: "Strapuntino da 10,9 a 31,4 in a destra dell'asse dell'auto (interno ~74,8 in, schema); con il bacino a ±7 in, linea mediana del Governatore fra 17,9 e 24,4 in. Criterio «Governatore seduto sullo strapuntino». Posizione ristimata a 18 in. La ferita del Governatore resta 4,2 in più bassa di quella del Presidente: almeno i 3 in del sedile, più la differenza fra quinta costola e margine della scapola.",
+  },
+  {
     id: "connallypose",
     title: "Postura del Governatore al colpo al dorso",
     what: "Frazier: fra Z207 e Z225 il Governatore era in posizione per ricevere le ferite; nella ricostruzione il suo sostituto «girato leggermente a destra». I 25° furono misurati «da seduto eretto»; la Commissione spiega la differenza con la traiettoria con una deviazione sulla quinta costola o un'inclinazione all'indietro. Foro sul dorso della giacca a 7 ¼ in a destra della mediana.",
     status: "misto",
     source: WCR3,
     url: WCR3_URL,
-    use: "Postura e posizione stimate insieme, con l'auto sulla curva vera di Elm, per entrambe le tesi: busto 20° a destra, 5° all'indietro; ferita 0,2 ft a sinistra del dorso del Presidente, cioè linea mediana ~17 in a destra dell'asse dell'auto (~3,6 in a sinistra del centro schematico dello strapuntino). Ingresso risultante ~5,5 in a destra della mediana contro i 7 ¼ della giacca.",
+    use: "Postura e posizione stimate insieme, con l'auto sulla curva vera di Elm e dentro lo strapuntino, per entrambe le tesi: busto 20° a destra, 5° all'indietro; ferita 0,15 ft a sinistra del dorso del Presidente, linea mediana 18 in a destra dell'asse dell'auto.",
   },
   {
     id: "wristthigh",

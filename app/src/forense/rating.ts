@@ -8,7 +8,7 @@
  * È un indice di coerenza con i vincoli scelti, non una probabilità di verità.
  */
 import { ENGINE_2004, shot2004 } from "./engine2004.ts";
-import { TERMINAL_DEFAULTS, connallyCheck, connallySequence, deduceWrist, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
+import { TERMINAL_DEFAULTS, connallyCheck, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
 import { EVIDENCE_REF } from "./evidence.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg } from "./head.ts";
@@ -247,6 +247,24 @@ export function rateThesis(
             weight: 1,
             hard: false,
             note: "linea mediana 5,8 cm a sinistra della ferita al dorso: dalle distanze del referto da mastoide e acromion, con punti di repere stimati",
+          }),
+        );
+      }
+      // Il Governatore deve stare seduto sul suo strapuntino (Kelley: bordo destro a 6 in dalla porta; larghezza 20,5 in).
+      {
+        const band = jumpSeatBand();
+        const mid = connallyMidlineIn(env);
+        const out = mid < band.midMinIn ? band.midMinIn - mid : mid > band.midMaxIn ? mid - band.midMaxIn : 0;
+        c.push(
+          crit({
+            group: tag,
+            label: "Governatore seduto sullo strapuntino",
+            value: `linea mediana ${f(mid, 1)} in a destra dell'asse dell'auto${out > 0 ? `, ${f(out, 1)} in fuori` : ""}`,
+            reference: `strapuntino da ${f(band.leftIn, 1)} a ${f(band.rightIn, 1)} in: bordo destro a 6 in dalla porta (Kelley), larghezza 20,5 in (disegno Hess & Eisenhardt, seconda mano); bacino ±7 in`,
+            dev: out / 2,
+            weight: 1,
+            hard: false,
+            note: "interno largo ~74,8 in (schema dalla larghezza esterna del museo)",
           }),
         );
       }
