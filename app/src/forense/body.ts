@@ -229,6 +229,8 @@ export interface TerminalParams {
   chromeDentEA: number;
   /** larghezza del parabrezza, pollici (non documentata) */
   wsWidthIn: number;
+  /** altezza del parabrezza lungo l'inclinazione, pollici (non documentata); fissa l'inclinazione fra cornice e cintura */
+  wsHeightIn: number;
   /** 1 = il proiettile si rompe all'uscita dal cranio invece che all'ingresso */
   fragAtExit: number;
   /** postura della testa del Presidente al colpo al capo, gradi: rotazione (+ verso la sua sinistra), flessione (+ mento giù), inclinazione (+ verso la spalla sinistra) */
@@ -291,7 +293,8 @@ export const TERMINAL_DEFAULTS: TerminalParams = {
   glassCrackEA: 25,
   glassPierceEA: 400,
   chromeDentEA: 60,
-  wsWidthIn: 69.6,
+  wsWidthIn: 64,
+  wsHeightIn: 24,
   fragAtExit: 0,
   headYawDeg: 0,
   headPitchDeg: 0,
@@ -481,6 +484,8 @@ export interface CarGlass {
   /** direzione "su" lungo il vetro */
   u: Vec;
   chromeR: number;
+  /** altezza del vetro lungo l'inclinazione, ft */
+  heightFt: number;
   /** asse dell'auto (y del banco) */
   cy: number;
   mirror: Vec;
@@ -499,21 +504,54 @@ export function carCenterY(env: Environment) {
   return env.yTrack - (env.jfkFromCenter ?? JFK_FROM_CENTER);
 }
 
-export const CAR_LAYOUT = { centerFromRear: 3.5, wsX: 3.07, wsZ: 4.15, wsHalfH: 0.725, wsTilt: 0.38, wsHalfW: 2.9, chromeR: 0.06 };
+/**
+ * Disposizione schematica nell'auto (ft dal centro dell'auto e dal piano stradale). Il bordo superiore del
+ * parabrezza (cornice cromata) e la linea di cintura su cui poggia il bordo inferiore sono fissi; larghezza e
+ * altezza del vetro vengono dai parametri, e l'inclinazione è quella che fa stare quell'altezza fra i due.
+ */
+export const CAR_LAYOUT = { centerFromRear: 3.5, wsTopX: 2.8, wsTopZ: 4.82, wsBaseZ: 3.45, chromeR: 0.06 };
+
+export interface WsGeometry {
+  /** inclinazione dalla verticale, radianti */
+  tilt: number;
+  heightFt: number;
+  halfW: number;
+  /** bordo superiore e inferiore nel sistema dell'auto: x avanti dal centro, z dal piano stradale */
+  topX: number;
+  topZ: number;
+  bottomX: number;
+  bottomZ: number;
+}
+
+export function wsGeometry(tp: Pick<TerminalParams, "wsWidthIn" | "wsHeightIn">): WsGeometry {
+  const L = CAR_LAYOUT;
+  const heightFt = tp.wsHeightIn / 12;
+  const rise = L.wsTopZ - L.wsBaseZ;
+  const tilt = Math.acos(Math.min(1, rise / heightFt));
+  return {
+    tilt,
+    heightFt,
+    halfW: tp.wsWidthIn / 24,
+    topX: L.wsTopX,
+    topZ: L.wsTopZ,
+    bottomX: L.wsTopX + Math.sin(tilt) * heightFt,
+    bottomZ: L.wsTopZ - Math.cos(tilt) * heightFt,
+  };
+}
 
 export function carGlass(frame: number, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): CarGlass {
   const L = CAR_LAYOUT;
   const cs = dorsoPoint(frame, env).s + L.centerFromRear;
   const pav = -cs * ANCHORS.tanGrade;
   const cy = carCenterY(env);
-  const halfW = tp.wsWidthIn / 24;
-  const c = { s: cs + L.wsX, y: cy, z: pav + L.wsZ };
-  const u = { s: -Math.sin(L.wsTilt), y: 0, z: Math.cos(L.wsTilt) };
-  const n = { s: Math.cos(L.wsTilt), y: 0, z: Math.sin(L.wsTilt) };
-  const bottom = { s: c.s - u.s * L.wsHalfH, y: 0, z: c.z - u.z * L.wsHalfH };
-  const top = { s: c.s + u.s * L.wsHalfH, y: 0, z: c.z + u.z * L.wsHalfH };
+  const G = wsGeometry(tp);
+  const { halfW, heightFt } = G;
+  const u = { s: -Math.sin(G.tilt), y: 0, z: Math.cos(G.tilt) };
+  const n = { s: Math.cos(G.tilt), y: 0, z: Math.sin(G.tilt) };
+  const top = { s: cs + G.topX, y: 0, z: pav + G.topZ };
+  const bottom = { s: cs + G.bottomX, y: 0, z: pav + G.bottomZ };
   const mirror = { s: top.s - u.s * 0.35 - n.s * 0.15, y: cy, z: top.z - u.z * 0.35 - n.z * 0.15 };
-  // Misura di Frazier sul vetro del modello (largo 2·wsHalfW): dal bordo sinistro e dal bordo superiore.
+  // Misura di Frazier sul vetro del modello (dimensioni da wsGeometry): dal bordo sinistro e dal bordo superiore.
   const crack = { s: top.s - u.s * (tp.crackFromTopIn / 12), y: cy - halfW + tp.crackFromLeftIn / 12, z: top.z - u.z * (tp.crackFromTopIn / 12) };
   const dent = { s: top.s, y: cy + tp.dentRightIn / 12, z: top.z + L.chromeR };
   // Dalla scena: seduta x 0,72–2,72 ft dal centro, quota 1,75–2,35; schienale x 0,4–0,85, quota 1,9–3,6; larghezza 6 ft.
@@ -521,7 +559,7 @@ export function carGlass(frame: number, env: Environment, tp: TerminalParams = T
     { s0: cs + 0.72, s1: cs + 2.72, y0: cy - 3, y1: cy + 3, z0: pav + 1.6, z1: pav + 2.35 },
     { s0: cs + 0.4, s1: cs + 0.85, y0: cy - 3, y1: cy + 3, z0: pav + 1.6, z1: pav + 3.6 },
   ];
-  return { bottom, top, halfW, n, u, chromeR: L.chromeR, cy, mirror, crack, dent, seat };
+  return { bottom, top, halfW, n, u, chromeR: L.chromeR, heightFt, cy, mirror, crack, dent, seat };
 }
 
 export interface MarkCheck {
@@ -558,7 +596,7 @@ function glassHit(a: Vec, b: Vec, g: CarGlass): Vec | null {
   const k = da / (da - db || 1e-9);
   const p = { s: a.s + (b.s - a.s) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
   const up = (p.s - g.bottom.s) * g.u.s + (p.z - g.bottom.z) * g.u.z;
-  if (up < 0 || up > 2 * CAR_LAYOUT.wsHalfH || Math.abs(p.y - g.cy) > g.halfW) return null;
+  if (up < 0 || up > g.heightFt || Math.abs(p.y - g.cy) > g.halfW) return null;
   return p;
 }
 

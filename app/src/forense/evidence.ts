@@ -29,7 +29,17 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "documentato",
     source: HF,
     url: HF_URL,
-    use: "Lunghezza, passo e larghezza dell'auto della scena. Le dimensioni del parabrezza non sono indicate e restano uno schema (69,6 × 17,4 in).",
+    use: "Lunghezza, passo e larghezza dell'auto della scena. Le dimensioni del parabrezza non sono indicate (vedi la voce sul vetro).",
+  },
+  {
+    id: "wsglass",
+    title: "Vetro del parabrezza: misure non documentate, grezzo 30 × 66 in",
+    what:
+      "Nessuna fonte consultata (Rapporto Warren, deposizione di Frazier, scheda del museo, schede tecniche della Continental 1961–63) dà larghezza e altezza del vetro. Un ricambio moderno per le Continental 1961–63 è venduto come «30 × 66 in» di grezzo (il rettangolo da cui si taglia il vetro curvo): il vetro finito è più piccolo in entrambe le direzioni. Frazier descrive un vetro stratificato a due lastre con un sottile strato plastico.",
+    status: "schema",
+    source: "Inserzione di ricambio per Lincoln Continental 1961–63 (eBay, 297588326769); deposizione di Frazier",
+    url: "https://www.ebay.com/itm/297588326769",
+    use: "Larghezza 64 in e altezza 24 in lungo l'inclinazione (grezzo meno i bordi). Bordo superiore e linea di cintura fissi: l'altezza dà l'inclinazione (~47° dalla verticale). Intervallo provato 60–66 × 17,4–28 in nell'analisi dello scarto.",
   },
   {
     id: "seating",
@@ -129,7 +139,7 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "documentato",
     source: `${FRAZIER}; ${WCR3}`,
     url: FRAZIER_URL,
-    use: "Posizione del segno sul vetro (misurata dal bordo superiore e dal bordo sinistro, sul vetro del modello di dimensioni schematiche); tipo di danno «incrina senza forare».",
+    use: "Posizione del segno sul vetro (misurata dal bordo superiore e dal bordo sinistro, sul vetro del modello: 64 × 24 in, stima dal grezzo); tipo di danno «incrina senza forare».",
   },
   {
     id: "dent",

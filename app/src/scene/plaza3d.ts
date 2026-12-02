@@ -56,7 +56,7 @@ import {
   type Vec,
 } from "@/forense/model";
 import type { Compare2004 } from "@/forense/rating";
-import { CAR_LAYOUT, OCCUPANTS, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
+import { CAR_LAYOUT, OCCUPANTS, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
 import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
@@ -329,7 +329,12 @@ export class PlazaScene {
       this.witnessKey = wKey;
       this.buildWitnesses(state);
     }
-    const mk = [state.terminal.crackFromLeftIn, state.terminal.crackFromTopIn, state.terminal.dentRightIn].join("|");
+    const wk = [state.terminal.wsWidthIn, state.terminal.wsHeightIn].join("|");
+    if (wk !== this.wsKey) {
+      this.wsKey = wk;
+      this.buildWindshield(state.terminal);
+    }
+    const mk = [wk, state.terminal.crackFromLeftIn, state.terminal.crackFromTopIn, state.terminal.dentRightIn].join("|");
     if (mk !== this.marksKey) {
       this.marksKey = mk;
       this.buildMarks(state.terminal);
@@ -998,10 +1003,8 @@ export class PlazaScene {
   }
 
   private buildVehicles() {
-    // SS-100-X: 21 ft, blu notte, scoperta. Proporzioni, non un modello del veicolo.
     // SS-100-X: 21,3 ft, blu notte, scoperta, bandierine sui parafanghi. Proporzioni, non un modello del veicolo.
     buildOpenCar(this.ctx, this.car, { color: "#18213a", length: 21, wheelbase: 13, flags: true, seat: "#2a3550" });
-    this.buildWindshield();
     // Auto di scorta, con agenti in piedi sulle pedane (schema).
     buildOpenCar(this.ctx, this.followCar, { color: "#202326", length: 20, runningBoards: true, seat: "#3a3a3a" });
     const agentMat = this.mat("abito agenti", "#2f3238", 0.85);
@@ -1362,18 +1365,25 @@ export class PlazaScene {
   // -------------------------------------------------------------- parabrezza e reperti
 
   /** Coordinate locali dell'auto: x avanti dal centro, y su dal piano stradale, z = −y del banco. */
-  private wsLocal() {
-    const L = CAR_LAYOUT;
-    const st = Math.sin(L.wsTilt);
-    const ct = Math.cos(L.wsTilt);
-    const bottom = new Vector3(L.wsX + st * L.wsHalfH, L.wsZ - ct * L.wsHalfH, 0);
-    const top = new Vector3(L.wsX - st * L.wsHalfH, L.wsZ + ct * L.wsHalfH, 0);
-    return { bottom, top, st, ct };
+  private wsLocal(tp: TerminalParams) {
+    const G = wsGeometry(tp);
+    const st = Math.sin(G.tilt);
+    const ct = Math.cos(G.tilt);
+    const bottom = new Vector3(G.bottomX, G.bottomZ, 0);
+    const top = new Vector3(G.topX, G.topZ, 0);
+    return { bottom, top, st, ct, halfW: G.halfW };
   }
 
-  private buildWindshield() {
+  private wsNode?: TransformNode;
+  private wsKey = "";
+
+  private buildWindshield(tp: TerminalParams) {
     const L = CAR_LAYOUT;
-    const { bottom, top, st, ct } = this.wsLocal();
+    this.wsNode?.dispose(false, true);
+    const node = new TransformNode("parabrezza e cornice", this.scene);
+    node.parent = this.car;
+    this.wsNode = node;
+    const { bottom, top, st, ct, halfW } = this.wsLocal(tp);
     const glass = new PBRMaterial("vetro parabrezza", this.scene);
     glass.albedoColor = new Color3(0.6, 0.68, 0.72);
     glass.alpha = 0.22;
@@ -1382,24 +1392,24 @@ export class PlazaScene {
     glass.backFaceCulling = false;
     const pane = MeshBuilder.CreateRibbon(
       "parabrezza",
-      { pathArray: [[bottom.add(new Vector3(0, 0, -L.wsHalfW)), bottom.add(new Vector3(0, 0, L.wsHalfW))], [top.add(new Vector3(0, 0, -L.wsHalfW)), top.add(new Vector3(0, 0, L.wsHalfW))]], sideOrientation: Mesh.DOUBLESIDE },
+      { pathArray: [[bottom.add(new Vector3(0, 0, -halfW)), bottom.add(new Vector3(0, 0, halfW))], [top.add(new Vector3(0, 0, -halfW)), top.add(new Vector3(0, 0, halfW))]], sideOrientation: Mesh.DOUBLESIDE },
       this.scene,
     );
     pane.material = glass;
-    pane.parent = this.car;
+    pane.parent = node;
     const chrome = this.mat("cromo", "#d8dade", 0.12, 1);
-    const topBar = MeshBuilder.CreateTube("cornice cromata", { path: [top.add(new Vector3(0, L.chromeR, -L.wsHalfW)), top.add(new Vector3(0, L.chromeR, L.wsHalfW))], radius: L.chromeR, tessellation: 10 }, this.scene);
+    const topBar = MeshBuilder.CreateTube("cornice cromata", { path: [top.add(new Vector3(0, L.chromeR, -halfW)), top.add(new Vector3(0, L.chromeR, halfW))], radius: L.chromeR, tessellation: 10 }, this.scene);
     topBar.material = chrome;
-    topBar.parent = this.car;
-    for (const z of [-L.wsHalfW, L.wsHalfW]) {
+    topBar.parent = node;
+    for (const z of [-halfW, halfW]) {
       const post = MeshBuilder.CreateTube("montante", { path: [bottom.add(new Vector3(0, 0, z)), top.add(new Vector3(0, 0, z))], radius: 0.05, tessellation: 8 }, this.scene);
       post.material = chrome;
-      post.parent = this.car;
+      post.parent = node;
     }
     const mirror = MeshBuilder.CreateBox("specchietto", { width: 0.08, height: 0.22, depth: 0.7 }, this.scene);
     mirror.position = top.add(new Vector3(st * 0.35 - ct * 0.15, -ct * 0.35 - st * 0.15, 0));
     mirror.material = chrome;
-    mirror.parent = this.car;
+    mirror.parent = node;
   }
 
   private buildMarks(tp: TerminalParams) {
@@ -1410,9 +1420,9 @@ export class PlazaScene {
     node.parent = this.car;
     this.marksNode = node;
     const L = CAR_LAYOUT;
-    const { top, st, ct } = this.wsLocal();
+    const { top, st, ct, halfW } = this.wsLocal(tp);
     const down = tp.crackFromTopIn / 12;
-    const crack = top.add(new Vector3(st * down, -ct * down, -(-L.wsHalfW + tp.crackFromLeftIn / 12)));
+    const crack = top.add(new Vector3(st * down, -ct * down, -(-halfW + tp.crackFromLeftIn / 12)));
     const dent = top.add(new Vector3(0, 2 * L.chromeR, -tp.dentRightIn / 12));
     const crackMat = new StandardMaterial("incrinatura", this.scene);
     crackMat.emissiveColor = new Color3(1, 1, 1);

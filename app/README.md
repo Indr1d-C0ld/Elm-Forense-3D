@@ -136,15 +136,15 @@ Con i valori predefiniti, il colpo alla testa dal deposito incrina il vetro senz
 - **Velocità all'uscita dal collo**: 1772–1779 ft/s. Proiettile intero: 160–161 grani.
 
 Dimensioni e posti (aggiornamento):
-- **Auto**: 21 ft di lunghezza, passo 156 in, larghezza 80 in ([The Henry Ford](https://www.thehenryford.org/collections/explore/artifact/375708)). Le dimensioni del parabrezza non sono documentate e restano 69,6 × 17,4 in.
+- **Auto**: 21 ft di lunghezza, passo 156 in, larghezza 80 in ([The Henry Ford](https://www.thehenryford.org/collections/explore/artifact/375708)). Le dimensioni del parabrezza non sono documentate: vedi «Dimensioni del parabrezza».
 - **Posti**: il Presidente sedeva «all'estrema destra», e il bordo destro dello strapuntino del Governatore era a 6 in dalla porta destra (Rapporto, cap. III, CE 697). L'asse dell'auto è quindi 2,25 ft a sinistra del punto dorso, e gli altri occupanti sono riposizionati di conseguenza.
 - **Collo**: tragitto documentato di ~5 ½ in. Il volume "torace alto" è stato ridotto a ~6 in di tragitto e il Cd stabile ritarato a 0,26: uscita a 1774 ft/s.
 - **Torace del Governatore**: declinazione di 25° misurata col calibro (dott. Shaw). Il modello dà ~18,6° rispetto all'auto, esito "bordo".
-- **Effetto sul parabrezza**: con il Presidente all'estrema destra, i frammenti del colpo alla testa dal deposito incrinano il vetro in media a ~55 in dal lato sinistro, contro i 23 misurati da Frazier, cioè 33 in di scarto: il criterio esce dalla fascia. Con un vetro più stretto lo scarto cala di poco (vetro da 58 in: ~26 in di scarto).
+- **Effetto sul parabrezza**: con il Presidente all'estrema destra, i frammenti del colpo alla testa dal deposito incrinano il vetro in media a ~55 in dal lato sinistro, contro i 23 misurati da Frazier, cioè 33 in di scarto: il criterio esce dalla fascia. Le dimensioni plausibili del vetro (60–66 × 17,4–28 in) non cambiano lo scarto in modo rilevante (29–32 in).
 
 Cosa ne deriva nel modello:
 - **Taratura**: con un volume "torace alto" alla base del collo, dove sta la ferita al dorso, il tragitto è di 7,2 in. Con Cd stabile 0,21 il colpo al dorso esce a 1778 ft/s, dentro la forchetta documentata. Il criterio "Velocità all'uscita dal primo corpo" controlla questa taratura.
-- **Punto d'impatto sul vetro**: il segno del modello usa la misura di Frazier sul vetro della scena, che però ha dimensioni schematiche (69,6 × 17,4 in). La frammentazione registra dove i frammenti incrinano il vetro, e il criterio "Punto d'impatto sul parabrezza" misura la distanza media dal segno in unità di dispersione. Con i valori predefiniti, il colpo alla testa dal deposito incrina il vetro in media a ~10 in dall'alto e ~47 in da sinistra (±10), cioè circa 25 in più a destra della traccia misurata: è una tensione aperta fra modello e reperto. Dipende dalla posizione laterale del capo, dalla larghezza del vetro e dalla rosa dei frammenti.
+- **Punto d'impatto sul vetro**: il segno del modello usa la misura di Frazier sul vetro della scena, che però ha dimensioni stimate (64 × 24 in, dal grezzo di un ricambio). La frammentazione registra dove i frammenti incrinano il vetro, e il criterio "Punto d'impatto sul parabrezza" misura la distanza media dal segno in unità di dispersione. Con i valori predefiniti, il colpo alla testa dal deposito incrina il vetro in media a ~13 in dall'alto e ~54 in da sinistra (±8), cioè circa 31 in più a destra della traccia misurata: è una tensione aperta fra modello e reperto. Dipende dalla posizione laterale del capo, dalla larghezza del vetro e dalla rosa dei frammenti.
 - **Masse dei frammenti**: la quota dei due frammenti grandi è tarata su 44,6 + 21,0 = 65,6 grani.
 - **Sedile anteriore**: seduta e schienale fermano i frammenti, con il lato registrato. Il criterio "Frammenti grandi sul sedile anteriore" confronta la simulazione con dove furono trovati.
 - **Postura del passeggero anteriore**: da Z290 è piegato a sinistra e in basso. È un'**ipotesi**, non una misura, regolabile nel Banco ("Anteriore piegato dal frame"; 9999 la disattiva). Cambia molto l'esito dei frammenti del colpo alla testa.
@@ -160,10 +160,40 @@ Risultati per la tesi Commissione a Z313, con i valori predefiniti:
 - **400 rotture**: un frammento incrina il vetro entro 6 in dalla traccia nello 0,3% dei casi. Il vetro viene incrinato da qualche parte nel 44% dei casi e mai forato.
 - **Sensibilità** (200 rotture per riga): nessun parametro da solo chiude lo scarto della media.
   - La **rottura all'uscita dal cranio** è esclusa dai reperti: farebbe forare il vetro nel ~77% dei casi.
-  - La combinazione più favorevole (rosa 25°, vetro largo 58 in, JFK a 1,6 ft dall'asse) porta la media a ~15 in dalla traccia e la probabilità entro 6 in al ~3,5%, senza forature.
+  - La combinazione più favorevole (rosa 25°, vetro largo 60 in, JFK a 1,6 ft dall'asse) porta la media a ~17 in dalla traccia e la probabilità entro 6 in al ~2%, senza forature.
   - Spostare l'auto di mezzo piede sulla strada o cambiare fotogramma (Z312–Z314) non cambia nulla.
 
-**Lettura**: la traccia è compatibile con un piccolo frammento molto deviato, ma nel modello attuale è un evento poco probabile (0,3–3,5% secondo le ipotesi). La media dei frammenti grandi non dice nulla sulla traccia: quei frammenti, secondo i reperti, finirono sul sedile anteriore. Il criterio "Traccia nel punto misurato da Frazier" ha sostituito quello sul punto medio. Restano non modellate la rotazione e l'inclinazione della testa, la forma reale del cranio e le dimensioni reali del vetro, tutte capaci di spostare la rosa di molti gradi.
+**Lettura**: la traccia è compatibile con un piccolo frammento molto deviato, ma nel modello attuale è un evento poco probabile (0,3–3,5% secondo le ipotesi). La media dei frammenti grandi non dice nulla sulla traccia: quei frammenti, secondo i reperti, finirono sul sedile anteriore. Il criterio "Traccia nel punto misurato da Frazier" ha sostituito quello sul punto medio. Restano non modellate la rotazione e l'inclinazione della testa, la forma reale del cranio tutte capaci di spostare la rosa di molti gradi.
+
+### Dimensioni del parabrezza
+
+Nessuna fonte consultata dà larghezza e altezza del vetro dell'SS-100-X:
+- il Rapporto Warren (cap. III) e la deposizione di Frazier danno solo la posizione del segno (13 ½ in dal bordo superiore, 23 in dal lato guida) e il tipo di vetro (stratificato, due lastre);
+- la scheda del museo Henry Ford e le schede tecniche della Continental 1961–63 non riportano il vetro.
+
+L'unico numero trovato è il **grezzo di un ricambio moderno per le Continental 1961–63: 30 × 66 in**, cioè il rettangolo da cui si taglia il vetro curvo. Il vetro finito è più piccolo, e il vecchio schema da 69,6 in era più largo del grezzo stesso.
+
+Il modello ora usa:
+- **64 × 24 in** (grezzo meno i bordi), con due nuovi parametri nel banco: larghezza e altezza lungo l'inclinazione;
+- bordo superiore (cornice cromata) e linea di cintura fissi: l'altezza dà l'inclinazione (24 in → ~47° dalla verticale; 17,4 in → ~19°);
+- la scena 3D ridisegna vetro, montanti e segni dagli stessi valori del calcolo.
+
+Effetto sui reperti (colpo alla testa dal deposito, 300 rotture per riga):
+
+| Vetro | Media dall'alto | Media dal lato guida | Crepa | Entro 6 in dalla traccia |
+|---|---|---|---|---|
+| 69,6 × 17,4 (vecchio schema) | ~10 in | ~58 in | 63% | 0% |
+| 64 × 17,4 | 9,9 in | 54,2 in | 61% | 0% |
+| **64 × 24 (nuovo)** | **13,4 in** | **53,8 in** | 50% | 0,3% |
+| 64 × 28 | 15,8 in | 52,8 in | 47% | 0,7% |
+| 60 × 24 | 13,1 in | 51,7 in | 43% | 0% |
+| 66 × 24 | 13,2 in | 55,2 in | 54% | 0% |
+| Frazier | 13,5 in | 23 in | incrinato, non forato | — |
+
+**Lettura**:
+- In verticale, il vetro più alto chiude lo scarto: la media dall'alto passa da ~10 a ~13,4 in, contro i 13,5 misurati. La differenza di prima dipendeva dal vetro troppo basso del vecchio schema.
+- In orizzontale, nessuna dimensione plausibile chiude lo scarto: i frammenti incrinano il vetro ~30 in più a destra della traccia, davanti al Presidente. Lo scarto viene dalla direzione dei frammenti, non dalla misura del vetro.
+- Con il vetro inclinato i frammenti grandi arrivano meno sul sedile anteriore (~2% invece di ~8–12%), perché i rimbalzi sul vetro inclinato vanno più in alto. Anche questo dipende dall'inclinazione, che non è documentata.
 
 ## Postura della testa
 
