@@ -1,0 +1,81 @@
+# Elm-Forense-3D
+
+**Sala di ricostruzione forense di Dealey Plaza, 22 novembre 1963.** Una piattaforma 3D nel browser per esplorare l'evento in prima persona, ricreare qualunque ipotesi di sparo e misurare, criterio per criterio, quanto ogni simulazione si discosta dai rilievi e dai reperti documentati.
+
+Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu scelga) davanti agli stessi vincoli pubblicati e dice dove reggono e dove no.
+
+![Vista dalla finestra del sesto piano del deposito di libri a Z313](app/docs/copertina.png)
+
+**Online:** <https://timrouter.dns.army/elm-forense-3d/> · serve un browser con WebGL (Chrome, Firefox, Edge su desktop).
+
+## Cosa fa
+
+- **Scena 3D esplorabile** (Babylon.js): prima persona con collisioni, orbita libera e camere sui punti di vista documentati (finestra del sesto piano, mirino 4×, Zapruder, staccionata, dietro l'auto, testimoni, segui il proiettile). Sole calcolato per Dallas all'ora dell'evento, ombre a cascata, PBR, profondità di campo, modalità «pellicola 1963».
+- **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964.
+- **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
+- **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
+- **Esplora qualunque postazione**: una griglia di punti di sparo, con ostacoli degli edifici, valutata per compatibilità con le ferite e i reperti.
+- **Testimoni e acustica**: cono di Mach, echi sugli edifici, effetto di precedenza, ascolto in cuffia (HRTF) dal punto di ogni testimone, mappa acustica della piazza.
+- **Rating**: ogni criterio misura lo scarto in unità d'incertezza (dentro, bordo, fuori); un indice 0–100 e un Monte Carlo dicono quanto la tesi resiste alle incertezze.
+- **Registro dei reperti**: ogni valore usato porta la sua fonte e lo stato *documentato*, *misto* o *schema* (scelta nostra dove la fonte non dà una misura).
+
+![Frammenti del colpo alla testa e retroproiezione dalla traccia sul parabrezza](app/docs/parabrezza.png)
+
+| | |
+|---|---|
+| ![Balistica sui corpi](app/docs/balistica-terminale.png) | ![Frammenti](app/docs/frammenti.png) |
+| ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
+| ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
+
+## Cosa dice oggi il banco
+
+Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 85, contro 77 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
+
+- **la traccia di piombo sul parabrezza**: i frammenti simulati incrinano il vetro all'altezza giusta (13,4 in dall'alto contro 13,5), ma ~30 in più a destra del segno di Frazier, con qualunque misura plausibile del vetro;
+- **la ferita alla coscia del Governatore**: un arresto così superficiale richiede una velocità d'arrivo più bassa di quella che serve per forare la pelle.
+
+## Avvio in locale
+
+Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti TypeScript).
+
+```bash
+cd app
+npm install
+npm run dev        # http://127.0.0.1:5317
+npm run selfcheck  # controlli numerici da riga di comando
+npm run build      # build statica in app/dist/
+```
+
+I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1` (tutti i parametri nel [README tecnico](app/README.md)).
+
+## Struttura
+
+| Percorso | Contenuto |
+|---|---|
+| `app/src/forense/` | modello: traiettorie, corpi, frammenti, testa, acustica, valutazione, reperti, analisi |
+| `app/src/scene/` | scena Babylon.js: piazza, auto, figure, sole, camere |
+| `app/src/ui/` | pannelli React: valutazione, banco, testimoni, postazioni |
+| `app/docs/` | immagini |
+| `deploy/` | build e pubblicazione sul server (Apache, sito statico) |
+| `ANALISI.md`, `work/` | analisi tecnica di JFK Reloaded 1.1 (2004) e strumenti di lettura dei suoi archivi |
+
+## Origini
+
+- **Elm Forense**: il banco di traiettoria di partenza, generato con Grok (`elm.zip`): modello balistico, tesi e vincoli pubblicati. È stato integrato e ampliato.
+- **JFK Reloaded 1.1** (Traffic Management, 2004): il motore è stato studiato con Ghidra e radare2 solo per leggerne le costanti fisiche, ricostruite in `engine2004.ts` per un confronto numerico. Il repository **non contiene né ridistribuisce** eseguibili, modelli, texture o altri asset del gioco.
+
+## Fonti principali
+
+- [Rapporto della Commissione Warren, cap. III](https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html) (National Archives)
+- [Deposizione di Robert A. Frazier, FBI](https://www.jfk-assassination.net/russ/testimony/frazr2.htm), udienze della Commissione Warren, vol. V
+- [The Henry Ford, 1961 Lincoln Continental Presidential Limousine (SS-100-X)](https://www.thehenryford.org/collections/explore/artifact/375708)
+
+L'elenco completo, valore per valore, è nel registro dei reperti (`app/src/forense/evidence.ts`) e nella scheda «Valutazione» dell'applicazione.
+
+## Limiti
+
+È un modello, non una perizia. Le figure sono volumi semplici, non anatomie; alcune misure non sono documentate (dimensioni del parabrezza, posizioni esatte sui sedili, direzioni anatomiche nel cranio) e sono marcate come *schema* nel banco, con un intervallo provato nell'analisi di sensibilità. Il dettaglio è nella sezione «Limiti dichiarati» del [README tecnico](app/README.md).
+
+## Licenza
+
+[GNU General Public License v3.0 o successiva](LICENSE). Le fonti citate restano dei rispettivi autori.
