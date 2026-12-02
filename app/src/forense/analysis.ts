@@ -11,7 +11,7 @@
 import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
 import { capoCar as capoPoint, carToWorld, dirToCar, evaluateThesis, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
 import { buildingBoxes } from "./obstacles.ts";
-import { ANATOMY_DEFAULT, ANATOMY_HIGH, entryMismatchDeg, sprayAxis } from "./head.ts";
+import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, entryMismatchDeg, sprayAxis } from "./head.ts";
 import { terrainZ } from "./terrain.ts";
 
 const sub = (a: Vec, b: Vec): Vec => ({ s: a.s - b.s, y: a.y - b.y, z: a.z - b.z });
@@ -225,7 +225,7 @@ export function poseSearch(shot: ShotResult, env: Environment, tp: TerminalParam
   const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
   const bd = norm(dirToCar(shot.frame, env, last));
   const targetCar = worldToCar(shot.frame, env, shot.target);
-  const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+  const anat = anatomyFor(tp.entryHigh);
   const yaws: number[] = [];
   const pitches: number[] = [];
   for (let y = -90; y <= 90; y += 5) yaws.push(y);
@@ -350,7 +350,7 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
   const last = shot.samples[shot.samples.length - 1]?.vel ?? sub(shot.target, shot.muzzle);
   const bd = norm(dirToCar(shot.frame, env, last));
   const targetCar = worldToCar(shot.frame, env, shot.target);
-  const anat = tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+  const anat = anatomyFor(tp.entryHigh);
   const pose = { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg };
   const axis = sprayAxis(bd, pose, tp.sprayWeight, anat);
   const path = sprayAxis(bd, pose, 1, anat);

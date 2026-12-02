@@ -25,7 +25,7 @@ import {
   type Vec,
 } from "./model.ts";
 import { ANCHORS } from "./model.ts";
-import { ANATOMY_DEFAULT, ANATOMY_HIGH, sprayAxis } from "./head.ts";
+import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, sprayAxis } from "./head.ts";
 
 export type Shape =
   | { kind: "sfera"; c: Vec; r: number }
@@ -1356,7 +1356,7 @@ function fragmentOnce(start: Start, brk: { p: Vec; dir: Vec; v: number }, parts:
   // Nel capo del Presidente la rosa segue (in parte) il percorso anatomico ingresso → uscita.
   const axis =
     breakPart && breakPart.part === "capo" && breakPart.occupant.includes("JFK")
-      ? sprayAxis(brk.dir, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.sprayWeight, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT)
+      ? sprayAxis(brk.dir, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.sprayWeight, anatomyFor(tp.entryHigh))
       : brk.dir;
   const fragments = masses.map((grains, i) => {
     const big = i < 2;
@@ -1435,7 +1435,7 @@ export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalP
   const breakPart = mediumAt(brk.p, parts, tp)?.part ?? null;
   const axis =
     breakPart && breakPart.part === "capo" && breakPart.occupant.includes("JFK")
-      ? sprayAxis(brk.dir, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.sprayWeight, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT)
+      ? sprayAxis(brk.dir, { yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }, tp.sprayWeight, anatomyFor(tp.entryHigh))
       : brk.dir;
   /** il frammento è dentro un corpo diverso da quello della rottura? */
   const blockedAt = (q: Vec): string | null => {

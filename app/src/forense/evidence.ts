@@ -69,7 +69,7 @@ export const EVIDENCE: EvidenceItem[] = [
     status: "misto",
     source: `${AUT}; ${WCR3}`,
     url: AUT_URL,
-    use: "Direzioni anatomiche di ingresso e uscita nel sistema della testa (autopsy.ts), con la protuberanza occipitale 10° sotto il centro del capo e il centro del difetto a destra, 10° dietro e 30° in alto (punti di repere stimati). Variante «ingresso alto» = HSCA. Coerenza dell'ingresso per ogni postura; asse della rosa dei frammenti.",
+    use: "Direzioni anatomiche di ingresso e uscita nel sistema della testa (autopsy.ts), con la protuberanza occipitale 10° sotto il centro del capo e il centro del difetto a destra, 10° dietro e 30° in alto (punti di repere stimati). Tre varianti dell'ingresso (parametro entryHigh): 0 = referto; 1 = gruppo HSCA, accettato da Humes in udienza nel 1978 (9,0 cm sopra la protuberanza, 1,8 cm a destra); 2 = Humes al gruppo dell'HSCA il 16 settembre 1977 («a destra e inferiore» alla protuberanza: 2 cm sotto, schema). Coerenza dell'ingresso per ogni postura; asse della rosa dei frammenti.",
   },
   {
     id: "backwound",

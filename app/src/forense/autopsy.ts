@@ -30,6 +30,9 @@ export const AUTOPSY = {
    *  protuberanza occipitale e 1,8 cm a destra del piano mediano, misurati sulle radiografie */
   hscaEntryAboveEopCm: 9.0,
   hscaEntryRightCm: 1.8,
+  /** Humes al gruppo di patologia forense dell'HSCA, 16 settembre 1977 (citato nella deposizione all'ARRB):
+   *  «sotto la protuberanza occipitale esterna … a destra e inferiore»; nessuna misura: 2 cm sotto è uno schema */
+  humes1977AboveEopCm: -2,
 };
 
 /** Schema antropometrico (non nel referto): posizioni dei punti di repere sui volumi del banco. */

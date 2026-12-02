@@ -33,6 +33,20 @@ export interface HeadAnatomy {
 export const ANATOMY_DEFAULT: HeadAnatomy = autopsyAnatomy();
 /** variante del riesame HSCA: ingresso 9,0 cm sopra la protuberanza occipitale e 1,8 cm a destra, per confronto */
 export const ANATOMY_HIGH: HeadAnatomy = autopsyAnatomy(AUTOPSY.hscaEntryAboveEopCm, AUTOPSY.hscaEntryRightCm);
+/** variante di Humes al gruppo dell'HSCA nel 1977: ingresso sotto la protuberanza occipitale (2 cm, schema), 2,5 cm a destra come nel referto */
+export const ANATOMY_HUMES_1977: HeadAnatomy = autopsyAnatomy(AUTOPSY.humes1977AboveEopCm);
+
+/**
+ * Posizione dell'ingresso nel capo secondo il parametro terminale entryHigh:
+ * 0 = referto di Bethesda (1963); 1 = gruppo HSCA, accettata da Humes in udienza nel 1978 («cowlick»);
+ * 2 = Humes al gruppo dell'HSCA nel 1977 (sotto la protuberanza occipitale, a destra).
+ */
+export function anatomyFor(variant: number): HeadAnatomy {
+  return variant >= 1.5 ? ANATOMY_HUMES_1977 : variant >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT;
+}
+export function anatomyLabel(variant: number): string {
+  return variant >= 1.5 ? "Humes all'HSCA, 1977" : variant >= 0.5 ? "HSCA (Humes in udienza, 1978)" : "referto di Bethesda";
+}
 
 const R = Math.PI / 180;
 const norm = (a: Vec): Vec => {

@@ -62,7 +62,7 @@ import {
 import type { Compare2004 } from "@/forense/rating";
 import { CAR_LAYOUT, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
 import type { AcousticMap, Witness } from "@/forense/acoustics";
-import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomicalDirs, headAxes } from "@/forense/head";
+import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
 import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
 
@@ -1173,7 +1173,7 @@ export class PlazaScene {
     const c = capoCar(frame, st.env);
     const center = { s: c.s + 0.05, y: c.y, z: c.z };
     const r = 0.31;
-    const { entry, exit } = anatomicalDirs(pose, tp.entryHigh >= 0.5 ? ANATOMY_HIGH : ANATOMY_DEFAULT);
+    const { entry, exit } = anatomicalDirs(pose, anatomyFor(tp.entryHigh));
     const { F } = headAxes(pose);
     const at = (d: { s: number; y: number; z: number }, k = r) => W({ s: center.s + d.s * k, y: center.y + d.y * k, z: center.z + d.z * k });
     this.headMarks.entry.position = at(entry, r + 0.01);

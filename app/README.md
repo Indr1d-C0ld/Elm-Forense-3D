@@ -302,6 +302,28 @@ Effetto sui reperti (colpo alla testa dal deposito, 300 rotture per riga):
 
 **Limiti**: il referto misura le distanze sul corpo disteso. Le posizioni dei punti di repere sono stime, e l'ingresso nel capo è oggetto di controversia (Bethesda contro HSCA): il banco permette di provarle entrambe.
 
+### Ingresso nel capo: le tre versioni
+
+`anatomyFor` in `src/forense/head.ts`; nel banco è il parametro terminale «Ingresso nel capo» (0, 1, 2). Humes cambiò versione due volte. Le fonti sono il [rapporto del gruppo medico dell'HSCA](https://www.jfk-assassination.net/russ/jfkinfo/hscv7c.htm) (vol. VII) e la [deposizione di Humes all'ARRB](https://www.jfk-assassination.net/russ/testimony/humesa.htm) (1996), che riporta le sue parole del 1977 e del 1978.
+
+| Versione | Fonte | Ingresso | Valore nel banco |
+|---|---|---|---|
+| 0 · Referto di Bethesda (1963) | CE 387 | ~2,5 cm a destra e «leggermente sopra» la protuberanza occipitale | 1 cm sopra, 2,5 cm a destra |
+| 2 · Humes al gruppo dell'HSCA (16 settembre 1977) | scambio con il dottor Petty, citato nella deposizione all'ARRB; HSCA vol. VII, fig. 22 | sotto la protuberanza, «a destra e inferiore»; non visibile sulla radiografia | 2 cm sotto (schema: nessuna misura), 2,5 cm a destra |
+| 1 · Gruppo HSCA, accettato da Humes in udienza (7 settembre 1978) | HSCA vol. I p. 327; vol. VI e VII | zona del «cowlick», 9,0 cm sopra la protuberanza e 1,8 cm a destra, misurati sulle radiografie. In udienza Humes chiamò l'oggetto più basso «molto sotto la protuberanza», non compatibile con il referto | 9,0 cm sopra, 1,8 cm a destra |
+
+Nelle risposte scritte all'ARRB (1996) Humes confermò che, quando firmò il referto, riteneva l'ingresso 2,5 cm a destra e poco sopra la protuberanza.
+
+Coerenza dell'ingresso (colpo alla testa a Z313):
+
+| Versione | Deposito, a testa diritta | Deposito, postura più coerente | Staccionata, postura più coerente |
+|---|---|---|---|
+| referto di Bethesda | 19° | 2°, testa flessa di 15°, girata di 10° a destra | 2°, testa flessa di 10°, girata di 70° a sinistra |
+| Humes all'HSCA, 1977 | 36° | 1°, testa flessa di 35°, girata di 10° a destra | 1°, testa flessa di 30°, girata di 70° a sinistra |
+| HSCA (Humes in udienza, 1978) | 32° | 3°, testa piegata indietro di 30°, girata di 5° a destra | 9°, testa piegata indietro di 30°, girata di 75° a sinistra |
+
+Le versioni basse chiedono una testa flessa in avanti: 15° per il referto, 35° per Humes nel 1977. Quella alta (HSCA) chiede una testa piegata indietro di 30°. Dalla staccionata ogni versione richiede la testa girata di 70–75° verso sinistra. Il valore predefinito resta il referto di Bethesda.
+
 ## Postura della testa
 
 `src/forense/head.ts`. Dal Rapporto Warren (cap. III, «The President's Head Wounds»): ingresso nel foro piccolo nella parte posteriore del cranio, uscita nella grande apertura sul lato destro, colpo «da dietro e dall'alto». Le direzioni anatomiche vengono ora dal referto d'autopsia (vedi «Ferite dal referto d'autopsia»); la variante a ingresso alto è quella del riesame HSCA.
