@@ -308,6 +308,13 @@ export class PlazaScene {
         if (this.state) this.setState(this.state);
       })
       .catch((e: unknown) => console.warn("Veicoli e alberi da Blender non caricati, restano quelli semplici:", e));
+    void loadPeople(`${import.meta.env.BASE_URL}models/arredi`)
+      .then((assets) => {
+        this.kit = new People(this.scene, this.shadows, assets);
+        this.lastStaticKey = "";
+        if (this.state) this.setState(this.state);
+      })
+      .catch((e: unknown) => console.warn("Dettagli da Blender non caricati:", e));
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
@@ -585,6 +592,8 @@ export class PlazaScene {
   private people: People | null = null;
   /** auto di scorta, moto e alberi da Blender (public/models/veicoli) */
   private vehicles: People | null = null;
+  /** dettagli di facciata, scala antincendio e lampioni da Blender (public/models/arredi) */
+  private kit: People | null = null;
   private followBody: TransformNode | null = null;
   private agentNodes: AbstractMesh[] = [];
   private dress = new Map<string, { head: TransformNode; legs: TransformNode[]; hands: TransformNode[] }>();
@@ -652,7 +661,7 @@ export class PlazaScene {
   // -------------------------------------------------------------- statico
 
   private clearStatic() {
-    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? []), ...(this.vehicles?.materials() ?? [])]);
+    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? []), ...(this.vehicles?.materials() ?? []), ...(this.kit?.materials() ?? [])]);
     const mats = new Set<NonNullable<AbstractMesh["material"]>>();
     for (const child of this.static_.getChildMeshes()) {
       this.shadows.removeShadowCaster(child);
@@ -936,13 +945,16 @@ export class PlazaScene {
       this.addLabel(c.label.replace(/ \(.*\)$/, ""), () => W(at).add(new Vector3(0, 2.2, 0)), "mute");
       if (!this.people || c.id === "dorman") continue;
       const woman = c.id === "moorman" || c.id === "muchmore" || c.id === "towner";
-      const node = this.people.instance(woman ? "in piedi donna" : "in piedi uomo", this.static_, { abiti: woman ? "#7b4f63" : "#4a4f58", pelle: "#e0b799", capelli: "#4a3423" }, `fotografo ${c.id}`);
+      const posed = `${woman ? "fotografa" : "fotografo"} ${c.kind === "filmato" ? "cinepresa" : "macchina"}`;
+      const asset = this.people.assets.parts.has(posed) ? posed : woman ? "in piedi donna" : "in piedi uomo";
+      const node = this.people.instance(asset, this.static_, { abiti: woman ? "#7b4f63" : "#4a4f58", pelle: "#e0b799", capelli: "#4a3423" }, `fotografo ${c.id}`);
       const eyeH = 5.3;
       const g = at.z - (c.id === "bronson" ? 8.5 : eyeH);
       const target = eventPose(c.syncs[0]!.frame, env, over).world;
       const yaw = Math.atan2(target.y - at.y, target.s - at.s);
-      // la camera sta davanti al viso: la figura arretra di 0,8 ft, così la vista non parte dentro la testa
-      node.position = W({ s: at.s - Math.cos(yaw) * 0.8, y: at.y - Math.sin(yaw) * 0.8, z: g });
+      // l'obiettivo dell'apparecchio cade sul punto della camera: la figura arretra di ~1 ft
+      const back = asset.startsWith("fotograf") ? 1.0 : 0.8;
+      node.position = W({ s: at.s - Math.cos(yaw) * back, y: at.y - Math.sin(yaw) * back, z: g });
       node.rotation.y = yaw;
       node.scaling.setAll(c.id === "towner" ? 0.85 : 1);
       if (c.id === "bronson") {
@@ -980,18 +992,26 @@ export class PlazaScene {
       this.addLabel("Cartello Stemmons · calibrato Z210–Z225", () => W({ s: midS, y: ySign, z: g + bottom + height + 1 }), "mute");
     }
 
-    // Lampioni lungo Elm (contesto).
+    // Lampioni lungo Elm (contesto): da Blender, col braccio verso la strada; altrimenti un palo semplice.
     const pole = this.mat("palo", "#5d5f60", 0.5, 0.6);
+    const lamps: Matrix[] = [];
     for (let s = 20; s < over - 20; s += 70) {
       for (const side of [1, -1]) {
         const q = onElm(s, side * (STREET_HALF + 5), (env.elmCurve ?? 1) >= 0.5);
         const z = terrainZ(q.s, q.y, over);
+        if (this.kit) {
+          const c = onElm(s, 0, (env.elmCurve ?? 1) >= 0.5);
+          lamps.push(Matrix.Compose(Vector3.One(), Quaternion.RotationAxis(Vector3.Up(), Math.atan2(c.y - q.y, c.s - q.s)), W({ s: q.s, y: q.y, z })));
+          continue;
+        }
         const p = MeshBuilder.CreateCylinder("lampione", { diameter: 0.45, height: 16 }, scene);
         p.position = W({ s: q.s, y: q.y, z: z + 8 });
         p.material = pole;
         this.add(p, { collide: true });
       }
     }
+    if (this.kit) this.kit.thin("lampione", this.static_, lamps);
+    if (this.kit) this.buildFacadeDetails(city.facades);
 
     // Punti del banco.
     const marker = (name: string, v: Vec, color: string, size = 1.2) => {
@@ -1230,6 +1250,70 @@ export class PlazaScene {
     const axis = Vector3.Cross(up, dir);
     const ang = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, dir))));
     this.headMarks.nose.rotationQuaternion = axis.length() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), ang);
+  }
+
+  /**
+   * Dettagli da Blender sul deposito e sul Dal-Tex: lesene ogni due campate, marcapiani sopra il piano terra e sotto
+   * l'ultimo piano, archi sulle finestre dell'ultimo piano del deposito, scala antincendio sulla facciata ovest del
+   * Dal-Tex. Pezzi generici, posati sulle facciate OSM: non rilievi dei serramenti veri.
+   */
+  private buildFacadeDetails(facades: { id: number; name: string | null; pts: [number, number][]; zRef: number; top: number; floors: number; fh: number }[]) {
+    const K = this.kit;
+    if (!K) return;
+    const piers: Matrix[] = [];
+    const bands: Matrix[] = [];
+    const arches: Matrix[] = [];
+    const stairs: Matrix[] = [];
+    const up = new Vector3(0, 1, 0);
+    for (const f of facades) {
+      const isTsbd = f.name === "Texas School Book Depository";
+      const isDaltex = f.name === "Dal-Tex";
+      if (!isTsbd && !isDaltex) continue;
+      let area = 0;
+      f.pts.forEach(([s0, y0], i) => {
+        const [s1, y1] = f.pts[(i + 1) % f.pts.length]!;
+        area += s0 * y1 - s1 * y0;
+      });
+      const base = f.zRef;
+      for (let i = 0; i < f.pts.length; i++) {
+        let [s0, y0] = f.pts[i]!;
+        let [s1, y1] = f.pts[(i + 1) % f.pts.length]!;
+        const L = Math.hypot(s1 - s0, y1 - y0);
+        if (L < 30) continue;
+        // normale uscente in pianta; il lato va percorso in modo che (lungo, su, fuori) sia una terna destrorsa
+        let a = { s: (s1 - s0) / L, y: (y1 - y0) / L };
+        let n = area > 0 ? { s: a.y, y: -a.s } : { s: -a.y, y: a.s };
+        if (Math.abs(n.s - a.y) > 1e-6 || Math.abs(n.y + a.s) > 1e-6) {
+          [s0, y0, s1, y1] = [s1, y1, s0, y0];
+          a = { s: -a.s, y: -a.y };
+          n = { s: a.y, y: -a.s };
+        }
+        const q = Quaternion.RotationQuaternionFromAxis(new Vector3(a.s, 0, -a.y), up, new Vector3(n.s, 0, -n.y));
+        const at = (t: number, z: number) => W({ s: s0 + a.s * t, y: y0 + a.y * t, z });
+        // lesene ogni 20 ft (due campate della texture), dagli spigoli
+        for (let t = 0; t <= L + 0.01; t += 20) piers.push(Matrix.Compose(new Vector3(1, f.top - base + 2, 1), q, at(Math.min(t, L), base - 2)));
+        // marcapiani: sopra il piano terra e sotto l'ultimo piano
+        for (const z of [base + f.fh, base + (f.floors - 1) * f.fh]) bands.push(Matrix.Compose(new Vector3(L, 1, 1), q, at(L / 2, z - 0.6)));
+        // archi sulle finestre dell'ultimo piano del deposito (una finestra per campata di 10 ft)
+        if (isTsbd) {
+          const k = f.fh / 12.5;
+          const impost = base + (f.floors - 1) * f.fh + 9.4 * k;
+          for (let t = 5; t < L - 2; t += 10) {
+            if (t % 20 === 0) continue;
+            arches.push(Matrix.Compose(new Vector3(k, k, 1), q, at(t, impost)));
+          }
+        }
+        // scala antincendio del Dal-Tex sul lato verso la piazza (ovest), al centro: schema
+        if (isDaltex && n.s > 0.6 && n.y > 0) {
+          const k = f.fh / 11;
+          for (let fl = 1; fl < f.floors; fl++) stairs.push(Matrix.Compose(new Vector3(1, k, 1), q, at(L / 2, base + fl * f.fh)));
+        }
+      }
+    }
+    K.thin("lesena", this.static_, piers);
+    K.thin("fascia", this.static_, bands);
+    K.thin("arco", this.static_, arches);
+    K.thin("scala antincendio", this.static_, stairs);
   }
 
   /** Auto di scorta e moto da Blender al posto di quelle procedurali. */

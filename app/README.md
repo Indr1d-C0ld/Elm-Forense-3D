@@ -107,6 +107,14 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 
   ![Auto di scorta, moto e alberi costruiti in Blender (anteprima Workbench)](docs/veicoli-blender.png)
 
+- **Dettagli da Blender** (`blender/arredi.py`): pezzi modulari che la scena ripete sulle facciate OSM.
+  - **Deposito e Dal-Tex**: lesene in mattoni ogni due campate (20 ft) dagli spigoli; marcapiani in pietra sopra il piano terra e sotto l'ultimo piano; sul deposito, archivolti in pietra con chiave sulle finestre dell'ultimo piano. Sono forme dell'architettura commerciale di inizio Novecento, non i serramenti veri.
+  - **Scala antincendio del Dal-Tex**: ballatoio con ringhiera e rampa per ogni piano, al centro della facciata ovest. La posizione è uno schema.
+  - **Lampioni** lungo Elm: palo con base sagomata, braccio curvo verso la strada e lanterna.
+  - **Fotografi**: figure con la cinepresa (filmati) o la macchina fotografica (foto) davanti al viso, nel punto di ogni camera (`blender/persone.py`).
+
+  ![Lesene, marcapiani e scala antincendio sul deposito e sul Dal-Tex](docs/facciate-blender.png)
+
 - **Corteo**: auto scoperte costruite in codice da un profilo laterale estruso. Hanno cofano, baule, fiancate e abitacolo aperto con sedili, cromature, fari, ruote con coppe; la presidenziale ha le bandierine sui parafanghi, la scorta ha le pedane con gli agenti in piedi. Le moto della scorta hanno ruote, serbatoio, parabrezza e agente con casco. Sono proporzioni, non modelli dei veicoli reali.
 - **Piazza da OpenStreetMap**: sagome e altezze degli edifici, strade intorno alla piazza (Houston, Main, Commerce, Elm a est di Houston, Record, Pacific), prati del parco, piazzali dietro la staccionata, pergole, vasche lungo Houston e staccionata vengono da OSM (© OpenStreetMap contributors, ODbL). `scripts/osm-plaza.py` li porta nel sistema del banco con la stessa posa della curva di Elm: l'angolo sud-est del deposito sta sulla volata e la corda di Elm ha la rotta di 212,5°. Con questa posa l'asse di Elm in OSM cade sulla curva del banco con uno scarto medio di 1,2 ft (massimo 1,9 ft). Restano solo gli edifici che esistevano nel 1963: deposito, Dal-Tex e il suo isolato, County Records, Criminal Courts, Old Red Courthouse, Purse Building. Mancano il museo dell'Olocausto, l'Hyatt, il tribunale Allen (1966), il memoriale (1970) e il centro visitatori del deposito. Old Red non ha un'altezza in OSM: il corpo principale è uno schema a 80 ft, senza torre.
 - **Materiali**: texture fotografiche CC0 di [Poly Haven](https://polyhaven.com) (asfalto, mattoni rossi e chiari, arenaria, marciapiede, prato, sterrato, tetto in ghiaia, cemento), a 1k con mappa normale e AO/rugosità/metallo, in `public/tex`. Le facciate sono disegnate in un canvas: mattone o pietra con una finestra per campata (10 ft) e per piano. Sono finestre generiche, non i serramenti veri di ogni edificio.

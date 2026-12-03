@@ -286,6 +286,8 @@ export interface CityBuild {
   tsbd: { corner: P2; along: P2; inward: P2; base: number; h: number; center: P2 } | null;
   /** il punto è dentro un edificio? (per alberi e pubblico) */
   inside: (s: number, y: number) => boolean;
+  /** facciate per i dettagli da Blender: sagoma, quota della base dei piani (zRef), cima, piani, altezza di un piano */
+  facades: { id: number; name: string | null; pts: P2[]; zRef: number; top: number; floors: number; fh: number }[];
 }
 
 export const GROUND = { s0: -560, s1: 820, y0: -600, y1: 520, step: 5 };
@@ -377,6 +379,7 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
 
   // Edifici.
   const labels: CityBuild["labels"] = [];
+  const facades: CityBuild["facades"] = [];
   let tsbd: CityBuild["tsbd"] = null;
   for (const b of D.buildings) {
     const zs = b.pts.map(([s, y]) => c.z(s, y));
@@ -384,6 +387,7 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
     const zMax = Math.max(...zs);
     const top = zMax + b.h;
     const fh = (b.h - 3) / b.floors;
+    facades.push({ id: b.id, name: b.name, pts: b.pts, zRef: zMax, top, floors: b.floors, fh });
     const g = new Geo();
     walls(g, c, b.pts, zMin - 2, top, zMax, BAY, fh);
     const wallMesh = g.mesh(`edificio ${b.name ?? b.id}`, scene);
@@ -518,7 +522,7 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
   }
 
   const inside = (s: number, y: number) => D.buildings.some((b) => inPolygon(s, y, b.pts)) || D.pergolas.some((p) => inPolygon(s, y, p)) || D.pools.some((p) => inPolygon(s, y, p));
-  return { labels, tsbd, inside };
+  return { labels, tsbd, inside, facades };
 }
 
 /**

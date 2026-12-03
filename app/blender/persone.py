@@ -32,6 +32,7 @@ MATS = {
     "scarpe": {"color": (0.04, 0.035, 0.03), "rough": 0.35, "metal": 0.0},
     "cappello": {"color": (0.18, 0.17, 0.16), "rough": 0.8, "metal": 0.0},
     "camicia": {"color": (0.92, 0.92, 0.9), "rough": 0.7, "metal": 0.0},
+    "apparecchio": {"color": (0.04, 0.04, 0.045), "rough": 0.4, "metal": 0.6},
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -125,9 +126,11 @@ def rounded_box(name, center, size, bevel):
     return o
 
 
-def cylinder(name, center, r1, r2, depth, segs=32):
+def cylinder(name, center, r1, r2, depth, segs=32, axis="z"):
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=segs, radius1=r1, radius2=r2, depth=depth)
+    if axis == "x":
+        bmesh.ops.transform(bm, matrix=Euler((0, math.pi / 2, 0)).to_matrix().to_4x4(), verts=bm.verts)
     bmesh.ops.translate(bm, vec=Vector(center), verts=bm.verts)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
@@ -176,12 +179,13 @@ def head(asset, center, hair="corti"):
 
 # ------------------------------------------------------------------ figure in piedi
 
-def standing(asset, kind):
+def standing(asset, kind, pose=None):
+    """pose: None (braccia lungo i fianchi), "cinepresa" o "macchina" (braccia alzate, apparecchio davanti al viso)."""
     base = {
         "bacino": (0.0, 0, 3.05, 0.42, 0.55),
         "anca": (0.0, 0.3, 2.95, 0.3, 0.3),
         "ginocchio": (0.03, 0.31, 1.62, 0.2, 0.2),
-        "caviglia": (0.0, 0.31, 0.35, 0.15, 0.15),
+        "caviglia": (0.0, 0.31, 0.24, 0.15, 0.15),
         "vita": (0.0, 0, 3.55, 0.4, 0.55),
         "petto": (0.02, 0, 4.25, 0.45, 0.62),
         "spalla": (0.0, 0.66, 4.52, 0.2, 0.2),
@@ -196,6 +200,9 @@ def standing(asset, kind):
         base["vita"] = (0.0, 0, 3.55, 0.34, 0.45)
         base["gomito"] = (0.05, 0.7, 3.68, 0.13, 0.13)
         base["polso"] = (0.12, 0.69, 3.0, 0.1, 0.1)
+    if pose:
+        base["gomito"] = (0.42, 0.62, 4.3, 0.15, 0.15)
+        base["polso"] = (0.58, 0.26, 5.0, 0.12, 0.12)
     nodes, edges = mirror_pairs(base, sym)
     body = skeleton(f"{asset}:abiti", nodes, edges)
     finish(body, asset, "abiti", subsurf=2)
@@ -206,7 +213,7 @@ def standing(asset, kind):
         nodes, edges = mirror_pairs(top, [e for e in sym if "anca" not in e and "ginocchio" not in e and "caviglia" not in e])
         finish(skeleton(f"{asset}:abiti", nodes, edges), asset, "abiti", subsurf=2)
         finish(cylinder(f"{asset}:gonna", (0.0, 0, 2.55), 0.62, 0.5, 1.15, 40), asset, "abiti", subsurf=0, smooth_angle=60)
-        legs = {"anca": (0.0, 0.22, 2.4, 0.18, 0.18), "ginocchio": (0.03, 0.22, 1.62, 0.14, 0.14), "caviglia": (0.0, 0.22, 0.35, 0.1, 0.1)}
+        legs = {"anca": (0.0, 0.22, 2.4, 0.18, 0.18), "ginocchio": (0.03, 0.22, 1.62, 0.14, 0.14), "caviglia": (0.0, 0.22, 0.22, 0.1, 0.1)}
         nodes, edges = mirror_pairs(legs, [("anca", "ginocchio"), ("ginocchio", "caviglia")])
         finish(skeleton(f"{asset}:gambe", nodes, edges), asset, "pelle", subsurf=2)
     # colletto della camicia
@@ -218,8 +225,17 @@ def standing(asset, kind):
     head(asset, (0.04, 0, 5.32), "lunghi" if kind == "donna" else "corti")
     for s in (1, -1):
         y = s * (0.69 if kind == "donna" else 0.76)
-        finish(ellipsoid(f"{asset}:mano", (0.14, y, 2.9), (0.1, 0.065, 0.17), 12, 8), asset, "pelle", subsurf=0)
+        hand = (0.66, s * 0.22, 5.1) if pose else (0.14, y, 2.9)
+        finish(ellipsoid(f"{asset}:mano", hand, (0.1, 0.065, 0.17), 12, 8), asset, "pelle", subsurf=0)
         finish(rounded_box(f"{asset}:scarpa", (0.14, s * (0.22 if kind == "donna" else 0.31), 0.11), (0.82, 0.3, 0.22), 0.08), asset, "scarpe", subsurf=0, smooth_angle=50)
+    if pose == "cinepresa":
+        # cinepresa 8 mm tenuta all'occhio: corpo, obiettivo e impugnatura
+        finish(rounded_box(f"{asset}:corpo", (0.62, 0.0, 5.3), (0.42, 0.24, 0.36), 0.04), asset, "apparecchio", subsurf=0, smooth_angle=40)
+        finish(cylinder(f"{asset}:obiettivo", (0.9, 0.0, 5.32), 0.08, 0.09, 0.2, 20, axis="x"), asset, "apparecchio", subsurf=0, smooth_angle=40)
+    elif pose == "macchina":
+        # macchina fotografica 35 mm: corpo largo e obiettivo
+        finish(rounded_box(f"{asset}:corpo", (0.6, 0.0, 5.3), (0.22, 0.52, 0.3), 0.04), asset, "apparecchio", subsurf=0, smooth_angle=40)
+        finish(cylinder(f"{asset}:obiettivo", (0.78, 0.0, 5.3), 0.11, 0.11, 0.22, 20, axis="x"), asset, "apparecchio", subsurf=0, smooth_angle=40)
     if kind == "cappello":
         finish(cylinder(f"{asset}:tesa", (0.02, 0, 5.52), 0.48, 0.48, 0.03, 40), asset, "cappello", subsurf=0, smooth_angle=50)
         finish(cylinder(f"{asset}:calotta", (0.02, 0, 5.67), 0.3, 0.26, 0.3, 32), asset, "cappello", subsurf=0, smooth_angle=50)
@@ -229,6 +245,10 @@ def standing(asset, kind):
 standing("in piedi uomo", "uomo")
 standing("in piedi donna", "donna")
 standing("in piedi cappello", "cappello")
+standing("fotografo cinepresa", "uomo", "cinepresa")
+standing("fotografa cinepresa", "donna", "cinepresa")
+standing("fotografo macchina", "uomo", "macchina")
+standing("fotografa macchina", "donna", "macchina")
 
 # ------------------------------------------------------------------ parti per gli occupanti
 
