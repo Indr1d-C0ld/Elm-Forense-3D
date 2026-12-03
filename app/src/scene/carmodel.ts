@@ -5,8 +5,9 @@
  */
 import { Color3, Mesh, PBRMaterial, VertexData, type Scene, type TransformNode } from "@babylonjs/core";
 
-interface Chunk {
+export interface Chunk {
   name: string;
+  asset?: string;
   material: string;
   vertices: number;
   indices: number;
@@ -15,7 +16,7 @@ interface Chunk {
   index: number;
 }
 
-interface MatDef {
+export interface MatDef {
   color: [number, number, number];
   rough: number;
   metal: number;
@@ -23,12 +24,13 @@ interface MatDef {
   emissive?: [number, number, number];
 }
 
-interface CarFile {
+export interface CarFile {
   materials: Record<string, MatDef>;
   chunks: Chunk[];
 }
 
-export async function loadCarModel(scene: Scene, parent: TransformNode, base: string): Promise<Mesh[]> {
+/** Scarica un modello esportato da blender/esporta.py: metadati e buffer binario. */
+export async function fetchModel(base: string): Promise<{ meta: CarFile; bin: ArrayBuffer }> {
   const [meta, bin] = await Promise.all([
     fetch(`${base}.json`).then((r) => {
       if (!r.ok) throw new Error(`${base}.json: ${r.status}`);
@@ -39,6 +41,20 @@ export async function loadCarModel(scene: Scene, parent: TransformNode, base: st
       return r.arrayBuffer();
     }),
   ]);
+  return { meta, bin };
+}
+
+/** Geometria di una parte (viste sul buffer, senza copie). */
+export function chunkData(bin: ArrayBuffer, c: Chunk): VertexData {
+  const vd = new VertexData();
+  vd.positions = new Float32Array(bin, c.positions, c.vertices * 3);
+  vd.normals = new Float32Array(bin, c.normals, c.vertices * 3);
+  vd.indices = new Uint32Array(bin, c.index, c.indices);
+  return vd;
+}
+
+export async function loadCarModel(scene: Scene, parent: TransformNode, base: string): Promise<Mesh[]> {
+  const { meta, bin } = await fetchModel(base);
   const mats = new Map<string, PBRMaterial>();
   const matOf = (name: string) => {
     const hit = mats.get(name);
@@ -60,11 +76,7 @@ export async function loadCarModel(scene: Scene, parent: TransformNode, base: st
   const out: Mesh[] = [];
   for (const c of meta.chunks) {
     const m = new Mesh(`SS-100-X · ${c.name}`, scene);
-    const vd = new VertexData();
-    vd.positions = new Float32Array(bin, c.positions, c.vertices * 3);
-    vd.normals = new Float32Array(bin, c.normals, c.vertices * 3);
-    vd.indices = new Uint32Array(bin, c.index, c.indices);
-    vd.applyToMesh(m);
+    chunkData(bin, c).applyToMesh(m);
     m.material = matOf(c.material);
     m.parent = parent;
     m.isPickable = false;

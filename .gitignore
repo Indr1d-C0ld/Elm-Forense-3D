@@ -24,3 +24,6 @@ elm/
 .DS_Store
 *.log
 *.tmp
+
+# Cache di Python (script Blender)
+__pycache__/

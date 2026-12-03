@@ -321,69 +321,7 @@ for sx in (WB / 2, -WB / 2):
 
 # ------------------------------------------------------------------ esportazione
 
-dg = bpy.context.evaluated_depsgraph_get()
-chunks = []
-buf = bytearray()
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from esporta import export_scene  # noqa: E402
 
-
-def pad4():
-    while len(buf) % 4:
-        buf.append(0)
-
-
-for obj in bpy.context.scene.objects:
-    if obj.type != "MESH":
-        continue
-    ev = obj.evaluated_get(dg)
-    me = ev.to_mesh()
-    me.calc_loop_triangles()
-    mw = obj.matrix_world
-    nm = mw.to_3x3().inverted().transposed()
-    corner_normals = [Vector(cn.vector) for cn in me.corner_normals]
-    by_mat = {}
-    for tri in me.loop_triangles:
-        by_mat.setdefault(tri.material_index, []).append(tri)
-    for mi, tris in by_mat.items():
-        mname = me.materials[mi].name if mi < len(me.materials) and me.materials[mi] else "vernice"
-        verts = {}
-        pos, nrm, idx = [], [], []
-        for tri in tris:
-            corners = []
-            for li in tri.loops:
-                vi = me.loops[li].vertex_index
-                p = mw @ me.vertices[vi].co
-                n = (nm @ corner_normals[li]).normalized()
-                key = (round(p.x, 4), round(p.y, 4), round(p.z, 4), round(n.x, 3), round(n.y, 3), round(n.z, 3))
-                k = verts.get(key)
-                if k is None:
-                    k = len(pos) // 3
-                    verts[key] = k
-                    # Blender (x avanti, y sinistra, z su) → Babylon (x avanti, y su, z sinistra)
-                    pos += [p.x, p.z, p.y]
-                    nrm += [n.x, n.z, n.y]
-                corners.append(k)
-            # il cambio di assi specchia: si inverte il verso dei triangoli
-            idx += [corners[0], corners[2], corners[1]]
-        pad4()
-        po = len(buf)
-        buf += struct.pack(f"<{len(pos)}f", *pos)
-        no = len(buf)
-        buf += struct.pack(f"<{len(nrm)}f", *nrm)
-        io = len(buf)
-        buf += struct.pack(f"<{len(idx)}I", *idx)
-        chunks.append({"name": obj.name, "material": mname, "vertices": len(pos) // 3, "indices": len(idx), "positions": po, "normals": no, "index": io})
-    ev.to_mesh_clear()
-
-meta = {
-    "units": "ft",
-    "frame": "x avanti dal centro dell'auto, y in alto dal piano stradale, z verso sinistra",
-    "source": "app/blender/ss100x.py",
-    "materials": MATS,
-    "chunks": chunks,
-}
-with open(OUT + ".bin", "wb") as f:
-    f.write(buf)
-with open(OUT + ".json", "w") as f:
-    json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
-tri = sum(c["indices"] for c in chunks) // 3
-print(f"SS-100-X: {len(chunks)} parti, {tri} triangoli, {len(buf) / 1e6:.2f} MB")
+export_scene(OUT, MATS, {"frame": "x avanti dal centro dell'auto, y in alto dal piano stradale, z verso sinistra", "source": "app/blender/ss100x.py"})

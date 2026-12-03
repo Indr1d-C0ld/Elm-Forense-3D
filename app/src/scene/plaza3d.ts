@@ -64,6 +64,8 @@ import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
 import { loadCarModel } from "./carmodel";
+import { People, loadPeople } from "./people";
+import { headAxes as headAxesOf } from "@/forense/head";
 import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
 
 export type CameraMode =
@@ -113,6 +115,17 @@ export interface LensState {
 }
 
 const W = (v: Vec) => new Vector3(v.s, v.z, -v.y);
+
+/** Colori di riconoscimento dei volumi (raggi X) e abiti indicativi degli occupanti (figure generiche). */
+const idColor = (occ: { highlight?: boolean; anchor: string }) => (occ.highlight ? "#e0b45a" : occ.anchor === "anteriore" ? "#9fb6d6" : "#cdbfa8");
+const OUTFIT: Record<string, { suit: string; legs?: string; skin: string; hair: string; woman?: boolean }> = {
+  "post-dx": { suit: "#2f3747", skin: "#e2bb9b", hair: "#5a3b24" },
+  "post-sx": { suit: "#d88aa5", skin: "#e8c4a6", hair: "#2a1c14", woman: true },
+  "strap-dx": { suit: "#5f5546", skin: "#dcb193", hair: "#8a7d70" },
+  "strap-sx": { suit: "#d4c07c", skin: "#e8c4a6", hair: "#6b4d32", woman: true },
+  autista: { suit: "#2a2d33", skin: "#d9ad8c", hair: "#2e2118" },
+  agente: { suit: "#2a2d33", skin: "#d9ad8c", hair: "#3a2a1c" },
+};
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
 import { CityMaterials, buildCity, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
@@ -275,6 +288,15 @@ export class PlazaScene {
     this.followCar = new TransformNode("auto di scorta", scene);
 
     this.buildVehicles();
+    void loadPeople(`${import.meta.env.BASE_URL}models/persone`)
+      .then((assets) => {
+        this.people = new People(this.scene, this.shadows, assets);
+        this.dressPeople();
+        this.xrayApplied = null;
+        this.lastStaticKey = "";
+        if (this.state) this.setState(this.state);
+      })
+      .catch((e: unknown) => console.warn("Persone da Blender non caricate, restano le figure semplici:", e));
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
@@ -543,6 +565,10 @@ export class PlazaScene {
 
   private matCache = new Map<string, PBRMaterial>();
   private cityMats: CityMaterials | null = null;
+  /** persone da Blender (public/models/persone): null finché non sono caricate */
+  private people: People | null = null;
+  private agentNodes: AbstractMesh[] = [];
+  private dress = new Map<string, { head: TransformNode; legs: TransformNode[]; hands: TransformNode[] }>();
 
   private mat(name: string, color: string, rough = 0.9, metal = 0): PBRMaterial {
     const key = `${name}|${color}|${rough}|${metal}`;
@@ -607,7 +633,7 @@ export class PlazaScene {
   // -------------------------------------------------------------- statico
 
   private clearStatic() {
-    const cached = new Set([...this.matCache.values(), ...(this.cityMats?.all() ?? [])]);
+    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? [])]);
     const mats = new Set<NonNullable<AbstractMesh["material"]>>();
     for (const child of this.static_.getChildMeshes()) {
       this.shadows.removeShadowCaster(child);
@@ -853,13 +879,15 @@ export class PlazaScene {
     });
 
     // Pubblico lungo i marciapiedi (posizioni schematiche, nessuna figura nominata).
-    const crowd: Vector3[] = [];
+    const crowd: { p: Vector3; face: Vector3 }[] = [];
     let cs = 5;
     const cr = () => ((cs = (cs * 16807) % 2147483647) / 2147483647);
-    const place = (ss: number, yy: number) => crowd.push(W({ s: ss, y: yy, z: terrainZ(ss, yy, over) }));
+    const place = (ss: number, yy: number, face: { s: number; y: number }) =>
+      crowd.push({ p: W({ s: ss, y: yy, z: terrainZ(ss, yy, over) }), face: W({ ...face, z: terrainZ(face.s, face.y, over) }) });
     const placeElm = (ss: number, yy: number) => {
-      const q = onElm(ss, yy, (env.elmCurve ?? 1) >= 0.5);
-      place(q.s, q.y);
+      const curve = (env.elmCurve ?? 1) >= 0.5;
+      const q = onElm(ss, yy, curve);
+      place(q.s, q.y, onElm(ss, 0, curve));
     };
     for (let ss = 20; ss < 300; ss += 2.2) if (cr() > 0.35) placeElm(ss + cr(), -(STREET_HALF + 5 + cr() * 4));
     for (let ss = 60; ss < 135; ss += 2.4) if (cr() > 0.4) placeElm(ss + cr(), STREET_HALF + 7 + cr() * 3);
@@ -879,11 +907,12 @@ export class PlazaScene {
         for (const side of [1, -1]) {
           if (cr() < 0.35) continue;
           const off = side * (31 + cr() * 3);
-          place(s0 + ns * off, y0 + ny * off);
+          place(s0 + ns * off, y0 + ny * off, { s: s0, y: y0 });
         }
       }
     }
-    buildCrowd(this.ctx, this.static_, crowd);
+    if (this.people) this.people.crowd(this.static_, crowd);
+    else buildCrowd(this.ctx, this.static_, crowd.map((c) => c.p));
 
     // Cartello «Stemmons Freeway»: calibrato perché copra la vista dalla cinepresa sull'auto
     // fra Z210 e Z225, l'intervallo di occultamento riportato nell'analisi del filmato.
@@ -997,11 +1026,12 @@ export class PlazaScene {
       f.position = new Vector3(x!, 1.35, z!);
       f.parent = this.followCar;
       this.shadows.addShadowCaster(f);
+      this.agentNodes.push(f);
     });
     const skin = this.mat("manichino", "#d6c3a8", 0.7);
     // Occupanti: i volumi visibili sono gli stessi del calcolo balistico (src/forense/body.ts).
     for (const occ of OCCUPANTS) {
-      const m = this.mat(`corpo ${occ.id}`, occ.highlight ? "#e0b45a" : occ.anchor === "anteriore" ? "#9fb6d6" : "#cdbfa8", 0.7);
+      const m = this.mat(`corpo ${occ.id}`, idColor(occ), 0.7);
       this.bodyMats.push(m);
       const meshes = partsOf(occ, 200, { ...this.defaultEnvForBuild() }).map((part) => {
         const mesh = this.shapeMesh(`${occ.label} · ${part.part}`, part.shape, m);
@@ -1089,6 +1119,7 @@ export class PlazaScene {
     for (const b of this.bodyMeshes) {
       const parts = partsOf(b.occ, frame, env);
       parts.forEach((part, i) => this.placeShape(b.meshes[i]!, part.shape));
+      this.placeDress(b.occ, parts, st);
     }
     const shift = station(frame);
     for (const w of [...this.woundNodes, ...this.fragNodes]) {
@@ -1099,10 +1130,24 @@ export class PlazaScene {
     }
     if (this.xrayApplied !== st.xray) {
       this.xrayApplied = st.xray;
-      for (const m of this.bodyMats) {
+      // Con le persone caricate i volumi del calcolo vestono gli abiti; ai raggi X tornano trasparenti con i colori
+      // di riconoscimento, la testa modellata sparisce e resta la sfera del calcolo.
+      const dressed = !!this.people && !st.xray;
+      this.bodyMats.forEach((m, i) => {
         m.alpha = st.xray ? 0.28 : 1;
         m.transparencyMode = st.xray ? PBRMaterial.MATERIAL_ALPHABLEND : PBRMaterial.MATERIAL_OPAQUE;
+        const occ = OCCUPANTS[i]!;
+        m.albedoColor = Color3.FromHexString(dressed ? OUTFIT[occ.id]!.suit : idColor(occ)).toLinearSpace();
+      });
+      for (const b of this.bodyMeshes) {
+        const head = b.meshes[0];
+        if (head) {
+          head.isVisible = !dressed;
+          for (const c of head.getChildMeshes()) c.isVisible = !dressed;
+        }
       }
+      for (const d of this.dress.values()) for (const n of [d.head, ...d.legs, ...d.hands]) n.setEnabled(dressed || n !== d.head);
+      if (this.headMarks) this.headMarks.nose.isVisible = !dressed;
     }
   }
 
@@ -1139,6 +1184,70 @@ export class PlazaScene {
     const axis = Vector3.Cross(up, dir);
     const ang = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, dir))));
     this.headMarks.nose.rotationQuaternion = axis.length() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), ang);
+  }
+
+  /** Teste, polpacci con scarpe e mani sugli occupanti; agenti in piedi sull'auto di scorta. */
+  private dressPeople() {
+    const P = this.people;
+    if (!P) return;
+    for (const occ of OCCUPANTS) {
+      const o = OUTFIT[occ.id]!;
+      const head = P.instance(o.woman ? "capo donna" : "capo uomo", this.carFrame, { pelle: o.skin, capelli: o.hair }, `${occ.label} · testa`);
+      const legs = [0, 1].map((i) => P.instance("gamba seduta", this.carFrame, { abiti: o.legs ?? o.suit, pelle: o.skin }, `${occ.label} · gamba ${i}`));
+      const hands = [0, 1].map((i) => P.instance("mano", this.carFrame, { pelle: o.skin }, `${occ.label} · mano ${i}`));
+      this.dress.set(occ.id, { head, legs, hands });
+    }
+    for (const a of this.agentNodes) {
+      const at = a.position.clone();
+      this.shadows.removeShadowCaster(a);
+      a.dispose();
+      const n = P.instance("in piedi uomo", this.followCar, { abiti: "#2f3238", pelle: "#d9ad8c", capelli: "#2e2118" }, "agente in piedi");
+      n.position = at;
+    }
+    this.agentNodes = [];
+  }
+
+  private placeDress(occ: (typeof OCCUPANTS)[number], parts: ReturnType<typeof partsOf>, st: SceneState) {
+    const d = this.dress.get(occ.id);
+    if (!d) return;
+    const env = st.env;
+    const wd = (v: Vec) => new Vector3(v.s, v.z, -v.y);
+    const capo = parts.find((p) => p.part === "capo")?.shape;
+    if (capo?.kind === "sfera") {
+      let F: Vec = { s: 1, y: 0, z: 0 };
+      let U: Vec = { s: 0, y: 0, z: 1 };
+      let Rt: Vec = { s: 0, y: 1, z: 0 };
+      if (occ.anchor === "dorso") {
+        const tp = st.terminal;
+        ({ F, U, Rt } = headAxesOf({ yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }));
+      } else if (occ.anchor === "anteriore") {
+        const yaw = ((env.connallyYawDeg ?? 0) * Math.PI) / 180;
+        F = { s: Math.cos(yaw), y: Math.sin(yaw), z: 0 };
+        Rt = { s: -Math.sin(yaw), y: Math.cos(yaw), z: 0 };
+      }
+      d.head.position = W(capo.c);
+      d.head.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(wd(F), wd(U), wd({ s: -Rt.s, y: -Rt.y, z: -Rt.z }));
+      d.head.scaling.setAll(capo.r / 0.31);
+    }
+    const thighs = parts.filter((p) => p.part.startsWith("coscia"));
+    thighs.forEach((t, i) => {
+      const leg = d.legs[i];
+      if (!leg || t.shape.kind !== "capsula") return;
+      const k = t.shape.b;
+      const dir = { s: t.shape.b.s - t.shape.a.s, y: t.shape.b.y - t.shape.a.y };
+      const floor = -k.s * ANCHORS.tanGrade + 1.62;
+      leg.position = W(k);
+      leg.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), Math.atan2(dir.y, dir.s));
+      leg.scaling = new Vector3(1, Math.max(0.45, Math.min(1.3, (k.z - floor) / 1.46)), 1);
+    });
+    const arms = parts.filter((p) => p.part.startsWith("braccio"));
+    arms.forEach((a, i) => {
+      const hand = d.hands[i];
+      if (!hand || a.shape.kind !== "capsula") return;
+      const dir = { s: a.shape.b.s - a.shape.a.s, y: a.shape.b.y - a.shape.a.y };
+      hand.position = W(a.shape.b);
+      hand.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), Math.atan2(dir.y, dir.s));
+    });
   }
 
   private defaultEnvForBuild() {
