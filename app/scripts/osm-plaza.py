@@ -66,6 +66,21 @@ def ring(geom):
         pts = pts[:-1]
     return pts
 
+# Tratti di Elm, Main e Commerce sotto il ponte ferroviario (layer −1): i loro estremi danno le facce est e ovest
+# della Triple Underpass.
+UNDER = [102686403, 102686379, 102686368]
+
+
+def underpass(by):
+    east, west = [], []
+    for i in UNDER:
+        pts = ring(by[i]["geometry"])
+        a, b = (pts[0], pts[-1]) if pts[0][0] < pts[-1][0] else (pts[-1], pts[0])
+        east.append(a)
+        west.append(b)
+    return {"east": east, "west": west}
+
+
 def main(src, out):
     els = json.load(open(src))["elements"]
     by = {e["id"]: e for e in els if e["type"] == "way"}
@@ -87,8 +102,6 @@ def main(src, out):
         t = e.get("tags", {})
         if e["type"] != "way" or t.get("highway") not in ROAD_KINDS or e["id"] in ELM_BANCO:
             continue
-        if t.get("layer", "0").startswith("-"):
-            continue
         pts = ring(e["geometry"])
         if not any(-560 < s < 820 and -600 < y < 520 for s, y in pts):
             continue
@@ -102,6 +115,7 @@ def main(src, out):
         "parking": [ring(by[i]["geometry"]) for i in PARKING],
         "fence": [plaza(p["lat"], p["lon"]) for p in by[FENCE]["geometry"]],
         "roads": roads,
+        "underpass": underpass(by),
     }
     head = """/**
  * Dealey Plaza da OpenStreetMap, nel sistema del banco (s lungo la corda di Elm, y verso la finestra, piedi).
@@ -115,7 +129,7 @@ def main(src, out):
 export type P2 = [number, number];
 export interface OsmBuilding { id: number; name: string | null; h: number; floors: number; mat: "rosso" | "bruno" | "giallo" | "pietra" | "arenaria"; pts: P2[] }
 export interface OsmRoad { name: string; w: number; pts: P2[] }
-export interface OsmPlaza { buildings: OsmBuilding[]; pergolas: P2[][]; pools: P2[][]; park: P2[]; parking: P2[][]; fence: P2[]; roads: OsmRoad[] }
+export interface OsmPlaza { buildings: OsmBuilding[]; pergolas: P2[][]; pools: P2[][]; park: P2[]; parking: P2[][]; fence: P2[]; roads: OsmRoad[]; underpass: { east: P2[]; west: P2[] } }
 
 """
     body = json.dumps(data, separators=(",", ":"), ensure_ascii=False)

@@ -101,6 +101,8 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 
   ![Il pubblico dal piedistallo di Zapruder, Z200](docs/pubblico-zapruder.png)
 
+  ![Gli occupanti vestiti, da dietro l'auto, Z150](docs/occupanti-dietro.png)
+
 - **Corteo**: auto scoperte costruite in codice da un profilo laterale estruso. Hanno cofano, baule, fiancate e abitacolo aperto con sedili, cromature, fari, ruote con coppe; la presidenziale ha le bandierine sui parafanghi, la scorta ha le pedane con gli agenti in piedi. Le moto della scorta hanno ruote, serbatoio, parabrezza e agente con casco. Sono proporzioni, non modelli dei veicoli reali.
 - **Piazza da OpenStreetMap**: sagome e altezze degli edifici, strade intorno alla piazza (Houston, Main, Commerce, Elm a est di Houston, Record, Pacific), prati del parco, piazzali dietro la staccionata, pergole, vasche lungo Houston e staccionata vengono da OSM (© OpenStreetMap contributors, ODbL). `scripts/osm-plaza.py` li porta nel sistema del banco con la stessa posa della curva di Elm: l'angolo sud-est del deposito sta sulla volata e la corda di Elm ha la rotta di 212,5°. Con questa posa l'asse di Elm in OSM cade sulla curva del banco con uno scarto medio di 1,2 ft (massimo 1,9 ft). Restano solo gli edifici che esistevano nel 1963: deposito, Dal-Tex e il suo isolato, County Records, Criminal Courts, Old Red Courthouse, Purse Building. Mancano il museo dell'Olocausto, l'Hyatt, il tribunale Allen (1966), il memoriale (1970) e il centro visitatori del deposito. Old Red non ha un'altezza in OSM: il corpo principale è uno schema a 80 ft, senza torre.
 - **Materiali**: texture fotografiche CC0 di [Poly Haven](https://polyhaven.com) (asfalto, mattoni rossi e chiari, arenaria, marciapiede, prato, sterrato, tetto in ghiaia, cemento), a 1k con mappa normale e AO/rugosità/metallo, in `public/tex`. Le facciate sono disegnate in un canvas: mattone o pietra con una finestra per campata (10 ft) e per piano. Sono finestre generiche, non i serramenti veri di ogni edificio.
@@ -138,6 +140,32 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader.
 
+## L'evento intero e le camere di filmati e foto
+
+La barra del tempo copre tutto il passaggio del corteo, dal tratto di Main prima di Houston fino al sottopasso (fotogrammi da −420 a 640 dell'orologio del filmato Zapruder, esteso prima e dopo). I pulsanti «Evento» portano ai momenti principali; sopra la scena si legge se l'istante è prima, dentro o dopo il filmato Zapruder e quando la posizione è stimata.
+
+**Percorso** (`forense/route.ts`). Su Elm, dalla stazione 0 in poi, vale la posa del banco. Prima l'auto segue le mezzerie di Main e Houston in OpenStreetMap, con le svolte raccordate. Il tempo è tarato su due istanti dei filmati ricavati da D. Myers (*Secrets of a Homicide*): la svolta da Main su Houston ~31 s prima di Z313 (Dorman D045, Hughes, Muchmore) e l'inizio della svolta su Elm ~17,7 s prima (Towner T006). Fra questi istanti la velocità è costante a tratti: ne risultano ~14 mph su Houston e ~7 mph dalla svolta su Elm fino alla stazione 0. Nella svolta Myers misura 6,8–7,9 mph sul filmato Towner; Clint Hill stimò ~9–10 mph (Rapporto Warren, cap. II). Auto di scorta, moto e camere seguono lo stesso percorso; il calcolo degli spari resta sul banco.
+
+**Camere** (`forense/cameras.ts`). Il pulsante «Filmato o foto» mette la camera nella posizione di chi filmava o fotografava, con la focale equivalente del suo obiettivo. I pulsanti «Vai a» portano agli istanti sincronizzati con il filmato Zapruder. Ogni camera dice da dove viene la posizione (documentata, ricercatore, stima) e cita la fonte. Le immagini originali non sono incluse: è la vista ricostruita da quel punto. Nella scena ogni fotografo è una figura col suo nome.
+
+| Camera | Posizione | Sincronia |
+|---|---|---|
+| Nix (filmato) | cordolo sud di Main, 40 ft a ovest di Houston (Trask: 20–60 ft): stima | Nix 24 = colpo al capo (Shaneyfelt); sequenza 2 = Z291–Z411 (Myers) |
+| Muchmore (filmato) | prato, ~138 ft dall'auto a Z313: stima | Muchmore 42 = colpo al capo (Shaneyfelt); Z272–Z337 (Myers) |
+| Bronson (filmato) | piedistallo all'angolo sud-ovest di Main e Houston (memoria Groden, HSCA): stima | Z296–Z334 (Myers) |
+| Hughes (filmato) | 8,83 ft a sud di Main e 15,5 ft a ovest di Houston (Myers, adattamento 3D) | svolte su Houston e su Elm; H648 = Z150 (Myers) |
+| Dorman (filmato) | finestra del 4° piano del deposito, facciata sud: stima | svolte su Houston e su Elm (Myers) |
+| Tina Towner (filmato) | angolo sud-ovest di Elm e Houston: stima | svolta su Elm, T160 ≈ Z118 (Myers) |
+| Altgens (foto 6, 7) | cordolo sud di Elm, punto 3 di CE 354, ~30 ft dall'auto nella foto 6 (deposizione) | Altgens 6 ≈ Z255 (Rapporto Warren) |
+| Moorman (Polaroid 5) | cordolo sud di Elm di fronte alla pergola (HSCA), sulla linea da Zapruder | ≈ Z313–Z315 (HSCA) |
+| Willis (diapositiva 5) | lato sud di Elm vicino a Houston (HSCA): stazione stimata | Z202 (HSCA) o Z210 (Rapporto Warren) |
+| Betzner (foto 3) | dietro e a sinistra dell'auto (HSCA): stazione stimata | Z186 (HSCA) |
+| Croft (foto) | cordolo sud di Elm (stampa locale, HSCA): stazione stimata | Z161 (HSCA) |
+
+Mark Bell, Wilma Bond e Jim Towner non hanno una posizione documentata o immagini sincronizzate con gli spari, e restano fuori. Il filmato Zapruder ha la sua camera, «Zapruder». Altgens dichiarò ~15 ft dall'auto al colpo al capo; il punto del cordolo che rispetta anche i ~30 ft della foto 6 ne dà 30, perché la corsia dell'auto è a ~25 ft dal cordolo sud.
+
+![Vista ricostruita dalla posizione di Altgens a Z255](docs/camera-altgens.png)
+
 ## Camere
 
 - **Orbita**: per ruotare attorno alla scena.
@@ -147,6 +175,7 @@ Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` us
 - **Staccionata**: dal punto acustico dell'HSCA sulla staccionata (l'occhio ad almeno 5 ft dal suolo).
 - **Dietro l'auto**: camera solidale all'auto.
 - **Segui il proiettile**: da usare al rallentatore 1/20× o 1/100×.
+- **Filmato o foto**: dalla posizione di chi filmava o fotografava (vedi sopra).
 
 Per l'inquadratura si regolano focale (in mm equivalenti 35 mm), diaframma e profondità di campo con fuoco automatico sull'auto, esposizione e un look "pellicola 1963". Il pulsante "Salva fotogramma" esporta un PNG a 1920×1080.
 

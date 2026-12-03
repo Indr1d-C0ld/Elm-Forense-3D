@@ -521,6 +521,64 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
   return { labels, tsbd, inside };
 }
 
+/**
+ * Triple Underpass dalla piazza OSM: le facce est e ovest passano per gli estremi dei tratti di Elm, Main e Commerce
+ * sotto il ponte (layer −1). Impalcato, parapetti, setti fra le carreggiate e spalle oltre Elm e oltre Commerce.
+ * La quota dell'impalcato è quella della scena precedente (18 ft sopra la strada al sottopasso del banco); il calcolo
+ * usa ancora la sua scatola dell'impalcato (obstacles.ts).
+ */
+export function buildUnderpass(c: CityCtx, mats: CityMaterials, deckZ: number): { label: Vec } {
+  const { scene } = c;
+  const U = OSM_PLAZA.underpass;
+  const E = [...U.east].sort((a, b) => b[1] - a[1]);
+  const Wp = [...U.west].sort((a, b) => b[1] - a[1]);
+  const dir = (a: P2, b: P2): P2 => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  };
+  const at = (p: P2, d: P2, k: number): P2 => [p[0] + d[0] * k, p[1] + d[1] * k];
+  const dE = dir(E[0]!, E[E.length - 1]!);
+  const dW = dir(Wp[0]!, Wp[Wp.length - 1]!);
+  const ext = 70;
+  const e0 = at(E[0]!, dE, -ext);
+  const e1 = at(E[E.length - 1]!, dE, ext);
+  const w0 = at(Wp[0]!, dW, -ext);
+  const w1 = at(Wp[Wp.length - 1]!, dW, ext);
+  const mat = mats.surface("cemento", "#d6cfbf");
+  const g = new Geo();
+  const deck: P2[] = [e0, e1, w1, w0];
+  walls(g, c, deck, deckZ, deckZ + 6, 0, 1, 1);
+  cap(g, c, deck, deckZ + 6);
+  cap(g, c, deck, deckZ, new Vector3(0, -1, 0));
+  // parapetti lungo le due facce
+  const strip = (a: P2, b: P2, toward: P2, w: number): P2[] => {
+    const n = dir(a, toward);
+    return [a, b, at(b, n, w), at(a, n, w)];
+  };
+  for (const st of [strip(e0, e1, w0, 1.2), strip(w0, w1, e0, 1.2)]) {
+    walls(g, c, st, deckZ + 6, deckZ + 9.5, 0, 1, 1);
+    cap(g, c, st, deckZ + 9.5);
+  }
+  // setti fra le carreggiate (fra Elm e Main, fra Main e Commerce) e spalle oltre le carreggiate esterne
+  const ground = (pts: P2[]) => Math.min(...pts.map(([s, y]) => c.z(s, y))) - 1;
+  for (let i = 0; i + 1 < E.length; i++) {
+    const a = at(E[i]!, dE, (Math.hypot(E[i + 1]![0] - E[i]![0], E[i + 1]![1] - E[i]![1])) / 2);
+    const b = at(Wp[i]!, dW, (Math.hypot(Wp[i + 1]![0] - Wp[i]![0], Wp[i + 1]![1] - Wp[i]![1])) / 2);
+    const pier = [at(a, dE, -1.2), at(a, dE, 1.2), at(b, dW, 1.2), at(b, dW, -1.2)];
+    walls(g, c, pier, ground(pier), deckZ, 0, 1, 1);
+  }
+  const north = [e0, at(E[0]!, dE, -24), at(Wp[0]!, dW, -24), w0];
+  const south = [at(E[E.length - 1]!, dE, 20), e1, w1, at(Wp[Wp.length - 1]!, dW, 20)];
+  for (const ab of [north, south]) {
+    walls(g, c, ab, ground(ab), deckZ, 0, 1, 1);
+  }
+  const m = g.mesh("sottopasso", scene);
+  m.material = mat;
+  c.add(m, { collide: true });
+  const [cs, cy] = centroid(deck);
+  return { label: { s: cs, y: cy, z: deckZ + 12 } };
+}
+
 /** Linea mediana di Houston fra Main ed Elm (per il pubblico), dal tracciato OSM. */
 export function houstonPolyline(): P2[] {
   const segs = OSM_PLAZA.roads.filter((r) => r.name === "North Houston Street" || r.name === "South Houston Street");

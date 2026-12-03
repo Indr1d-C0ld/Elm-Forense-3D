@@ -1,3 +1,4 @@
+import { EVENT_FRAMES } from "./forense/route";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SurveyMap, SurveySection } from "@/ui/survey";
 import { Viewport } from "@/ui/Viewport";
@@ -35,6 +36,16 @@ import {
   segmentAt,
   station,
 } from "@/forense/model";
+
+/** Momenti dell'evento sulla barra del tempo (fotogrammi del filmato Zapruder; fuori dal filmato sono stime). */
+const EVENT_MARKS = [
+  { label: "Main", frame: -420, note: "Il corteo su Main, verso Houston (posizione stimata)" },
+  { label: "Houston", frame: -254, note: "Svolta a destra da Main su Houston, ~31 s prima di Z313 (Dorman, Hughes, Muchmore secondo D. Myers)" },
+  { label: "Svolta su Elm", frame: -11, note: "Inizio della svolta su Elm, ~17,7 s prima di Z313 (Towner secondo D. Myers)" },
+  { label: "Z133", frame: 133, note: "Zapruder riprende a filmare" },
+  { label: "Z486", frame: 486, note: "Fine del filmato Zapruder" },
+  { label: "Sottopasso", frame: 620, note: "L'auto verso il sottopasso (posizione stimata)" },
+];
 
 const STORE = "elm-forense-3d-v2";
 const URLP = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -148,9 +159,9 @@ export function App() {
       last = now;
       setFrame((f) => {
         const next = f + dt * speed * env.fps;
-        if (next >= 400) {
+        if (next >= EVENT_FRAMES.end) {
           setPlaying(false);
-          return 400;
+          return EVENT_FRAMES.end;
         }
         return next;
       });
@@ -202,8 +213,8 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      if (event.key === "ArrowRight") setFrame((value) => Math.min(400, Math.floor(value) + 1));
-      if (event.key === "ArrowLeft") setFrame((value) => Math.max(140, Math.ceil(value) - 1));
+      if (event.key === "ArrowRight") setFrame((value) => Math.min(EVENT_FRAMES.end, Math.floor(value) + 1));
+      if (event.key === "ArrowLeft") setFrame((value) => Math.max(EVENT_FRAMES.start, Math.ceil(value) - 1));
       if (event.key === " " && document.pointerLockElement === null) {
         event.preventDefault();
         setPlaying((p) => !p);
@@ -374,6 +385,10 @@ export function App() {
           </label>
         </div>
         <Viewport
+          onJump={(f) => {
+            setPlaying(false);
+            setFrame(f);
+          }}
           state={sceneState}
           initialMode={URL_CAM}
           activeShot={(() => {
@@ -394,7 +409,7 @@ export function App() {
               type="button"
               className="border-ink bg-ink text-paper min-h-9 min-w-24 border px-3 text-sm"
               onClick={() => {
-                if (!playing && frame >= 400) setFrame(140);
+                if (!playing && frame >= EVENT_FRAMES.end) setFrame(EVENT_FRAMES.start);
                 setPlaying((p) => !p);
               }}
             >
@@ -410,28 +425,34 @@ export function App() {
                 {sp.label}
               </button>
             ))}
-            <span className="text-mute mx-1 text-sm">Salta a</span>
+            <span className="text-mute mx-1 text-sm">Evento</span>
+            {EVENT_MARKS.map((m) => (
+              <button key={m.label} type="button" title={m.note} className="border-rule min-h-9 border px-2.5 text-sm" onClick={() => { setPlaying(false); setFrame(m.frame); }}>
+                {m.label}
+              </button>
+            ))}
+            <span className="text-mute mx-1 text-sm">Spari</span>
             {[...new Set([...thesisA.shots, ...thesisB.shots].map((s) => s.frame))].sort((x, y) => x - y).map((f) => (
               <button key={f} type="button" className="border-rule min-h-9 border px-2.5 text-sm tabular-nums" onClick={() => { setPlaying(false); setFrame(f - 2.5); }}>
                 Z{f}
               </button>
             ))}
             <span className="text-mute ml-auto text-sm tabular-nums">
-              Z{n(frame, 2)} · {n(frame / env.fps, 3)} s dall'inizio del filmato
+              Z{n(frame, 2)} · {n((frame - 313) / env.fps, 2)} s da Z313 · {frame < EVENT_FRAMES.filmStart ? "prima del filmato Zapruder" : frame > EVENT_FRAMES.filmEnd ? "dopo il filmato Zapruder" : "nel filmato Zapruder"}{frame < 161 || frame > 313 ? " · posizione stimata" : ""}
             </span>
           </div>
           <input
             className="accent-ink h-9 w-full"
             type="range"
-            min={140}
-            max={400}
+            min={EVENT_FRAMES.start}
+            max={EVENT_FRAMES.end}
             step={0.01}
             value={frame}
             onChange={(event) => {
               setPlaying(false);
               setFrame(Number(event.target.value));
             }}
-            aria-label="Orologio del film"
+            aria-label="Orologio dell'evento (fotogrammi del filmato Zapruder, esteso prima e dopo)"
           />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={show2004} onChange={(e) => setShow2004(e.target.checked)} /> Traiettorie col motore 2004 (ossido)</label>

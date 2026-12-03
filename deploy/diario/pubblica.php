@@ -7,7 +7,7 @@ $testo = trim(file_get_contents(__DIR__ . '/testo.md'));
 $db->prepare("INSERT INTO post (creato, testo, immagini, pubblicato, fissato) VALUES (?, ?, '[]', 0, 0)")->execute([time(), $testo]);
 $id = (int)$db->lastInsertId();
 $nomi = [];
-foreach (['../../app/docs/copertina.png', '../../app/docs/parabrezza.png', '../../app/docs/balistica-terminale.png'] as $f) {
+foreach (['../../app/docs/copertina.png', '../../app/docs/pubblico-zapruder.png', '../../app/docs/occupanti-dietro.png'] as $f) {
     $src = imagecreatefromstring(file_get_contents(__DIR__ . '/' . $f));
     $nome = 'p' . $id . '-' . bin2hex(random_bytes(5)) . '.jpg';
     foreach ([[$nome, 1600, 82], [preg_replace('/\.jpg$/', '-t.jpg', $nome), 640, 78]] as [$file, $lato, $q]) {

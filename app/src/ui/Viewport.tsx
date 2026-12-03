@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PlazaScene, type CameraMode, type LensState, type SceneState } from "@/scene/plaza3d";
+import { EVENT_CAMERAS } from "@/forense/cameras";
 
 const MODES: { id: CameraMode; label: string; hint: string }[] = [
   { id: "orbita", label: "Orbita", hint: "Trascina per ruotare, rotella per lo zoom, destro per spostare" },
@@ -11,6 +12,7 @@ const MODES: { id: CameraMode; label: string; hint: string }[] = [
   { id: "auto", label: "Dietro l'auto", hint: "Camera solidale all'auto, dietro i sedili posteriori" },
   { id: "testimone", label: "Testimone", hint: "Dalla posizione dell'ascoltatore scelto nella scheda Testimoni" },
   { id: "proiettile", label: "Segui il proiettile", hint: "Si aggancia al primo proiettile in volo: avvia la riproduzione al rallentatore" },
+  { id: "fotografo", label: "Filmato o foto", hint: "Dalla posizione di chi filmava o fotografava: scegli la camera qui sotto" },
 ];
 
 export function Viewport({
@@ -18,12 +20,22 @@ export function Viewport({
   initialMode,
   activeShot,
   onPlace,
+  onJump,
 }: {
   state: SceneState;
   initialMode?: CameraMode;
   activeShot?: string;
   onPlace?: (p: { s: number; y: number; z: number }) => void;
+  onJump?: (frame: number) => void;
 }) {
+  const [camId, setCamId] = useState(EVENT_CAMERAS[0]!.id);
+  const cam = EVENT_CAMERAS.find((c) => c.id === camId) ?? EVENT_CAMERAS[0]!;
+  const lookFrom = (id: string) => {
+    const c = EVENT_CAMERAS.find((x) => x.id === id);
+    if (!c || !scene.current) return;
+    setCamId(id);
+    scene.current.lookFromCamera(c.at(state.plaza.overpassS), c.focalMm);
+  };
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<PlazaScene | null>(null);
@@ -82,17 +94,49 @@ export function Viewport({
             key={m.id}
             type="button"
             className={`min-h-9 border px-2.5 text-sm ${mode === m.id ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`}
-            onClick={() => scene.current?.setMode(m.id)}
+            onClick={() => (m.id === "fotografo" ? lookFrom(camId) : scene.current?.setMode(m.id))}
           >
             {m.label}
           </button>
         ))}
       </div>
+      {mode === "fotografo" && (
+        <div className="border-rule bg-sheet flex flex-col gap-2 border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <span className="text-mute">Camera</span>
+              <select className="border-rule bg-paper min-h-9 border px-2" value={camId} onChange={(e) => lookFrom(e.target.value)}>
+                {EVENT_CAMERAS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-mute">Vai a</span>
+            {cam.syncs.map((sy) => (
+              <button key={sy.label} type="button" className="border-rule min-h-9 border px-2.5" title={`sincronia: ${sy.status}`} onClick={() => onJump?.(sy.frame)}>
+                {sy.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-pretty">
+            <span className="text-mute">Posizione ({cam.whereStatus}):</span> {cam.where}
+          </p>
+          <p className="text-mute text-pretty">
+            {cam.lens}; vista a {cam.focalMm} mm equivalenti. Fonte:{" "}
+            <a className="underline" href={cam.url} target="_blank" rel="noreferrer">
+              {cam.source}
+            </a>
+            . Le immagini originali non sono incluse: è la vista ricostruita da quel punto.
+          </p>
+        </div>
+      )}
       <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
         <canvas ref={canvas} className="block h-full w-full outline-none" tabIndex={0} />
         <div ref={overlay} className="pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute top-2 left-2 bg-black/55 px-2 py-1 font-mono text-xs text-white/90">
-          Z{state.frame.toFixed(2)} · {(state.frame / state.env.fps).toFixed(3)} s · {lens.focalMm} mm
+          Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
         </div>
         <div className="pointer-events-none absolute bottom-2 left-2 max-w-[80%] bg-black/55 px-2 py-1 text-xs text-white/85">{hint}</div>
         {error && (

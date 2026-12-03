@@ -64,6 +64,8 @@ import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
 import { loadCarModel } from "./carmodel";
+import { eventPose, eventStation, routeAt } from "@/forense/route";
+import { EVENT_CAMERAS } from "@/forense/cameras";
 import { People, loadPeople } from "./people";
 import { headAxes as headAxesOf } from "@/forense/head";
 import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
@@ -77,7 +79,8 @@ export type CameraMode =
   | "auto"
   | "orbita"
   | "proiettile"
-  | "testimone";
+  | "testimone"
+  | "fotografo";
 
 export interface SceneState {
   env: Environment;
@@ -127,7 +130,7 @@ const OUTFIT: Record<string, { suit: string; legs?: string; skin: string; hair: 
   agente: { suit: "#2a2d33", skin: "#d9ad8c", hair: "#3a2a1c" },
 };
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
-import { CityMaterials, buildCity, houstonPolyline } from "./city";
+import { CityMaterials, buildCity, buildUnderpass, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
 export { terrainZ };
 
@@ -454,7 +457,7 @@ export class PlazaScene {
       this.free.detachControl();
       this.scene.activeCamera = this.orbit;
       this.orbit.attachControl(true);
-      if (st) this.orbit.setTarget(W(dorsoPoint(st.frame, st.env)));
+      if (st) this.orbit.setTarget(W(eventPose(st.frame, st.env, st.plaza.overpassS).world));
     } else {
       this.orbit.detachControl();
       this.scene.activeCamera = this.free;
@@ -463,6 +466,7 @@ export class PlazaScene {
     }
     if (mode === "mirino") this.setLens({ focalMm: 200 });
     else if (mode === "zapruder") this.setLens({ focalMm: 100 });
+    else if (mode === "fotografo" && this.photo) this.setLens({ focalMm: this.photo.focalMm });
     else if (this.lens.focalMm >= 100) this.setLens({ focalMm: 35 });
     else this.setLens({});
     this.onModeChange?.(mode);
@@ -483,7 +487,7 @@ export class PlazaScene {
 
   private placeFree(mode: CameraMode, st: SceneState) {
     const p = st.plaza;
-    const target = W(dorsoPoint(st.frame, st.env));
+    const target = W(eventPose(st.frame, st.env, st.plaza.overpassS).world);
     if (mode === "libera") {
       const g = terrainZ(150, 40, p.overpassS);
       this.free.position = new Vector3(150, g + 5.8, -40);
@@ -497,6 +501,9 @@ export class PlazaScene {
       this.free.setTarget(target);
     } else if (mode === "testimone" && this.witnessView) {
       this.free.position = W(this.witnessView);
+      this.free.setTarget(target);
+    } else if (mode === "fotografo" && this.photo) {
+      this.free.position = W(this.photo.pos);
       this.free.setTarget(target);
     } else if (mode === "staccionata") {
       // il punto del banco può stare sotto la superficie del poggio: l'occhio resta almeno a 5 ft dal suolo
@@ -512,13 +519,14 @@ export class PlazaScene {
     const frame = st.frame;
     this.placeMotorcade(st, frame);
     this.placeBullets(st, frame);
-    const target = W(dorsoPoint(frame, st.env)).add(new Vector3(0, 0.5, 0));
+    const ep = eventPose(frame, st.env, st.plaza.overpassS);
+    const target = W(ep.world).add(new Vector3(0, 0.5, 0));
     const m = this.mode;
     if (m === "auto") {
       const hp = capoCar(frame, st.env);
       const cy = carCenterY(st.env);
-      this.free.position = W(carToWorld(frame, st.env, { s: hp.s - 6.5, y: cy, z: hp.z + 1.6 }));
-      this.free.setTarget(W(carToWorld(frame, st.env, { s: hp.s + 30, y: cy, z: hp.z - 1 })));
+      this.free.position = W(carToWorld(frame, st.env, { s: hp.s - 6.5, y: cy, z: hp.z + 1.6 }, ep));
+      this.free.setTarget(W(carToWorld(frame, st.env, { s: hp.s + 30, y: cy, z: hp.z - 1 }, ep)));
     } else if (m === "proiettile") {
       const b = this.bullets.find((x) => x.isEnabled());
       if (b) {
@@ -530,7 +538,7 @@ export class PlazaScene {
       }
     } else if (
       this.lens.track &&
-      (m === "zapruder" || m === "staccionata" || m === "testimone" || ((m === "finestra" || m === "mirino") && document.pointerLockElement !== this.engine.getRenderingCanvas()))
+      (m === "zapruder" || m === "staccionata" || m === "testimone" || m === "fotografo" || ((m === "finestra" || m === "mirino") && document.pointerLockElement !== this.engine.getRenderingCanvas()))
     ) {
       this.free.setTarget(target);
     } else if (m === "orbita" && this.lens.track) {
@@ -778,19 +786,9 @@ export class PlazaScene {
     this.add(ped, { collide: true });
     const f = plaza.fence.pos;
 
-    // Sottopasso ferroviario.
+    // Sottopasso ferroviario: Triple Underpass con le facce di OpenStreetMap (city.ts).
     const deckZ = terrainZ(over, 0, over) + 18;
-    const deck = MeshBuilder.CreateBox("sottopasso", { width: 24, depth: 420, height: 6 }, scene);
-    deck.position = W({ s: over + 12, y: -20, z: deckZ + 3 });
-    deck.material = conc;
-    this.add(deck, { collide: true });
-    for (let y = -200; y <= 180; y += 30) {
-      if (Math.abs(y - elmAtOver) < STREET_HALF + 2 || Math.abs(y + 90) < 22) continue;
-      const pier = MeshBuilder.CreateBox("pilone", { width: 4, depth: 4, height: 22 }, scene);
-      pier.position = W({ s: over + 12, y, z: deckZ - 9 });
-      pier.material = conc;
-      this.add(pier, { collide: true });
-    }
+    const under = buildUnderpass({ scene, W, z: groundZ, add: (m, o) => this.add(m, o) }, this.cityMats, deckZ);
 
     // La quercia: tronco, chioma visibile, e la sfera di calcolo del banco.
     const crown = plaza.crown;
@@ -914,6 +912,30 @@ export class PlazaScene {
     if (this.people) this.people.crowd(this.static_, crowd);
     else buildCrowd(this.ctx, this.static_, crowd.map((c) => c.p));
 
+    // Chi filmava o fotografava: figura nel punto della camera (forense/cameras.ts), rivolta verso l'auto al primo
+    // istante sincronizzato, ed etichetta col nome.
+    for (const c of EVENT_CAMERAS) {
+      const at = c.at(over);
+      this.addLabel(c.label.replace(/ \(.*\)$/, ""), () => W(at).add(new Vector3(0, 2.2, 0)), "mute");
+      if (!this.people || c.id === "dorman") continue;
+      const woman = c.id === "moorman" || c.id === "muchmore" || c.id === "towner";
+      const node = this.people.instance(woman ? "in piedi donna" : "in piedi uomo", this.static_, { abiti: woman ? "#7b4f63" : "#4a4f58", pelle: "#e0b799", capelli: "#4a3423" }, `fotografo ${c.id}`);
+      const eyeH = 5.3;
+      const g = at.z - (c.id === "bronson" ? 8.5 : eyeH);
+      const target = eventPose(c.syncs[0]!.frame, env, over).world;
+      const yaw = Math.atan2(target.y - at.y, target.s - at.s);
+      // la camera sta davanti al viso: la figura arretra di 0,8 ft, così la vista non parte dentro la testa
+      node.position = W({ s: at.s - Math.cos(yaw) * 0.8, y: at.y - Math.sin(yaw) * 0.8, z: g });
+      node.rotation.y = yaw;
+      node.scaling.setAll(c.id === "towner" ? 0.85 : 1);
+      if (c.id === "bronson") {
+        const ped = MeshBuilder.CreateBox("piedistallo di Bronson", { width: 3, depth: 3, height: 3.2 }, scene);
+        ped.position = W({ s: at.s, y: at.y, z: g - 1.6 });
+        ped.material = this.mat("pergola", "#d8d1c2", 0.8);
+        this.add(ped, { collide: true });
+      }
+    }
+
     // Cartello «Stemmons Freeway»: calibrato perché copra la vista dalla cinepresa sull'auto
     // fra Z210 e Z225, l'intervallo di occultamento riportato nell'analisi del filmato.
     {
@@ -977,12 +999,12 @@ export class PlazaScene {
     this.addLabel("Zapruder", () => W(cam).add(new Vector3(0, 2, 0)));
     this.addLabel("Staccionata", () => W(f).add(new Vector3(0, 3, 0)));
     this.addLabel("Quercia", () => W(crown.center).add(new Vector3(0, crown.r + 2, 0)));
-    this.addLabel("Sottopasso", () => W({ s: over + 12, y: 0, z: deckZ + 10 }));
+    this.addLabel("Sottopasso", () => W(under.label));
     this.addLabel("Cordolo sud", () => W(curbPoint(env)).add(new Vector3(0, 2, 0)), "mute");
     this.addLabel("Main · orecchio", () => W({ s: env.tagueS, y: env.tagueY, z: env.tagueZ + 3 }), "mute");
     this.addLabel("Houston", () => W({ s: -46, y: 150, z: terrainZ(-46, 150, over) + 2 }), "mute");
     this.addLabel("Elm", () => W({ s: 380, y: 0, z: terrainZ(380, 0, over) + 1 }), "mute");
-    this.addLabel("Auto presidenziale", () => (this.state ? W(capoPoint(this.state.frame, this.state.env)).add(new Vector3(0, 4, 0)) : null), "ink");
+    this.addLabel("Auto presidenziale", () => (this.state ? W(eventPose(this.state.frame, this.state.env, this.state.plaza.overpassS).world).add(new Vector3(0, 6, 0)) : null), "ink");
   }
 
   // -------------------------------------------------------------- corteo
@@ -1070,7 +1092,8 @@ export class PlazaScene {
     const env = st.env;
     const pitch = Math.atan(ANCHORS.tanGrade);
     // Sistema dell'auto posato sulla curva di Elm: rotta psi e spostamento laterale (model.ts, elmcurve.ts).
-    const pose = carPose(frame, env);
+    const over = st.plaza.overpassS;
+    const pose = eventPose(frame, env, over);
     this.carFrame.rotation.y = pose.psi;
     this.carFrame.computeWorldMatrix(true);
     const rotCar = Vector3.TransformCoordinates(W(pose.car), Matrix.RotationY(pose.psi));
@@ -1082,9 +1105,13 @@ export class PlazaScene {
     const cy = carCenterY(env);
     this.car.position = W({ s: cs, y: cy, z: -cs * ANCHORS.tanGrade });
     this.car.rotation.z = -pitch;
-    const fcS = cs - 28;
-    const fc = onElm(fcS, cy - env.yTrack, curve);
-    this.followCar.position = W({ s: fc.s, y: env.yTrack + fc.y, z: -fcS * ANCHORS.tanGrade });
+    // Auto di scorta e moto sullo stesso percorso (Main, Houston, Elm): quota della strada sotto di loro.
+    const zOn = (st0: number, q: { s: number; y: number }) => (st0 >= 0 || !curve ? -st0 * ANCHORS.tanGrade : terrainZ(Math.max(q.s, -46), q.y, over));
+    // sul percorso tarato la stazione del corteo è quella «estesa» (route.ts); lo scarto fra i veicoli resta in piedi
+    const est = eventStation(frame, env);
+    const fcS = est + 3.5 - 28;
+    const fc = routeAt(fcS, cy - env.yTrack, env);
+    this.followCar.position = W({ s: fc.s, y: fc.y, z: zOn(fcS, fc) });
     this.followCar.rotation.z = -pitch;
     this.followCar.rotation.y = fc.psi;
     const offsets: [number, number][] = [
@@ -1095,9 +1122,9 @@ export class PlazaScene {
     ];
     this.bikes.forEach((b, i) => {
       const [ds, dy] = offsets[i]!;
-      const s = rear.s + ds;
-      const q = onElm(s, cy + dy - env.yTrack, curve);
-      b.position = W({ s: q.s, y: env.yTrack + q.y, z: -s * ANCHORS.tanGrade });
+      const s = est + ds;
+      const q = routeAt(s, cy + dy - env.yTrack, env);
+      b.position = W({ s: q.s, y: q.y, z: zOn(s, q) });
       b.rotation.z = -pitch;
       b.rotation.y = q.psi;
     });
@@ -1663,6 +1690,14 @@ export class PlazaScene {
     g.material = mat;
     g.isPickable = false;
     this.mapMesh = g;
+  }
+
+  /** Camera di un filmato o di una fotografia: posizione dell'obiettivo e focale equivalente 35 mm. */
+  private photo: { pos: Vec; focalMm: number } | null = null;
+
+  lookFromCamera(pos: Vec, focalMm: number) {
+    this.photo = { pos, focalMm };
+    this.setMode("fotografo");
   }
 
   /** Porta la camera nella posizione di un ascoltatore, rivolta verso il bersaglio. */
