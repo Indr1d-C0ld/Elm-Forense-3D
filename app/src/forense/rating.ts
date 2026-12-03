@@ -193,7 +193,7 @@ export function rateThesis(
         group: tag,
         label: "Altri edifici sulla linea di tiro",
         value: blk.blocked ? `attraversa ${blk.by}` : blk.window ? `libera, da una finestra di ${blk.window}` : "libera",
-        reference: "Dal-Tex, County Records, Criminal Courts, annesso, sottopasso",
+        reference: "edifici del 1963 da OSM (deposito escluso: Dal-Tex e isolato, County Records, isolato Elm–Houston sud-est, Old Red, Purse), sottopasso",
         dev: blk.blocked ? INF : 0,
         weight: 2,
         hard: true,

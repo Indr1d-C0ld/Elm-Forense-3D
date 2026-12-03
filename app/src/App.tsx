@@ -174,6 +174,9 @@ export function App() {
         const old = saved.env;
         const migrate = {
           ...(old?.elmAzimuthDeg === 240 ? { elmAzimuthDeg: DEFAULT_ENV.elmAzimuthDeg } : {}),
+          // 3 dicembre 2026: cordolo e Dal-Tex posati sulla piazza OSM (prima: 420/−20 in carreggiata, −90/8 fuori dall'edificio)
+          ...(old?.curbS === 420 && old.curbY === -20 ? { curbS: DEFAULT_ENV.curbS, curbY: DEFAULT_ENV.curbY } : {}),
+          ...(old?.daltexS === -90 && old.daltexY === 8 ? { daltexS: DEFAULT_ENV.daltexS, daltexY: DEFAULT_ENV.daltexY } : {}),
           ...(old?.connallyLat === 0.1 && (old.connallyYawDeg ?? 15) === 15 ? { connallyLat: DEFAULT_ENV.connallyLat, connallyYawDeg: DEFAULT_ENV.connallyYawDeg } : {}),
         };
         if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env, ...migrate });
@@ -621,9 +624,15 @@ export function App() {
             kind={Math.abs(plaza.camera.distToHead - PUBLISHED.cameraFt) < 1 ? "ok" : "mid"}
           />
           <Row
+            k="Staccionata (HSCA), capo a Z313"
+            v={formatFt(plaza.fence.distToHead)}
+            note={`punto acustico dell'HSCA, 8 ft a ovest dell'angolo della staccionata OSM; HSCA ~30,5 m (${n(30.5 / 0.3048, 0)} ft)`}
+            kind={Math.abs(plaza.fence.distToHead - 30.5 / 0.3048) < 8 ? "ok" : "mid"}
+          />
+          <Row
             k="Raggio staccionata–cinepresa"
             v={formatFt(plaza.fence.rayOffset)}
-            note={`vincolo ${PUBLISHED.fenceOffsetFt} ft, gittata fissata a ${PUBLISHED.fenceFt} ft`}
+            note={`vincolo di Elm Forense ${PUBLISHED.fenceOffsetFt} ft (non ritrovato in una fonte); ora solo confronto`}
             kind={Math.abs(plaza.fence.rayOffset - PUBLISHED.fenceOffsetFt) < 2 ? "ok" : "mid"}
           />
         </dl>
@@ -807,8 +816,8 @@ export function App() {
               <Field label="Piegato in basso" unit="ft" value={env.slumpDown} step={0.1} onChange={(slumpDown) => patchEnv({ slumpDown })} />
               <Field label="Scala chioma" unit="×" value={env.foliageScale} step={0.05} min={0.5} max={1.6} onChange={(foliageScale) => patchEnv({ foliageScale })} />
               <Field label="Fascia passeggeri" unit="in" value={env.toleranceIn} step={1} min={1} max={24} onChange={(toleranceIn) => patchEnv({ toleranceIn })} />
-              <Field label="Cordolo Elm, stazione" unit="ft" value={env.curbS} step={5} onChange={(curbS) => patchEnv({ curbS })} />
-              <Field label="Cordolo Elm, nord" unit="ft" value={env.curbY} step={1} onChange={(curbY) => patchEnv({ curbY })} />
+              <Field label="Cordolo di Main (Tague), stazione" unit="ft" value={env.curbS} step={5} onChange={(curbS) => patchEnv({ curbS })} />
+              <Field label="Cordolo di Main (Tague), nord" unit="ft" value={env.curbY} step={1} onChange={(curbY) => patchEnv({ curbY })} />
               <Field label="Dal-Tex, stazione" unit="ft" value={env.daltexS} step={1} onChange={(daltexS) => patchEnv({ daltexS })} />
               <Field label="Dal-Tex, nord" unit="ft" value={env.daltexY} step={1} onChange={(daltexY) => patchEnv({ daltexY })} />
               <Field label="Dal-Tex, quota" unit="ft" value={env.daltexZ} step={0.5} onChange={(daltexZ) => patchEnv({ daltexZ })} />

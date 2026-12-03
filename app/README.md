@@ -97,18 +97,29 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 
 Gli alberi e il pubblico aggiunti stanno solo dove non tagliano le linee di vista usate dal banco (finestra–auto, staccionata–auto, cinepresa–auto). Così ciò che si vede non contraddice il calcolo dell'occlusione, che considera soltanto la quercia.
 
-La piazza di OSM serve solo alla scena. Il calcolo usa ancora le ostruzioni e le quote del banco: la scatola del deposito (78 × 58 ft), lo schema del Dal-Tex, il profilo del terreno di `terrain.ts`. A est di Houston la scena tiene il suolo in piano, mentre `terrainZ` continuerebbe la pendenza di Elm.
+Dal 3 dicembre 2026 la piazza di OSM entra anche nel calcolo (`forense/plazaosm.ts`):
 
-Messi sulla piazza vera, alcuni punti del banco non cadono dove dovrebbero:
+- **ostacoli**: prismi sulle sagome degli edifici del 1963 con le altezze di OSM, al posto delle scatole schematiche (deposito 78 × 58 ft, Dal-Tex attorno alla postazione, County Records, Criminal Courts, annesso);
+- **attraversamento del deposito** dal sesto piano: sagoma OSM, ruotata di ~45° rispetto a Elm, con l'angolo sud-est sulla volata;
+- **echi**: le facciate dell'acustica sono i lati delle sagome OSM (deposito, Dal-Tex, County Records, isolato all'angolo sud-est di Elm e Houston), non più piani allineati agli assi.
 
-| Punto del banco | Dove cade sulla piazza OSM |
-|---|---|
-| Staccionata (`searchKnoll`: 98 ft dalla testa a Z313, 43 ft dalla linea di Zapruder) | dentro la pergola di Bryan, 21,8 ft davanti alla staccionata OSM e 62 ft a est del suo angolo; la quota della volata (1,7 ft) è 2,3 ft sotto la superficie del poggio |
-| Postazione Dal-Tex (schema, s −90, y 8) | 32 ft fuori dalla sagoma del Dal-Tex |
-| Cordolo di Main (s 420, y −20) | 7,3 ft dall'asse di Main, cioè in carreggiata (Main è larga ~48 ft) |
-| Tague (s 460, y −70) | 13 ft dall'asse di Commerce |
+Il profilo del terreno resta quello di `terrain.ts`; a est di Houston la scena tiene il suolo in piano.
 
-La camera «Staccionata» tiene l'occhio ad almeno 5 ft dal suolo e quindi guarda da sotto la pergola. La posizione di sparo non cambia.
+### Punti del banco sulla piazza reale
+
+Tre punti sono stati spostati sulla piazza vera:
+
+| Punto | Prima | Ora | Fonte |
+|---|---|---|---|
+| Staccionata | cercato a 98 ft dal capo e 43 ft dalla linea della cinepresa: cadeva dentro la pergola di Bryan, 22 ft davanti alla staccionata, e 2,3 ft sotto il suolo | punto acustico dell'HSCA, 8 ft a ovest dell'angolo della staccionata OSM, volata a 5 ft dal suolo; 102 ft dal capo a Z313 (HSCA ~30,5 m) | HSCA, analisi di Weiss e Aschkenasy (contestata dal National Research Council nel 1982) |
+| Cordolo di Tague | s 420, y −20: in carreggiata su Main | cordolo sud di Main, 23 ft 4 in a est del sottopasso: s 491,7, y 23,0 | Rapporto Warren, cap. III (cordolo sud); distanza da fonti secondarie |
+| Dal-Tex | s −90, y 8: 32 ft fuori dall'edificio | finestra schematica sulla facciata ovest, 10 ft dall'angolo sud-ovest: s −95,6, y −34,7 | nessuna fonte per la finestra: schema |
+
+Chi aveva salvato i vecchi valori predefiniti di cordolo e Dal-Tex passa ai nuovi al caricamento.
+
+**Effetto sulla tesi della Commissione.** Il cordolo vero è più lontano: da ~450 a ~524 ft dalla finestra, e il volo passa da 0,248 a 0,294 s. Col colpo mancato a Z255 lo sparo parte prima, e l'intervallo dell'otturatore Z210→Z255 scende da 2,30 a 2,25 s, sotto la soglia di 2,3 s a 18,0 e a 18,5 fps. L'indice passa da 86 a 85 e il Monte Carlo da 139/200 a 0/200. Con il colpo mancato a Z256 l'intervallo è 2,31 s (a cavallo) e l'indice 86; da Z257 è 2,36 s e l'indice 88. Il fotogramma del colpo mancato è una scelta della tesi e resta Z255. La tesi della staccionata resta a 78 (Monte Carlo da 163 a 165/200).
+
+Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft del vincolo di Elm Forense. Il vincolo non è stato ritrovato in una fonte e resta solo come confronto.
 
 ![La piazza da OpenStreetMap con le texture di Poly Haven, Z313](docs/piazza-osm.png)
 
@@ -120,7 +131,7 @@ Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` us
 - **Prima persona**: WASD, Q/E, mouse catturato; si cammina con la gravità oppure si vola.
 - **Finestra 6° piano** e **Mirino 4×**: dalla volata.
 - **Zapruder**: dal piedistallo, in telefoto.
-- **Staccionata**: dal punto della staccionata usato dalle tesi (l'occhio ad almeno 5 ft dal suolo).
+- **Staccionata**: dal punto acustico dell'HSCA sulla staccionata (l'occhio ad almeno 5 ft dal suolo).
 - **Dietro l'auto**: camera solidale all'auto.
 - **Segui il proiettile**: da usare al rallentatore 1/20× o 1/100×.
 

@@ -12,7 +12,8 @@
  * Livelli e soglie sono stime di letteratura generale, non misure fatte a Dealey Plaza.
  * Le posizioni dei testimoni sono schematiche salvo dove indicato.
  */
-import { ANCHORS, capoPoint, carToWorld, dorsoCar, dorsoPoint, anteriorePoint, footprintOf, station, type Environment, type Plaza, type ShotResult, type Vec } from "./model.ts";
+import { ANCHORS, capoPoint, carToWorld, dorsoCar, dorsoPoint, anteriorePoint, station, type Environment, type Plaza, type ShotResult, type Vec } from "./model.ts";
+import { TSBD_CORNER, TSBD_PTS, inPolygon, plazaFacades } from "./plazaosm.ts";
 
 export type ArrivalKind = "schiocco" | "volata" | "eco schiocco" | "eco volata";
 
@@ -76,36 +77,34 @@ export function soundSpeedFps(tempF: number) {
 
 export interface Reflector {
   name: string;
-  /** piano s = at oppure y = at */
-  axis: "s" | "y";
-  at: number;
-  /** verso la parte riflettente: +1 se l'ascoltatore deve avere coordinata > at */
-  facing: 1 | -1;
-  lo: number;
-  hi: number;
+  /** tratto verticale da a a b in pianta, normale uscente n (verso il lato riflettente) */
+  a: { s: number; y: number };
+  b: { s: number; y: number };
+  n: { s: number; y: number };
   zTop: number;
   /** apertura nel piano (sottopasso): punti con |y − c| < w e z sotto zOpen non riflettono */
   openings?: { c: number; w: number; zOpen: number }[];
 }
 
-export function reflectors(plaza: Plaza, env: Environment): Reflector[] {
-  const f = footprintOf(plaza.muzzle);
+/** Facciate dalle sagome OSM (plazaosm.ts) e piano del sottopasso. */
+export function reflectors(plaza: Plaza, _env?: Environment): Reflector[] {
   const over = plaza.overpassS;
   const deck = street(over) + 18;
+  const P = (q: [number, number]) => ({ s: q[0], y: q[1] });
+  const fac: Reflector[] = plazaFacades().map((f) => ({
+    name: f.name,
+    a: P(f.a),
+    b: P(f.b),
+    n: P(f.n),
+    zTop: Math.max(street(f.a[0]), street(f.b[0])) + f.h,
+  }));
   return [
-    { name: "facciata sud del deposito", axis: "y", at: f.y0, facing: -1, lo: f.s0, hi: f.s1, zTop: street(f.s0) + 74 },
-    { name: "facciata est del deposito", axis: "s", at: f.s0, facing: -1, lo: f.y0, hi: f.y1, zTop: street(f.s0) + 74 },
-    { name: "Dal-Tex, facciata ovest", axis: "s", at: env.daltexS + 22, facing: 1, lo: env.daltexY - 8, hi: env.daltexY + 28, zTop: 78 },
-    { name: "County Records, facciata ovest", axis: "s", at: -80, facing: 1, lo: -95, hi: -25, zTop: 90 },
-    { name: "Criminal Courts, facciata ovest", axis: "s", at: -80, facing: 1, lo: -215, hi: -125, zTop: 80 },
-    { name: "annesso, facciata sud", axis: "y", at: 105, facing: -1, lo: 15, hi: 105, zTop: 60 },
+    ...fac,
     {
       name: "sottopasso",
-      axis: "s",
-      at: over,
-      facing: -1,
-      lo: -230,
-      hi: 190,
+      a: { s: over, y: -230 },
+      b: { s: over, y: 190 },
+      n: { s: -1, y: 0 },
       zTop: deck + 6,
       openings: [
         { c: 0, w: 22, zOpen: deck },
@@ -115,25 +114,30 @@ export function reflectors(plaza: Plaza, env: Environment): Reflector[] {
   ];
 }
 
+const offset = (p: Vec, r: Reflector) => (p.s - r.a.s) * r.n.s + (p.y - r.a.y) * r.n.y;
+
 function mirror(p: Vec, r: Reflector): Vec {
-  return r.axis === "s" ? { ...p, s: 2 * r.at - p.s } : { ...p, y: 2 * r.at - p.y };
+  const d = offset(p, r);
+  return { ...p, s: p.s - 2 * d * r.n.s, y: p.y - 2 * d * r.n.y };
 }
 
 function sideOk(p: Vec, r: Reflector) {
-  const c = r.axis === "s" ? p.s : p.y;
-  return (c - r.at) * r.facing > 0.5;
+  return offset(p, r) > 0.5;
 }
 
 /** Punto in cui il segmento a→b attraversa il piano, se cade sulla superficie. */
 function hitPoint(a: Vec, b: Vec, r: Reflector): Vec | null {
-  const ca = r.axis === "s" ? a.s : a.y;
-  const cb = r.axis === "s" ? b.s : b.y;
-  if ((ca - r.at) * (cb - r.at) > 0) return null;
-  const k = (r.at - ca) / (cb - ca || 1e-9);
+  const da = offset(a, r);
+  const db = offset(b, r);
+  if (da * db > 0) return null;
+  const k = da / (da - db || 1e-9);
   const p = { s: a.s + (b.s - a.s) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k };
-  const along = r.axis === "s" ? p.y : p.s;
-  if (along < r.lo || along > r.hi) return null;
-  const base = street(r.axis === "s" ? r.at : p.s) - 2;
+  const ts = r.b.s - r.a.s;
+  const ty = r.b.y - r.a.y;
+  const L2 = ts * ts + ty * ty;
+  const along = ((p.s - r.a.s) * ts + (p.y - r.a.y) * ty) / L2;
+  if (along < 0 || along > 1) return null;
+  const base = street(p.s) - 2;
   if (p.z < base || p.z > r.zTop) return null;
   for (const o of r.openings ?? []) if (Math.abs(p.y - o.c) < o.w && p.z < o.zOpen) return null;
   return p;
@@ -230,7 +234,7 @@ export function landmarks(plaza: Plaza, env: Environment, shot: ShotResult): Lan
     { name: "deposito", pos: plaza.muzzle, color: [217, 164, 65] },
     { name: "knoll / staccionata", pos: plaza.fence.pos, color: [96, 190, 120] },
     { name: "sottopasso", pos: { s: plaza.overpassS, y: 0, z: street(plaza.overpassS) + 18 }, color: [90, 140, 230] },
-    { name: "Dal-Tex", pos: { s: env.daltexS, y: env.daltexY + 10, z: env.daltexZ }, color: [170, 110, 200] },
+    { name: "Dal-Tex", pos: { s: env.daltexS, y: env.daltexY, z: env.daltexZ }, color: [170, 110, 200] },
     { name: "strada, verso l'auto", pos: shot.target, color: [230, 230, 225] },
   ];
 }
@@ -332,14 +336,16 @@ export function acousticMap(shot: ShotResult, plaza: Plaza, env: Environment, gr
   const refl = reflectors(plaza, env);
   const lm = landmarks(plaza, env, shot);
   const counts = new Map<string, number>();
-  const f = footprintOf(plaza.muzzle);
+  const dx = plaza.muzzle.s - TSBD_CORNER[0];
+  const dy0 = plaza.muzzle.y - TSBD_CORNER[1];
+  const tsbd = TSBD_PTS.map(([ps, py]) => [ps + dx, py + dy0] as [number, number]);
   let total = 0;
   for (let r = 0; r < h; r++) {
     const y = y1 - (r + 0.5) * step;
     for (let c = 0; c < w; c++) {
       const s = s0 + (c + 0.5) * step;
       const i = (r * w + c) * 4;
-      if (s > f.s0 && s < f.s1 && y > f.y0 && y < f.y1) {
+      if (inPolygon(s, y, tsbd)) {
         rgba[i + 3] = 0;
         continue;
       }

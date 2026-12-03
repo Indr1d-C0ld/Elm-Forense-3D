@@ -7,7 +7,7 @@
  */
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Texture, Vector3, VertexData, type Scene } from "@babylonjs/core";
 import type { Vec } from "@/forense/model";
-import { OSM_PLAZA, type OsmBuilding, type P2 } from "./osmplaza";
+import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
 
 export interface CityCtx {
   scene: Scene;
@@ -503,8 +503,8 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
         const t = (k + 0.5) / n;
         const s = sa + (sb - sa) * t;
         const y = ya + (yb - ya) * t;
-        const p = MeshBuilder.CreateBox("asse", { width: L / n + 0.05, depth: 0.2, height: 5.5 }, scene);
-        p.position = c.W({ s, y, z: c.z(s, y) + 2.75 });
+        const p = MeshBuilder.CreateBox("asse", { width: L / n + 0.05, depth: 0.2, height: 4.8 }, scene);
+        p.position = c.W({ s, y, z: c.z(s, y) + 2.4 });
         p.rotation.y = psi;
         planks.push(p);
       }

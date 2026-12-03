@@ -8,6 +8,8 @@
  */
 import { ELM_CHORD_BEARING_DEG, elmPose } from "./elmcurve.ts";
 import { backWoundGeometry } from "./autopsy.ts";
+import { CURB_TAGUE, DALTEX_POINT, HSCA_KNOLL, KNOLL_HSCA, TSBD_CORNER, TSBD_PTS, inPolygon } from "./plazaosm.ts";
+import { terrainZ } from "./terrain.ts";
 
 const JFK_BACK = backWoundGeometry();
 
@@ -132,11 +134,13 @@ export const DEFAULT_ENV: Environment = {
   jfkHeadUpFt: +JFK_BACK.headAboveFt.toFixed(3),
   jfkMidlineLeftFt: +JFK_BACK.midlineLeftFt.toFixed(3),
   foliageScale: 1,
-  curbS: 420,
-  curbY: -20,
+  // Cordolo sud di Main, 23 ft 4 in a est del sottopasso, sulla piazza OSM (plazaosm.ts); fino al 3 dicembre 2026: 420, −20.
+  curbS: +CURB_TAGUE.s.toFixed(1),
+  curbY: +CURB_TAGUE.y.toFixed(1),
   toleranceIn: 8,
-  daltexS: -90,
-  daltexY: 8,
+  // Finestra schematica nella sagoma OSM del Dal-Tex (facciata ovest); fino al 3 dicembre 2026: −90, 8 (fuori dall'edificio).
+  daltexS: +DALTEX_POINT.s.toFixed(1),
+  daltexY: +DALTEX_POINT.y.toFixed(1),
   daltexZ: 24,
   tagueS: 460,
   tagueY: -70,
@@ -496,6 +500,19 @@ function fitCrown(muzzle: Vec, env: Environment): Crown {
   return best;
 }
 
+/**
+ * Staccionata: il punto dell'analisi acustica dell'HSCA sulla staccionata vera (8 ft a ovest dell'angolo), volata a
+ * 5 ft dal suolo del poggio. Restano calcolati, per confronto, la distanza dal capo a Z313 (HSCA: ~30,5 m) e la
+ * distanza dalla retta cinepresa–capo (vincolo di Elm Forense: 43 ft).
+ */
+function hscaKnoll(head: Vec, camera: Vec): KnollPoint {
+  const pos = { ...KNOLL_HSCA, z: terrainZ(KNOLL_HSCA.s, KNOLL_HSCA.y, S_OVER) + HSCA_KNOLL.muzzleAboveGroundFt };
+  const u = sub(pos, head);
+  const d = len(u);
+  const un = { s: u.s / d, y: u.y / d, z: u.z / d };
+  return { pos, distToHead: d, rayOffset: len(cross(sub(camera, head), un)) };
+}
+
 export interface KnollPoint {
   pos: Vec;
   distToHead: number;
@@ -602,7 +619,7 @@ export function plazaOf(env: Environment): Plaza {
     muzzle,
     crown: fitCrown(muzzle, env),
     camera: knoll.camera,
-    fence: knoll.fence,
+    fence: hscaKnoll(head, knoll.camera.pos),
     overpassS: S_OVER,
     predictedSlant207,
     predictedDeg210,
@@ -832,30 +849,20 @@ export function footprintOf(muzzle: Vec): { s0: number; y0: number; s1: number; 
   return { s0: muzzle.s, y0: muzzle.y, s1: muzzle.s + 78, y1: muzzle.y + 58 };
 }
 
+/**
+ * Il raggio attraversa il deposito? Sagoma OSM con l'angolo sud-est sulla volata (fino al 3 dicembre 2026 era la
+ * scatola di footprintOf, allineata a Elm, che non segue l'edificio ruotato di ~45°). I primi 3 ft sono la finestra.
+ */
 function crossesFootprint(from: Vec, to: Vec, muzzle: Vec): boolean {
-  const box = footprintOf(muzzle);
+  const dx = muzzle.s - TSBD_CORNER[0];
+  const dyy = muzzle.y - TSBD_CORNER[1];
+  const poly = TSBD_PTS.map(([s, y]) => [s + dx, y + dyy] as [number, number]);
   const ds = to.s - from.s;
   const dy = to.y - from.y;
-  let t0 = 0;
-  let t1 = 1;
-  const clip = (p: number, q: number) => {
-    if (Math.abs(p) < 1e-9) return q >= 0;
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return false;
-      if (r > t0) t0 = r;
-    } else {
-      if (r < t0) return false;
-      if (r < t1) t1 = r;
-    }
-    return true;
-  };
-  if (!clip(-ds, from.s - box.s0)) return false;
-  if (!clip(ds, box.s1 - from.s)) return false;
-  if (!clip(-dy, from.y - box.y0)) return false;
-  if (!clip(dy, box.y1 - from.y)) return false;
-  const span = Math.hypot(ds, dy) * (t1 - t0);
-  return span > 3 && t0 < 0.97;
+  const L = Math.hypot(ds, dy);
+  let inside = 0;
+  for (let x = 3; x < Math.min(L, 200); x += 0.5) if (inPolygon(from.s + (ds * x) / L, from.y + (dy * x) / L, poly)) inside += 0.5;
+  return inside > 3;
 }
 
 function hearing(

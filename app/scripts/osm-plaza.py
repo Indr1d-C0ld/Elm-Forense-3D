@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Genera app/src/scene/osmplaza.ts dagli edifici e dalle strade di OpenStreetMap intorno a Dealey Plaza.
+Genera app/src/forense/osmplaza.ts dagli edifici e dalle strade di OpenStreetMap intorno a Dealey Plaza.
 
-Uso: python3 -I app/scripts/osm-plaza.py <plaza.json di Overpass> app/src/scene/osmplaza.ts
+Uso: python3 -I app/scripts/osm-plaza.py <plaza.json di Overpass> app/src/forense/osmplaza.ts
 
 plaza.json (non versionato, in work/osm) viene da https://overpass-api.de/api/interpreter con:
   [out:json];(way[building](B);relation[building](B);way[highway](B);way[railway](B);way[bridge](B);
@@ -47,7 +47,7 @@ KEEP = {
     727591240: (None, "rosso"),
     727600552: ("County Records", "pietra"),
     727600553: (None, "giallo"),
-    727600554: ("Criminal Courts", "giallo"),
+    727600554: ("Isolato Elm–Houston sud-est", "giallo"),  # senza nome in OSM: non identificato con certezza
     27940349: ("Old Red Courthouse", "arenaria"),
     27940244: ("Purse Building", "rosso"),
 }
@@ -110,7 +110,7 @@ def main(src, out):
  * Dati © OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/copyright), scaricati il 3 dicembre 2026.
  * Posa: angolo SE del deposito sulla volata del banco, rotta della corda 212,5°; l'asse di Elm in OSM cade sulla
  * curva del banco con uno scarto medio di 1,2 ft. Solo edifici presenti nel 1963. Altezze da OSM (tag height o
- * piani); serve solo alla scena: le ostruzioni del calcolo restano quelle del banco.
+ * piani); usati dalla scena e, dal 3 dicembre 2026, dal calcolo (ostruzioni, staccionata, cordolo, Dal-Tex: plazaosm.ts).
  */
 export type P2 = [number, number];
 export interface OsmBuilding { id: number; name: string | null; h: number; floors: number; mat: "rosso" | "bruno" | "giallo" | "pietra" | "arenaria"; pts: P2[] }

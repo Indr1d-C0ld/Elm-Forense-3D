@@ -8,8 +8,9 @@ import {
   capoPoint,
   curbPoint,
   dorsoPoint,
-  footprintOf,
 } from "@/forense/model";
+import { OSM_PLAZA } from "@/forense/osmplaza";
+import { TSBD_CORNER, TSBD_PTS } from "@/forense/plazaosm";
 
 const S0 = -130;
 const S1 = 540;
@@ -89,14 +90,20 @@ export function SurveyMap({
 
   const m = mapOf(size.w, size.h);
   const to = m.to.bind(m);
-  const foot = footprintOf(plaza.muzzle);
+  // sagome OSM: il deposito con l'angolo sud-est sulla volata, il Dal-Tex com'è
+  const poly = (pts: [number, number][]) => {
+    const q = pts.map(([s, y]) => to(s, y));
+    const cx = q.reduce((a, p) => a + p[0], 0) / q.length;
+    const cy = q.reduce((a, p) => a + p[1], 0) / q.length;
+    return { points: q.map((p) => p.join(",")).join(" "), cx, cy };
+  };
+  const depot = poly(TSBD_PTS.map(([s, y]) => [s + plaza.muzzle.s - TSBD_CORNER[0], y + plaza.muzzle.y - TSBD_CORNER[1]]));
+  const dal = poly(OSM_PLAZA.buildings.find((b) => b.name === "Dal-Tex")!.pts);
   const box = (s0: number, y0: number, s1: number, y1: number) => {
     const p = to(s0, y1);
     const q = to(s1, y0);
     return { x: p[0], y: p[1], width: q[0] - p[0], height: q[1] - p[1] };
   };
-  const depot = box(foot.s0, foot.y0, foot.s1, foot.y1);
-  const dal = box(env.daltexS - 18, env.daltexY - 8, env.daltexS + 22, env.daltexY + 28);
   const rear = dorsoPoint(frame, env);
   const limo = box(rear.s - 7, -3.3, rear.s + 14, 3.3);
   const crown = to(plaza.crown.center.s, plaza.crown.center.y);
@@ -112,6 +119,7 @@ export function SurveyMap({
     mark(plaza.camera.pos.s, plaza.camera.pos.y, "cinepresa", "var(--color-ink)"),
     mark(plaza.fence.pos.s, plaza.fence.pos.y, "staccionata", "var(--color-ink)"),
     mark(curbPoint(env).s, curbPoint(env).y, "cordolo", "var(--color-mute)"),
+    mark(env.daltexS, env.daltexY, "", "var(--color-brass)"),
     mark(env.tagueS, env.tagueY, "Main", "var(--color-mute)"),
     mark(rear.s, rear.y, "", "var(--color-ink)"),
     mark(anteriorePoint(frame, env).s, anteriorePoint(frame, env).y, "", "var(--color-brass)"),
@@ -162,12 +170,12 @@ export function SurveyMap({
         <rect {...box(-8, -46, plaza.overpassS, -30)} fill="var(--color-paper)" />
         <rect {...box(-8, -20, plaza.overpassS, 20)} fill="var(--color-paper)" />
         <path d={`${road(20)} ${road(-20)}`} fill="none" stroke="var(--color-ink)" strokeWidth="1.25" />
-        <rect {...depot} fill="var(--color-sheet)" stroke="var(--color-ink)" />
-        <text x={depot.x + 6} y={depot.y + 16} fill="var(--color-ink)" fontSize="12">
+        <polygon points={depot.points} fill="var(--color-sheet)" stroke="var(--color-ink)" />
+        <text x={depot.cx - 24} y={depot.cy + 4} fill="var(--color-ink)" fontSize="12">
           Deposito
         </text>
-        <rect {...dal} fill="none" stroke="var(--color-brass)" />
-        <text x={dal.x + 4} y={dal.y + 14} fill="var(--color-brass)" fontSize="12">
+        <polygon points={dal.points} fill="none" stroke="var(--color-brass)" />
+        <text x={dal.cx - 20} y={dal.cy + 4} fill="var(--color-brass)" fontSize="12">
           Dal-Tex
         </text>
         <circle cx={crown[0]} cy={crown[1]} r={Math.max(2, crownR)} fill="none" stroke="var(--color-mute)" strokeDasharray="4 3" />
