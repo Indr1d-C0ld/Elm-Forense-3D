@@ -12,7 +12,10 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 - **Scena 3D esplorabile** (Babylon.js): prima persona con collisioni, orbita libera e camere sui punti di vista documentati (finestra del sesto piano, mirino 4×, Zapruder, staccionata, dietro l'auto, testimoni, segui il proiettile). Sole calcolato per Dallas all'ora dell'evento, ombre a cascata, PBR, profondità di campo, modalità «pellicola 1963».
 - **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964, e l'auto segue la curva vera di Elm Street presa da OpenStreetMap e posata sul rilievo.
-- **Piazza reale nella scena**: edifici del 1963, strade, prati, pergole, vasche e staccionata da OpenStreetMap, con texture fotografiche CC0 di Poly Haven.
+- **Piazza reale**: edifici del 1963, strade, prati, pergole, vasche, staccionata e Triple Underpass da OpenStreetMap, con texture fotografiche CC0 di Poly Haven. Le stesse sagome danno le ostruzioni del calcolo e le facciate degli echi; staccionata (punto acustico dell'HSCA), cordolo di Tague e postazione Dal-Tex stanno sulla piazza vera.
+- **L'evento intero**: la barra del tempo segue il corteo da Main, lungo Houston e su Elm fino al sottopasso, tarata sugli istanti dei filmati (svolta su Houston ~31 s e su Elm ~17,7 s prima del colpo al capo).
+- **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
+- **Modelli costruiti in Blender** da script Python (`app/blender/`), senza modelli di terzi: l'auto presidenziale SS-100-X sulle misure del banco, l'auto di scorta, le moto della polizia, il pubblico, gli agenti, gli occupanti vestiti sopra i volumi del calcolo, i fotografi in posa, gli alberi, i lampioni e i dettagli di facciata del deposito e del Dal-Tex.
 - **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
 - **Esplora qualunque postazione**: una griglia di punti di sparo, con ostacoli degli edifici, valutata per compatibilità con le ferite e i reperti.
@@ -24,6 +27,8 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 | | |
 |---|---|
+| ![La vista ricostruita dalla posizione di Altgens a Z255](app/docs/camera-altgens.png) | ![Pubblico, moto e auto di scorta dal piedistallo di Zapruder](app/docs/pubblico-zapruder.png) |
+| ![La piazza da OpenStreetMap](app/docs/piazza-osm.png) | ![Gli occupanti vestiti, da dietro l'auto](app/docs/occupanti-dietro.png) |
 | ![Balistica sui corpi](app/docs/balistica-terminale.png) | ![Frammenti](app/docs/frammenti.png) |
 | ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
@@ -55,7 +60,10 @@ I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&f
 | Percorso | Contenuto |
 |---|---|
 | `app/src/forense/` | modello: traiettorie, corpi, frammenti, testa, acustica, valutazione, reperti, analisi |
-| `app/src/scene/` | scena Babylon.js: piazza, auto, figure, sole, camere |
+| `app/src/scene/` | scena Babylon.js: piazza OSM, auto, persone, sole, camere, caricamento dei modelli |
+| `app/blender/` | script Blender (eseguiti senza interfaccia) che costruiscono auto, persone, veicoli, alberi e dettagli |
+| `app/public/models/`, `app/public/tex/` | modelli esportati dagli script Blender; texture CC0 di Poly Haven |
+| `app/scripts/` | controlli numerici, screenshot, generatore della piazza da OpenStreetMap |
 | `app/src/ui/` | pannelli React: valutazione, banco, testimoni, postazioni |
 | `app/docs/` | immagini |
 | `deploy/` | build e pubblicazione sul server (Apache, sito statico) |
@@ -71,6 +79,9 @@ I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&f
 - [Rapporto della Commissione Warren, cap. III](https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html) (National Archives)
 - [Deposizione di Robert A. Frazier, FBI](https://www.jfk-assassination.net/russ/testimony/frazr2.htm), udienze della Commissione Warren, vol. V
 - [The Henry Ford, 1961 Lincoln Continental Presidential Limousine (SS-100-X)](https://www.thehenryford.org/collections/explore/artifact/375708)
+- [HSCA, Final Report](https://www.archives.gov/research/jfk/select-committee-report/part-1b.html) e vol. VI (gruppo fotografico, analisi della traiettoria)
+- [Deposizione di Lyndal L. Shaneyfelt, FBI](https://www.jfk-assassination.net/russ/testimony/shaneyf2.htm), vol. V: filmati Nix e Muchmore, rilievo
+- Dale K. Myers, [*Secrets of a Homicide*](https://jfkfiles.com/jfk/html/acoustics_9.htm): posizioni e sincronie dei filmati (ricercatore, dichiarato come tale)
 
 - Tracciato di Elm Street, edifici e strade della piazza: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
 - Texture: [Poly Haven](https://polyhaven.com), CC0
@@ -79,7 +90,7 @@ L'elenco completo, valore per valore, è nel registro dei reperti (`app/src/fore
 
 ## Limiti
 
-È un modello, non una perizia. Le figure sono volumi semplici, non anatomie; alcune misure non sono documentate (dimensioni del parabrezza, posizioni esatte sui sedili, direzioni anatomiche nel cranio) e sono marcate come *schema* nel banco, con un intervallo provato nell'analisi di sensibilità. Il dettaglio è nella sezione «Limiti dichiarati» del [README tecnico](app/README.md).
+È un modello, non una perizia. I corpi del calcolo sono volumi semplici, non anatomie (le figure modellate li vestono soltanto); auto, persone ed edifici da Blender sono proporzioni generiche, non rilievi; alcune misure non sono documentate (dimensioni del parabrezza, posizioni esatte sui sedili, direzioni anatomiche nel cranio) e sono marcate come *schema* nel banco, con un intervallo provato nell'analisi di sensibilità. Il dettaglio è nella sezione «Limiti dichiarati» del [README tecnico](app/README.md).
 
 ## Licenza
 
