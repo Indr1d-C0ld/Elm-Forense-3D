@@ -33,7 +33,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra sud-est del sesto piano) ottiene un indice di aderenza di 85, contro 78 per un colpo alla testa dalla staccionata. Restano aperti alcuni punti precisi, dichiarati nel banco e nel [README tecnico](app/README.md):
 
 - **la traccia di piombo sul parabrezza**: i frammenti simulati incrinano il vetro all'altezza giusta (13,4 in dall'alto contro 13,5), ma ~30 in più a destra del segno di Frazier, con qualunque misura plausibile del vetro;
-- **l'otturatore fra Z210 e Z255**: con il segno di Tague nel punto documentato (cordolo sud di Main, 23 ft 4 in dal sottopasso) il colpo mancato vola più a lungo, e fra i due spari restano 2,25 s contro un minimo di 2,3 s; con il colpo mancato da Z257 in poi l'intervallo torna sopra la soglia;
+- **l'otturatore fra Z210 e Z255**: con il segno di Tague nel punto documentato (cordolo sud di Main, 23 ft 4 in dal sottopasso) il colpo mancato vola più a lungo, e fra i due spari restano 2,25 s contro un minimo di 2,3 s; con il colpo mancato a Z257 (variante selezionabile) l'intervallo è 2,36 s e l'indice 88;
 - **la ferita alla coscia del Governatore**: il percorso arriva nel punto documentato, ma a ~975 ft/s, contro i 118–138 ft/s compatibili con una puntura che si ferma subito dopo la pelle.
 
 ## Avvio in locale

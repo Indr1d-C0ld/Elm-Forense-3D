@@ -63,6 +63,7 @@ import { CAR_LAYOUT, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY,
 import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
+import { loadCarModel } from "./carmodel";
 import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
 
 export type CameraMode =
@@ -972,8 +973,21 @@ export class PlazaScene {
   }
 
   private buildVehicles() {
-    // SS-100-X: 21,3 ft, blu notte, scoperta, bandierine sui parafanghi. Proporzioni, non un modello del veicolo.
-    buildOpenCar(this.ctx, this.car, { color: "#18213a", length: 21, wheelbase: 13, flags: true, seat: "#2a3550" });
+    // SS-100-X: prima la carrozzeria procedurale (proporzioni), poi quella costruita in Blender (public/models), che la
+    // sostituisce appena caricata. Bandierine, parabrezza, cornice, specchietto e strapuntini restano della scena.
+    const body = new TransformNode("carrozzeria procedurale", this.scene);
+    body.parent = this.car;
+    buildOpenCar(this.ctx, body, { color: "#18213a", length: 21, wheelbase: 13, flags: false, seat: "#2a3550" });
+    buildOpenCar(this.ctx, this.car, { color: "#18213a", length: 21, wheelbase: 13, flags: true, flagsOnly: true, seat: "#2a3550" });
+    void loadCarModel(this.scene, this.car, `${import.meta.env.BASE_URL}models/ss100x`)
+      .then((meshes) => {
+        for (const m of meshes) {
+          this.shadows.addShadowCaster(m);
+          m.receiveShadows = true;
+        }
+        body.dispose(false, false);
+      })
+      .catch((e: unknown) => console.warn("SS-100-X da Blender non caricata, resta quella procedurale:", e));
     // Auto di scorta, con agenti in piedi sulle pedane (schema).
     buildOpenCar(this.ctx, this.followCar, { color: "#202326", length: 20, runningBoards: true, seat: "#3a3a3a" });
     const agentMat = this.mat("abito agenti", "#2f3238", 0.85);

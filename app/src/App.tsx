@@ -16,6 +16,7 @@ import {
   DEFAULT_ENV,
   GOVERNOR_POSTURES,
   PRESET_COMMISSION,
+  PRESET_COMMISSION_LATE,
   PRESET_DALTEX,
   PRESET_FENCE,
   PRESET_FOLIAGE,
@@ -667,6 +668,9 @@ export function App() {
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className="border-rule min-h-11 border px-3 text-sm" onClick={() => loadPreset(PRESET_COMMISSION)}>
                 Commissione
+              </button>
+              <button type="button" className="border-rule min-h-11 border px-3 text-sm" onClick={() => loadPreset(PRESET_COMMISSION_LATE)}>
+                Commissione, mancato a Z257
               </button>
               <button type="button" className="border-rule min-h-11 border px-3 text-sm" onClick={() => loadPreset(PRESET_FOLIAGE)}>
                 Chioma

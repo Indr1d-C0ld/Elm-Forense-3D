@@ -1095,6 +1095,22 @@ export const PRESET_COMMISSION: Thesis = {
   ],
 };
 
+/**
+ * Variante della tesi della Commissione: il colpo mancato arriva sul cordolo di Tague a Z257 invece che a Z255.
+ * Con il segno nel punto documentato (cordolo sud di Main, 23 ft 4 in dal sottopasso) il volo dura ~0,29 s e,
+ * con l'impatto a Z255, fra lo sparo di Z210 e quello del colpo mancato restano 2,25 s, sotto i 2,3 s minimi.
+ * Due fotogrammi dopo l'intervallo è 2,36 s. Il Rapporto Warren non dice quale colpo mancò né quando.
+ */
+export const PRESET_COMMISSION_LATE: Thesis = {
+  name: "Commissione, mancato a Z257",
+  note: "Come la tesi della Commissione, ma il colpo sul cordolo di Tague arriva a Z257: con il cordolo nel punto documentato l'otturatore fra il primo e il secondo sparo torna sopra 2,3 s.",
+  shots: [
+    { id: "c1", frame: 210, shooter: "finestra", aim: "dorso", libero: { s: 280, y: 80, z: 12 } },
+    { id: "c2", frame: 257, shooter: "finestra", aim: "cordolo", libero: { s: 280, y: 80, z: 12 } },
+    { id: "c3", frame: 313, shooter: "finestra", aim: "capo", libero: { s: 280, y: 80, z: 12 } },
+  ],
+};
+
 export const PRESET_FOLIAGE: Thesis = {
   name: "Primo colpo in chioma",
   note: "Z166 cade dove il rilievo dice che la chioma copre il dorso. Z223 e Z313 restano sulla finestra.",

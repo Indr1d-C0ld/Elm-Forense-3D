@@ -101,9 +101,13 @@ export function extrudeProfile(name: string, pts: [number, number][], width: num
 export function buildOpenCar(
   ctx: PropCtx,
   parent: TransformNode,
-  opts: { color: string; length: number; wheelbase?: number; flags?: boolean; runningBoards?: boolean; seat: string },
+  opts: { color: string; length: number; wheelbase?: number; flags?: boolean; flagsOnly?: boolean; runningBoards?: boolean; seat: string },
 ) {
   const { scene } = ctx;
+  if (opts.flagsOnly) {
+    buildFlags(ctx, parent, opts.length / 2, 6.67, 3.45);
+    return;
+  }
   const L = opts.length;
   const W = 6.67;
   const wb = opts.wheelbase ?? L - 6.9;
@@ -214,21 +218,7 @@ export function buildOpenCar(
     cap.parent = parent;
     cast(ctx, t);
   }
-  if (opts.flags) {
-    // Bandierine sui parafanghi anteriori.
-    const pole = ctx.mat("asta", "#c9c9c9", 0.3, 1);
-    const flagMats = [ctx.mat("bandiera1", "#a3322f", 0.9), ctx.mat("bandiera2", "#2f3d73", 0.9)];
-    [W / 2 - 0.4, -W / 2 + 0.4].forEach((z, i) => {
-      const p = MeshBuilder.CreateCylinder("asta", { diameter: 0.06, height: 1.6 }, scene);
-      p.position = new Vector3(half - 1.0, belt + 0.8, z);
-      p.material = pole;
-      p.parent = parent;
-      const f = MeshBuilder.CreatePlane("bandiera", { width: 1.0, height: 0.65, sideOrientation: Mesh.DOUBLESIDE }, scene);
-      f.position = new Vector3(half - 1.55, belt + 1.3, z);
-      f.material = flagMats[i]!;
-      f.parent = parent;
-    });
-  }
+  if (opts.flags) buildFlags(ctx, parent, half, W, belt);
   if (opts.runningBoards) {
     for (const z of [W / 2 + 0.45, -W / 2 - 0.45]) {
       const rb = MeshBuilder.CreateBox("pedana", { width: cabin + 1, depth: 0.9, height: 0.15 }, scene);
@@ -238,6 +228,23 @@ export function buildOpenCar(
     }
   }
   cast(ctx, lower, hood, deck, ...sides);
+}
+
+/** Bandierine sui parafanghi anteriori. */
+function buildFlags(ctx: PropCtx, parent: TransformNode, half: number, W: number, belt: number) {
+  const { scene } = ctx;
+  const pole = ctx.mat("asta", "#c9c9c9", 0.3, 1);
+  const flagMats = [ctx.mat("bandiera1", "#a3322f", 0.9), ctx.mat("bandiera2", "#2f3d73", 0.9)];
+  [W / 2 - 0.4, -W / 2 + 0.4].forEach((z, i) => {
+    const p = MeshBuilder.CreateCylinder("asta", { diameter: 0.06, height: 1.6 }, scene);
+    p.position = new Vector3(half - 1.0, belt + 0.8, z);
+    p.material = pole;
+    p.parent = parent;
+    const f = MeshBuilder.CreatePlane("bandiera", { width: 1.0, height: 0.65, sideOrientation: Mesh.DOUBLESIDE }, scene);
+    f.position = new Vector3(half - 1.55, belt + 1.3, z);
+    f.material = flagMats[i]!;
+    f.parent = parent;
+  });
 }
 
 /** Motocicletta della scorta con agente seduto (schema). */
