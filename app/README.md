@@ -89,13 +89,28 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 
 - **Luce**: sole calcolato per l'ora scelta, ombre a cascata, luce ambientale ricavata dal cielo (sonda cubica che illumina i materiali PBR), occlusione ambientale (SSAO2), tone mapping ACES.
 - **Corteo**: auto scoperte costruite in codice da un profilo laterale estruso. Hanno cofano, baule, fiancate e abitacolo aperto con sedili, cromature, fari, ruote con coppe; la presidenziale ha le bandierine sui parafanghi, la scorta ha le pedane con gli agenti in piedi. Le moto della scorta hanno ruote, serbatoio, parabrezza e agente con casco. Sono proporzioni, non modelli dei veicoli reali.
-- **Deposito**: facciata in mattoni con le finestre per piano, marcapiani in pietra, cornicione e struttura dell'insegna sul tetto, senza marchio.
-- **Contesto**: corsie tratteggiate su Elm, alberi di contorno, pubblico lungo i marciapiedi di Elm e Houston (istanze con colori variati, posizioni schematiche, nessuna figura nominata).
+- **Piazza da OpenStreetMap**: sagome e altezze degli edifici, strade intorno alla piazza (Houston, Main, Commerce, Elm a est di Houston, Record, Pacific), prati del parco, piazzali dietro la staccionata, pergole, vasche lungo Houston e staccionata vengono da OSM (© OpenStreetMap contributors, ODbL). `scripts/osm-plaza.py` li porta nel sistema del banco con la stessa posa della curva di Elm: l'angolo sud-est del deposito sta sulla volata e la corda di Elm ha la rotta di 212,5°. Con questa posa l'asse di Elm in OSM cade sulla curva del banco con uno scarto medio di 1,2 ft (massimo 1,9 ft). Restano solo gli edifici che esistevano nel 1963: deposito, Dal-Tex e il suo isolato, County Records, Criminal Courts, Old Red Courthouse, Purse Building. Mancano il museo dell'Olocausto, l'Hyatt, il tribunale Allen (1966), il memoriale (1970) e il centro visitatori del deposito. Old Red non ha un'altezza in OSM: il corpo principale è uno schema a 80 ft, senza torre.
+- **Materiali**: texture fotografiche CC0 di [Poly Haven](https://polyhaven.com) (asfalto, mattoni rossi e chiari, arenaria, marciapiede, prato, sterrato, tetto in ghiaia, cemento), a 1k con mappa normale e AO/rugosità/metallo, in `public/tex`. Le facciate sono disegnate in un canvas: mattone o pietra con una finestra per campata (10 ft) e per piano. Sono finestre generiche, non i serramenti veri di ogni edificio.
+- **Deposito**: sagoma OSM con le finestre dei sette piani, pile di scatoloni dietro la finestra e struttura dell'insegna sul tetto, senza marchio.
+- **Contesto**: corsie tratteggiate su Elm, alberi di contorno, pubblico lungo i marciapiedi di Elm e lungo Houston fra Main ed Elm, ai lati della carreggiata OSM (istanze con colori variati, posizioni schematiche, nessuna figura nominata).
 - **Cartello «Stemmons Freeway»**: non è posizionato a occhio. Sta sulla linea dalla posizione della cinepresa all'auto e ha la larghezza e la quota che coprono l'auto proprio fra Z210 e Z225, l'intervallo in cui la vista di Zapruder risulta occultata. Vale come posizione calibrata, non come rilievo.
 
 Gli alberi e il pubblico aggiunti stanno solo dove non tagliano le linee di vista usate dal banco (finestra–auto, staccionata–auto, cinepresa–auto). Così ciò che si vede non contraddice il calcolo dell'occlusione, che considera soltanto la quercia.
 
-Elm resta un rettilineo: il modello misura tutto lungo l'asse delle stazioni del 1964, e curvare solo la grafica scollerebbe traiettorie e corpi dalla strada disegnata.
+La piazza di OSM serve solo alla scena. Il calcolo usa ancora le ostruzioni e le quote del banco: la scatola del deposito (78 × 58 ft), lo schema del Dal-Tex, il profilo del terreno di `terrain.ts`. A est di Houston la scena tiene il suolo in piano, mentre `terrainZ` continuerebbe la pendenza di Elm.
+
+Messi sulla piazza vera, alcuni punti del banco non cadono dove dovrebbero:
+
+| Punto del banco | Dove cade sulla piazza OSM |
+|---|---|
+| Staccionata (`searchKnoll`: 98 ft dalla testa a Z313, 43 ft dalla linea di Zapruder) | dentro la pergola di Bryan, 21,8 ft davanti alla staccionata OSM e 62 ft a est del suo angolo; la quota della volata (1,7 ft) è 2,3 ft sotto la superficie del poggio |
+| Postazione Dal-Tex (schema, s −90, y 8) | 32 ft fuori dalla sagoma del Dal-Tex |
+| Cordolo di Main (s 420, y −20) | 7,3 ft dall'asse di Main, cioè in carreggiata (Main è larga ~48 ft) |
+| Tague (s 460, y −70) | 13 ft dall'asse di Commerce |
+
+La camera «Staccionata» tiene l'occhio ad almeno 5 ft dal suolo e quindi guarda da sotto la pergola. La posizione di sparo non cambia.
+
+![La piazza da OpenStreetMap con le texture di Poly Haven, Z313](docs/piazza-osm.png)
 
 Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader.
 
@@ -105,7 +120,7 @@ Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` us
 - **Prima persona**: WASD, Q/E, mouse catturato; si cammina con la gravità oppure si vola.
 - **Finestra 6° piano** e **Mirino 4×**: dalla volata.
 - **Zapruder**: dal piedistallo, in telefoto.
-- **Staccionata**: dal punto della staccionata usato dalle tesi.
+- **Staccionata**: dal punto della staccionata usato dalle tesi (l'occhio ad almeno 5 ft dal suolo).
 - **Dietro l'auto**: camera solidale all'auto.
 - **Segui il proiettile**: da usare al rallentatore 1/20× o 1/100×.
 

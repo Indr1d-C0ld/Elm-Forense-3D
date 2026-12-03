@@ -12,6 +12,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 - **Scena 3D esplorabile** (Babylon.js): prima persona con collisioni, orbita libera e camere sui punti di vista documentati (finestra del sesto piano, mirino 4×, Zapruder, staccionata, dietro l'auto, testimoni, segui il proiettile). Sole calcolato per Dallas all'ora dell'evento, ombre a cascata, PBR, profondità di campo, modalità «pellicola 1963».
 - **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964, e l'auto segue la curva vera di Elm Street presa da OpenStreetMap e posata sul rilievo.
+- **Piazza reale nella scena**: edifici del 1963, strade, prati, pergole, vasche e staccionata da OpenStreetMap, con texture fotografiche CC0 di Poly Haven.
 - **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
 - **Esplora qualunque postazione**: una griglia di punti di sparo, con ostacoli degli edifici, valutata per compatibilità con le ferite e i reperti.
@@ -70,7 +71,8 @@ I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&f
 - [Deposizione di Robert A. Frazier, FBI](https://www.jfk-assassination.net/russ/testimony/frazr2.htm), udienze della Commissione Warren, vol. V
 - [The Henry Ford, 1961 Lincoln Continental Presidential Limousine (SS-100-X)](https://www.thehenryford.org/collections/explore/artifact/375708)
 
-- Tracciato di Elm Street: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
+- Tracciato di Elm Street, edifici e strade della piazza: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
+- Texture: [Poly Haven](https://polyhaven.com), CC0
 
 L'elenco completo, valore per valore, è nel registro dei reperti (`app/src/forense/evidence.ts`) e nella scheda «Valutazione» dell'applicazione.
 

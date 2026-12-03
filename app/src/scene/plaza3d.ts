@@ -1,6 +1,6 @@
 /**
- * Dealey Plaza in 3D con Babylon.js, costruita solo dai numeri del banco
- * (rilievo FBI 1964 e misure pubblicate). Nessun asset del gioco del 2004.
+ * Dealey Plaza in 3D con Babylon.js: i punti del calcolo vengono dal banco (rilievo FBI 1964 e misure
+ * pubblicate), edifici e strade da OpenStreetMap (city.ts). Nessun asset del gioco del 2004.
  *
  * Unità: piedi. Sistema del banco (s, y, z): s lungo Elm dalla stazione C,
  * y verso il knoll (nord-nord-ovest), z in alto. Quel sistema, visto dall'alto,
@@ -52,7 +52,6 @@ import {
   carToWorld,
   curbPoint,
   dorsoPoint,
-  footprintOf,
   station,
   type Environment,
   type Plaza,
@@ -113,7 +112,8 @@ export interface LensState {
 }
 
 const W = (v: Vec) => new Vector3(v.s, v.z, -v.y);
-import { STREET_HALF, smooth, terrainZ } from "@/forense/terrain";
+import { STREET_HALF, terrainZ } from "@/forense/terrain";
+import { CityMaterials, buildCity, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
 export { terrainZ };
 
@@ -288,7 +288,7 @@ export class PlazaScene {
       const p = hit.pickedPoint;
       let model: Vec = { s: p.x, y: -p.z, z: p.y };
       const name = hit.pickedMesh?.name ?? "";
-      if (name === "terreno" || name === "Elm" || name === "Houston" || name === "Main" || name === "marciapiede" || name === "mappa acustica") {
+      if (name === "terreno" || name === "Elm" || name === "strada" || name === "marciapiede" || name === "mappa acustica") {
         model = { ...model, z: model.z + 4.5 };
       } else {
         // facciata o tetto: mezzo piede dentro la superficie (finestra) o sopra il tetto
@@ -476,7 +476,9 @@ export class PlazaScene {
       this.free.position = W(this.witnessView);
       this.free.setTarget(target);
     } else if (mode === "staccionata") {
-      this.free.position = W(p.fence.pos).add(new Vector3(0, 0.2, 0));
+      // il punto del banco può stare sotto la superficie del poggio: l'occhio resta almeno a 5 ft dal suolo
+      const f = p.fence.pos;
+      this.free.position = W({ ...f, z: Math.max(f.z + 0.2, terrainZ(f.s, f.y, p.overpassS) + 5) });
       this.free.setTarget(target);
     }
   }
@@ -539,6 +541,7 @@ export class PlazaScene {
   }
 
   private matCache = new Map<string, PBRMaterial>();
+  private cityMats: CityMaterials | null = null;
 
   private mat(name: string, color: string, rough = 0.9, metal = 0): PBRMaterial {
     const key = `${name}|${color}|${rough}|${metal}`;
@@ -603,7 +606,7 @@ export class PlazaScene {
   // -------------------------------------------------------------- statico
 
   private clearStatic() {
-    const cached = new Set(this.matCache.values());
+    const cached = new Set([...this.matCache.values(), ...(this.cityMats?.all() ?? [])]);
     const mats = new Set<NonNullable<AbstractMesh["material"]>>();
     for (const child of this.static_.getChildMeshes()) {
       this.shadows.removeShadowCaster(child);
@@ -660,29 +663,11 @@ export class PlazaScene {
     const { plaza, env } = st;
     const over = plaza.overpassS;
 
-    // Terreno a griglia, quota da terrainZ.
-    const S0 = -260;
-    const S1 = 640;
-    const Y0 = -220;
-    const Y1 = 240;
-    const ground = MeshBuilder.CreateGround("terreno", { width: S1 - S0, height: Y1 - Y0, subdivisions: 225, updatable: true }, scene);
-    ground.position = new Vector3((S0 + S1) / 2, 0, -(Y0 + Y1) / 2);
-    const pos = ground.getVerticesData(VertexBuffer.PositionKind)!;
-    for (let i = 0; i < pos.length; i += 3) {
-      const s = pos[i]! + ground.position.x;
-      const y = -(pos[i + 2]! + ground.position.z);
-      pos[i + 1] = terrainZ(s, y, over) - 0.05;
-    }
-    ground.updateVerticesData(VertexBuffer.PositionKind, pos);
-    const normals: number[] = [];
-    VertexData.ComputeNormals(pos, ground.getIndices()!, normals);
-    ground.updateVerticesData(VertexBuffer.NormalKind, normals);
-    ground.refreshBoundingInfo();
-    const grass = this.mat("prato", "#6f7a45", 1);
-    grass.albedoTexture = this.noiseTexture("erba", "#7a8550", 40, 256, 90);
-    grass.albedoColor = Color3.White();
-    ground.material = grass;
-    this.add(ground, { shadow: false, collide: true });
+    // Quota del suolo nella scena: a est di Houston il centro è in piano (terrainZ continuerebbe la pendenza di Elm).
+    const groundZ = (s: number, y: number) => terrainZ(Math.max(s, -46), y, over);
+    // Piazza da OpenStreetMap: terreno, strade intorno, edifici del 1963, pergole, vasche, staccionata.
+    this.cityMats ??= new CityMaterials(scene);
+    const city = buildCity({ scene, W, z: groundZ, add: (m, o) => this.add(m, o) }, this.cityMats, { tsbdId: 727595366, muzzle: plaza.muzzle });
 
     // Strade: nastri che seguono il terreno.
     const asphalt = this.mat("asfalto", "#4b4a47", 0.95);
@@ -722,10 +707,7 @@ export class PlazaScene {
     // Elm segue la curva vera (OpenStreetMap posata sul rilievo); l'asse della strada è la retta y = 0 spostata come la corsia.
     const elm = (s: number, y: number) => onElm(s, y, curveOn);
     ribbon("Elm", line(-70, over + 150, 120).map((s) => { const q = elm(s, 0); return [q.s, q.y] as [number, number]; }), STREET_HALF);
-    ribbon("Houston", line(-160, 200, 20).map((y) => [-46, y] as [number, number]), 18);
-    // Main: dall'incrocio con Houston verso il sottopasso, convergendo verso Elm (schema).
     const elmAtOver = curveOn ? elmAtChord(over).y : 0;
-    ribbon("Main", line(-46, over + 120).map((s) => [s, -150 + (85 + elmAtOver) * smooth(-46, over, s)] as [number, number]), 22);
 
     // Cordoli e marciapiedi lungo Elm.
     const curbMat = this.mat("cemento", "#b9b2a4", 0.85);
@@ -742,52 +724,23 @@ export class PlazaScene {
       }
     }
 
-    // Texas School Book Depository: impronta dal banco, angolo SE sulla volata.
-    const foot = footprintOf(plaza.muzzle);
-    const baseZ = terrainZ(foot.s0, foot.y0, over) - 1;
-    const tsbdH = 74;
-    const tsbd = MeshBuilder.CreateBox("deposito", { width: foot.s1 - foot.s0, depth: foot.y1 - foot.y0, height: tsbdH }, scene);
-    tsbd.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH / 2 });
-    const brick = this.mat("mattone", "#9a5b3c", 0.9);
-    brick.albedoTexture = this.facadeTexture("facciataTSBD", "#94563a", 7, 9);
-    brick.albedoColor = Color3.White();
-    tsbd.material = brick;
-    this.add(tsbd, { collide: true });
-    // La finestra del sesto piano è segnata dal marcatore della volata; la facciata ha già le aperture nella texture.
-    // Pile di scatoloni dietro la finestra (lo "sniper's nest" è un fatto documentato, qui è uno schema).
+    // Deposito: la sagoma viene da OSM (angolo SE sulla volata). Pile di scatoloni dietro la finestra
+    // (lo "sniper's nest" è un fatto documentato, qui è uno schema).
     const boxMat = this.mat("cartone", "#a88a5c", 0.95);
-    for (let i = 0; i < 6; i++) {
-      const b = MeshBuilder.CreateBox("scatola", { size: 1.4 }, scene);
-      b.position = W({ s: plaza.muzzle.s + 2 + (i % 3) * 1.5, y: foot.y0 + 3 + Math.floor(i / 3) * 1.5, z: plaza.muzzle.z - 2.6 });
-      b.material = boxMat;
-      this.add(b);
+    const tb = city.tsbd;
+    if (tb) {
+      for (let i = 0; i < 6; i++) {
+        const b = MeshBuilder.CreateBox("scatola", { size: 1.4 }, scene);
+        const a = 2 + (i % 3) * 1.5;
+        const n = 2.5 + Math.floor(i / 3) * 1.5;
+        b.position = W({ s: plaza.muzzle.s + tb.along[0] * a + tb.inward[0] * n, y: plaza.muzzle.y + tb.along[1] * a + tb.inward[1] * n, z: plaza.muzzle.z - 2.6 });
+        b.rotation.y = Math.atan2(tb.along[1], tb.along[0]);
+        b.material = boxMat;
+        this.add(b);
+      }
     }
 
-    // Dal-Tex: schema spostabile.
-    const dal = MeshBuilder.CreateBox("daltex", { width: 40, depth: 36, height: 78 }, scene);
-    const dalBase = terrainZ(env.daltexS, env.daltexY, over) - 1;
-    dal.position = W({ s: env.daltexS + 2, y: env.daltexY + 10, z: dalBase + 39 });
-    const dalMat = this.mat("daltexMat", "#b49a78", 0.9);
-    dalMat.albedoTexture = this.facadeTexture("facciataDT", "#ad9473", 7, 6);
-    dalMat.albedoColor = Color3.White();
-    dal.material = dalMat;
-    this.add(dal, { collide: true });
-
-    // Edifici di contorno, schematici.
-    const ctxMat = this.mat("contesto", "#a8a093", 0.95);
-    ctxMat.albedoTexture = this.facadeTexture("facciataCtx", "#a39b8d", 6, 8);
-    ctxMat.albedoColor = Color3.White();
-    const block = (name: string, s: number, y: number, ws: number, wy: number, h: number) => {
-      const m = MeshBuilder.CreateBox(name, { width: ws, depth: wy, height: h }, scene);
-      m.position = W({ s, y, z: terrainZ(s, y, over) - 1 + h / 2 });
-      m.material = ctxMat;
-      return this.add(m, { collide: true });
-    };
-    block("County Records", -110, -60, 60, 70, 90);
-    block("Criminal Courts", -110, -170, 60, 90, 80);
-    block("Annesso", 60, 140, 90, 70, 60);
-
-    // Pergola e piedistallo di Zapruder.
+    // Piedistallo di Zapruder.
     const conc = this.mat("pergola", "#d8d1c2", 0.8);
     const cam = plaza.camera.pos;
     const gCam = terrainZ(cam.s, cam.y, over);
@@ -796,28 +749,7 @@ export class PlazaScene {
     ped.position = W({ s: cam.s, y: cam.y, z: gCam + pedH / 2 });
     ped.material = conc;
     this.add(ped, { collide: true });
-    for (let i = 0; i < 8; i++) {
-      const col = MeshBuilder.CreateCylinder("colonna", { diameter: 1.6, height: 14 }, scene);
-      const s = cam.s - 40 - i * 6;
-      const y = cam.y + 6 + i * 3;
-      col.position = W({ s, y, z: terrainZ(s, y, over) + 7 });
-      col.material = conc;
-      this.add(col, { collide: true });
-    }
-
-    // Staccionata: tratto parallelo a Elm che passa per il punto del banco, poi piega verso il sottopasso.
-    const fenceMat = this.mat("legno", "#8e7a5c", 0.95);
     const f = plaza.fence.pos;
-    const fencePts: [number, number][] = [];
-    for (let s = f.s - 60; s <= Math.min(over - 30, f.s + 120); s += 2) fencePts.push([s, f.y + (s - f.s) * -0.12]);
-    for (const [s, y] of fencePts) {
-      const z = terrainZ(s, y, over);
-      const p = MeshBuilder.CreateBox("asse", { width: 1.8, depth: 0.15, height: 5 }, scene);
-      p.position = W({ s, y, z: z + 2.5 });
-      p.rotation.y = Math.atan(0.12);
-      p.material = fenceMat;
-      this.add(p, { collide: true });
-    }
 
     // Sottopasso ferroviario.
     const deckZ = terrainZ(over, 0, over) + 18;
@@ -887,32 +819,24 @@ export class PlazaScene {
       }
     }
 
-    // Deposito: cornicione, marcapiani in pietra chiara, struttura dell'insegna sul tetto (senza marchio).
-    const stone = this.mat("pietra", "#d9cdb4", 0.85);
-    const fw = foot.s1 - foot.s0;
-    const fd = foot.y1 - foot.y0;
-    const corn = MeshBuilder.CreateBox("cornicione", { width: fw + 1.6, depth: fd + 1.6, height: 2.2 }, scene);
-    corn.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH + 1.1 });
-    corn.material = stone;
-    this.add(corn, { collide: true });
-    for (const zf of [baseZ + 12, baseZ + 14]) {
-      const band = MeshBuilder.CreateBox("marcapiano", { width: fw + 0.6, depth: fd + 0.6, height: 1.1 }, scene);
-      band.position = W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: zf });
-      band.material = stone;
-      this.add(band, { collide: true });
+    // Struttura dell'insegna sul tetto del deposito (senza marchio), parallela alla facciata sud.
+    if (tb) {
+      const steel = this.mat("acciaio", "#3a3d40", 0.5, 0.8);
+      const signBase = tb.base + tb.h + 0.6;
+      const psi = Math.atan2(tb.along[1], tb.along[0]);
+      const at = (a: number, n: number) => ({ s: tb.corner[0] + tb.along[0] * a + tb.inward[0] * n, y: tb.corner[1] + tb.along[1] * a + tb.inward[1] * n });
+      for (let i = 0; i < 5; i++) {
+        const col = MeshBuilder.CreateBox("traliccio", { width: 0.6, depth: 0.6, height: 14 }, scene);
+        col.position = W({ ...at(22 + i * 12, 45), z: signBase + 7 });
+        col.material = steel;
+        this.add(col);
+      }
+      const board = MeshBuilder.CreateBox("insegna", { width: 54, depth: 0.8, height: 9 }, scene);
+      board.position = W({ ...at(46, 45), z: signBase + 12 });
+      board.rotation.y = psi;
+      board.material = this.mat("insegna", "#d8cf9e", 0.6);
+      this.add(board);
     }
-    const steel = this.mat("acciaio", "#3a3d40", 0.5, 0.8);
-    const signBase = baseZ + tsbdH + 2.2;
-    for (let i = 0; i < 5; i++) {
-      const col = MeshBuilder.CreateBox("traliccio", { width: 0.6, depth: 0.6, height: 14 }, scene);
-      col.position = W({ s: foot.s0 + 12 + i * 12, y: foot.y0 + fd * 0.55, z: signBase + 7 });
-      col.material = steel;
-      this.add(col);
-    }
-    const board = MeshBuilder.CreateBox("insegna", { width: 54, depth: 0.8, height: 9 }, scene);
-    board.position = W({ s: foot.s0 + 36, y: foot.y0 + fd * 0.55, z: signBase + 12 });
-    board.material = this.mat("insegna", "#d8cf9e", 0.6);
-    this.add(board);
 
     // Alberi di contorno: solo dove non tagliano linee di vista usate dal banco
     // (prato sud fra Elm e Main, e angolo nord-ovest del deposito).
@@ -921,8 +845,8 @@ export class PlazaScene {
     const treeSpots: [number, number][] = [];
     for (let s0 = 10; s0 <= 330; s0 += 40) treeSpots.push([s0 + tr() * 14, -62 - tr() * 40]);
     for (let s0 = 30; s0 <= 300; s0 += 70) treeSpots.push([s0 + tr() * 20, -40 - tr() * 6]);
-    treeSpots.push([70, 95], [88, 120], [-10, 105]);
-    treeSpots.forEach(([ss, yy], i) => {
+    treeSpots.push([70, 95], [88, 120], [-10, 135]);
+    treeSpots.filter(([ss, yy]) => !city.inside(ss, yy)).forEach(([ss, yy], i) => {
       const at = W({ s: ss, y: yy, z: terrainZ(ss, yy, over) });
       buildTree(this.ctx, this.static_, at, 26 + tr() * 12, 31 + i * 7);
     });
@@ -938,9 +862,25 @@ export class PlazaScene {
     };
     for (let ss = 20; ss < 300; ss += 2.2) if (cr() > 0.35) placeElm(ss + cr(), -(STREET_HALF + 5 + cr() * 4));
     for (let ss = 60; ss < 135; ss += 2.4) if (cr() > 0.4) placeElm(ss + cr(), STREET_HALF + 7 + cr() * 3);
-    for (let yy = -140; yy < -28; yy += 2.2) {
-      if (cr() > 0.3) place(-68 - cr() * 3, yy + cr());
-      if (cr() > 0.4) place(-24 + cr() * 3, yy + cr());
+    // Houston fra Main ed Elm, ai due lati della carreggiata OSM (50 ft).
+    const hou = houstonPolyline();
+    for (let i = 0; i + 1 < hou.length; i++) {
+      const [sa, ya] = hou[i]!;
+      const [sb, yb] = hou[i + 1]!;
+      const L = Math.hypot(sb - sa, yb - ya);
+      if (L < 0.5) continue;
+      const ns = -(yb - ya) / L;
+      const ny = (sb - sa) / L;
+      for (let t = 0; t < L; t += 2.2) {
+        const s0 = sa + ((sb - sa) * t) / L;
+        const y0 = ya + ((yb - ya) * t) / L;
+        if (y0 > -75 || y0 < -235) continue;
+        for (const side of [1, -1]) {
+          if (cr() < 0.35) continue;
+          const off = side * (31 + cr() * 3);
+          place(s0 + ns * off, y0 + ny * off);
+        }
+      }
     }
     buildCrowd(this.ctx, this.static_, crowd);
 
@@ -1002,8 +942,8 @@ export class PlazaScene {
     marker("Main", { s: env.tagueS, y: env.tagueY, z: env.tagueZ }, "#c9c2b4");
 
     this.addLabel("Finestra SE, 6° piano", () => W(plaza.muzzle).add(new Vector3(0, 2, 0)), "brass");
-    this.addLabel("Deposito (TSBD)", () => W({ s: (foot.s0 + foot.s1) / 2, y: (foot.y0 + foot.y1) / 2, z: baseZ + tsbdH + 4 }));
-    this.addLabel("Dal-Tex · schema", () => W({ s: env.daltexS, y: env.daltexY + 10, z: dalBase + 82 }));
+    for (const l of city.labels) this.addLabel(l.text, () => W(l.at), l.text === "Deposito (TSBD)" ? "" : "mute");
+    this.addLabel("Dal-Tex · postazione (schema)", () => W({ s: env.daltexS, y: env.daltexY, z: env.daltexZ + 3 }), "mute");
     this.addLabel("Zapruder", () => W(cam).add(new Vector3(0, 2, 0)));
     this.addLabel("Staccionata", () => W(f).add(new Vector3(0, 3, 0)));
     this.addLabel("Quercia", () => W(crown.center).add(new Vector3(0, crown.r + 2, 0)));
