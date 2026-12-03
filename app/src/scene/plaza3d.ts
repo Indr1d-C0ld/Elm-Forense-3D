@@ -300,6 +300,14 @@ export class PlazaScene {
         if (this.state) this.setState(this.state);
       })
       .catch((e: unknown) => console.warn("Persone da Blender non caricate, restano le figure semplici:", e));
+    void loadPeople(`${import.meta.env.BASE_URL}models/veicoli`)
+      .then((assets) => {
+        this.vehicles = new People(this.scene, this.shadows, assets);
+        this.dressVehicles();
+        this.lastStaticKey = "";
+        if (this.state) this.setState(this.state);
+      })
+      .catch((e: unknown) => console.warn("Veicoli e alberi da Blender non caricati, restano quelli semplici:", e));
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
@@ -575,6 +583,9 @@ export class PlazaScene {
   private cityMats: CityMaterials | null = null;
   /** persone da Blender (public/models/persone): null finché non sono caricate */
   private people: People | null = null;
+  /** auto di scorta, moto e alberi da Blender (public/models/veicoli) */
+  private vehicles: People | null = null;
+  private followBody: TransformNode | null = null;
   private agentNodes: AbstractMesh[] = [];
   private dress = new Map<string, { head: TransformNode; legs: TransformNode[]; hands: TransformNode[] }>();
 
@@ -641,7 +652,7 @@ export class PlazaScene {
   // -------------------------------------------------------------- statico
 
   private clearStatic() {
-    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? [])]);
+    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? []), ...(this.vehicles?.materials() ?? [])]);
     const mats = new Set<NonNullable<AbstractMesh["material"]>>();
     for (const child of this.static_.getChildMeshes()) {
       this.shadows.removeShadowCaster(child);
@@ -871,10 +882,16 @@ export class PlazaScene {
     for (let s0 = 10; s0 <= 330; s0 += 40) treeSpots.push([s0 + tr() * 14, -62 - tr() * 40]);
     for (let s0 = 30; s0 <= 300; s0 += 70) treeSpots.push([s0 + tr() * 20, -40 - tr() * 6]);
     treeSpots.push([70, 95], [88, 120], [-10, 135]);
+    const forest: Record<string, Matrix[]> = { "albero A": [], "albero B": [] };
     treeSpots.filter(([ss, yy]) => !city.inside(ss, yy)).forEach(([ss, yy], i) => {
       const at = W({ s: ss, y: yy, z: terrainZ(ss, yy, over) });
-      buildTree(this.ctx, this.static_, at, 26 + tr() * 12, 31 + i * 7);
+      const h = 26 + tr() * 12;
+      if (this.vehicles) {
+        const k = h / 30;
+        forest[i % 2 ? "albero B" : "albero A"]!.push(Matrix.Compose(new Vector3(k, k, k), Quaternion.RotationAxis(Vector3.Up(), tr() * Math.PI * 2), at));
+      } else buildTree(this.ctx, this.static_, at, h, 31 + i * 7);
     });
+    if (this.vehicles) for (const [kind, ms] of Object.entries(forest)) this.vehicles.thin(kind, this.static_, ms);
 
     // Pubblico lungo i marciapiedi (posizioni schematiche, nessuna figura nominata).
     const crowd: { p: Vector3; face: Vector3 }[] = [];
@@ -1039,10 +1056,12 @@ export class PlazaScene {
         body.dispose(false, false);
       })
       .catch((e: unknown) => console.warn("SS-100-X da Blender non caricata, resta quella procedurale:", e));
-    // Auto di scorta, con agenti in piedi sulle pedane (schema).
-    buildOpenCar(this.ctx, this.followCar, { color: "#202326", length: 20, runningBoards: true, seat: "#3a3a3a" });
+    // Auto di scorta, con agenti in piedi sulle pedane (schema); la carrozzeria da Blender la sostituisce appena caricata.
+    this.followBody = new TransformNode("auto di scorta procedurale", this.scene);
+    this.followBody.parent = this.followCar;
+    buildOpenCar(this.ctx, this.followBody, { color: "#202326", length: 20, runningBoards: true, seat: "#3a3a3a" });
     const agentMat = this.mat("abito agenti", "#2f3238", 0.85);
-    [[2.5, 4.1], [-1.5, 4.1], [2.5, -4.1], [-1.5, -4.1]].forEach(([x, z], i) => {
+    [[1.8, 3.55], [-3.2, 3.55], [1.8, -3.55], [-3.2, -3.55]].forEach(([x, z], i) => {
       const f = figureMesh(this.ctx, `agente in piedi ${i}`);
       f.material = agentMat;
       f.position = new Vector3(x!, 1.35, z!);
@@ -1211,6 +1230,19 @@ export class PlazaScene {
     const axis = Vector3.Cross(up, dir);
     const ang = Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(up, dir))));
     this.headMarks.nose.rotationQuaternion = axis.length() < 1e-6 ? Quaternion.Identity() : Quaternion.RotationAxis(axis.normalize(), ang);
+  }
+
+  /** Auto di scorta e moto da Blender al posto di quelle procedurali. */
+  private dressVehicles() {
+    const V = this.vehicles;
+    if (!V) return;
+    this.followBody?.dispose(false, false);
+    this.followBody = null;
+    V.instance("scorta", this.followCar, {}, "auto di scorta");
+    for (const b of this.bikes) {
+      for (const c of b.getChildren()) c.dispose(false, false);
+      V.instance("moto", b, {}, "moto della scorta");
+    }
   }
 
   /** Teste, polpacci con scarpe e mani sugli occupanti; agenti in piedi sull'auto di scorta. */

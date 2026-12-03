@@ -99,9 +99,13 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 
   ![Persone costruite in Blender (anteprima Workbench)](docs/persone-blender.png)
 
-  ![Il pubblico dal piedistallo di Zapruder, Z200](docs/pubblico-zapruder.png)
+  ![Pubblico, moto, auto di scorta e alberi dal piedistallo di Zapruder, Z200](docs/pubblico-zapruder.png)
 
   ![Gli occupanti vestiti, da dietro l'auto, Z150](docs/occupanti-dietro.png)
+
+- **Auto di scorta, moto e alberi da Blender**: `blender/veicoli.py` costruisce da zero l'auto di scorta (decappottabile del 1956 dei Servizi Segreti: pinne posteriori, paraurti a proiettile, parabrezza, sedili, pedane e maniglie per gli agenti in piedi), la moto della polizia con l'agente in sella e il casco bianco, e due alberi a chioma larga (tronco e rami con il modificatore Skin, chioma a grappoli con superficie mossa da rumore, tre verdi). Sono proporzioni generiche, non rilievi dei veicoli reali. Gli alberi sono istanze sottili scalate sull'altezza di ogni posto; la quercia davanti al deposito resta quella tarata sulla sfera di calcolo della chioma. Finché i file non arrivano restano i modelli procedurali.
+
+  ![Auto di scorta, moto e alberi costruiti in Blender (anteprima Workbench)](docs/veicoli-blender.png)
 
 - **Corteo**: auto scoperte costruite in codice da un profilo laterale estruso. Hanno cofano, baule, fiancate e abitacolo aperto con sedili, cromature, fari, ruote con coppe; la presidenziale ha le bandierine sui parafanghi, la scorta ha le pedane con gli agenti in piedi. Le moto della scorta hanno ruote, serbatoio, parabrezza e agente con casco. Sono proporzioni, non modelli dei veicoli reali.
 - **Piazza da OpenStreetMap**: sagome e altezze degli edifici, strade intorno alla piazza (Houston, Main, Commerce, Elm a est di Houston, Record, Pacific), prati del parco, piazzali dietro la staccionata, pergole, vasche lungo Houston e staccionata vengono da OSM (© OpenStreetMap contributors, ODbL). `scripts/osm-plaza.py` li porta nel sistema del banco con la stessa posa della curva di Elm: l'angolo sud-est del deposito sta sulla volata e la corda di Elm ha la rotta di 212,5°. Con questa posa l'asse di Elm in OSM cade sulla curva del banco con uno scarto medio di 1,2 ft (massimo 1,9 ft). Restano solo gli edifici che esistevano nel 1963: deposito, Dal-Tex e il suo isolato, County Records, Criminal Courts, Old Red Courthouse, Purse Building. Mancano il museo dell'Olocausto, l'Hyatt, il tribunale Allen (1966), il memoriale (1970) e il centro visitatori del deposito. Old Red non ha un'altezza in OSM: il corpo principale è uno schema a 80 ft, senza torre.
