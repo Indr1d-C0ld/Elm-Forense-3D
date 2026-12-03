@@ -632,6 +632,28 @@ Nessuna variante produce una ferita tangente.
 
 Link di verifica: `?tab=postazioni&esplora=1` (worker) oppure `esplora=sync` (thread principale, griglia a 25 ft).
 
+## Ferita al collo come ingresso (Perry)
+
+`throatEntryAnalysis` in `src/forense/analysis.ts`, pulsante nella scheda della postura del Governatore.
+
+**Fonti**:
+- [Conferenza stampa di Parkland](https://22november1963.org.uk/jfk-assassination-documents/parkland-hospital-press-conference), 22 novembre 1963. Perry descrisse la piccola ferita «quasi sulla linea mediana», «sotto il pomo d'Adamo», come un ingresso: il proiettile «sembrava venirgli contro».
+- [Deposizione di Perry](https://www.jfk-assassination.net/russ/testimony/perry_m1.htm), Commissione Warren, vol. III. Ferita di ~5 mm, circa circolare, bordi «puliti». Dal solo aspetto non poteva dire se fosse un ingresso o un'uscita: «poteva essere l'una o l'altra».
+
+**Analisi**: per ogni postazione frontale e per ogni fotogramma fra Z190 e Z225, la linea di tiro fino alla gola (linea mediana, ~2 in sotto la ferita al dorso; schema) è libera, oppure incontra prima il parabrezza (che non fu forato), la cornice cromata o un altro occupante?
+
+| Postazione | Provenienza nel sistema dell'auto | Linea di tiro |
+|---|---|---|
+| Staccionata (punto del banco) | da 34–49° a destra, ~2° dall'alto | libera in tutti i fotogrammi |
+| Sottopasso, sopra Elm | da 10–17° a destra, quasi orizzontale | libera |
+| Sottopasso, sopra la corsia sud | da 5–11° a destra | attraversa il parabrezza a Z190–Z195, poi libera |
+
+**Lettura**:
+- Geometricamente un colpo da davanti può raggiungere la gola senza ostacoli, sia dalla staccionata sia dal sottopasso. Il sottopasso, con Elm in discesa, è all'altezza dell'auto.
+- La geometria però non basta. Con un ingresso alla gola mancherebbe un'uscita corrispondente, e il referto non trovò proiettili nel corpo; inoltre il referto descrive la ferita al dorso come ingresso.
+- La retta dalla ferita al dorso alla gola, prolungata in avanti, scende di ~20° e incontra il torace del Governatore: è il tragitto del colpo al dorso della Commissione.
+- Il banco non simula un proiettile che si ferma nel collo: segnala solo se la linea è libera.
+
 ## Testimoni e acustica
 
 `src/forense/acoustics.ts`, scheda «Testimoni e acustica». Per ogni colpo e ascoltatore calcola:

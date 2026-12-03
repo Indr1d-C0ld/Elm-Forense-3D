@@ -8,9 +8,10 @@
  *     testa → traccia; probabilità con la rosa dei frammenti (Rayleigh: P(θ ≥ x) = e^(−x²/2σ²)).
  *  3. Sensibilità: un parametro alla volta, punto medio d'impatto dei frammenti sul vetro.
  */
-import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
-import { capoCar as capoPoint, carToWorld, dirToCar, evaluateThesis, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
+import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, firstObstacleInCar, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
+import { ANCHORS, capoCar as capoPoint, carToWorld, dirToCar, dorsoCar, evaluateThesis, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
 import { buildingBoxes } from "./obstacles.ts";
+import { elmAtChord } from "./elmcurve.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, entryMismatchDeg, sprayAxis } from "./head.ts";
 import { terrainZ } from "./terrain.ts";
 
@@ -432,4 +433,64 @@ export function directionBudget(shot: ShotResult, env: Environment, tp: Terminal
     gapDeg: gap,
     levers,
   };
+}
+
+// ------------------------------------------------------------------ ferita al collo come ingresso (Perry)
+
+export interface ThroatShot {
+  frame: number;
+  /** linea libera fino alla gola, oppure primo ostacolo */
+  blockedBy: string | null;
+  /** direzione di provenienza nel sistema dell'auto: 0 = da dritto davanti, + = da destra; elevazione sopra l'orizzontale */
+  fromDeg: number;
+  elevDeg: number;
+}
+export interface ThroatRow {
+  shooter: string;
+  shots: ThroatShot[];
+}
+export interface ThroatAnalysis {
+  rows: ThroatRow[];
+  /** la retta dalla ferita al dorso alla gola, prolungata in avanti: dove va */
+  reverse: { elevDeg: number; fromDeg: number; hits: string | null };
+}
+
+/**
+ * Ipotesi di Perry (conferenza stampa del 22 novembre 1963): la piccola ferita alla gola, sulla linea mediana sotto il
+ * pomo d'Adamo, come ingresso di un colpo da davanti. Per ogni postazione frontale e fotogramma controlla se la linea
+ * di tiro arriva alla gola libera, o se prima attraversa il parabrezza (non forato), la cornice o un altro occupante.
+ * Gola: linea mediana, davanti alla base del collo, ~2 in sotto la ferita al dorso (schema dal tragitto del modello).
+ */
+export function throatEntryAnalysis(env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, frames: number[] = [190, 195, 200, 205, 210, 215, 220, 225]): ThroatAnalysis {
+  const plaza = plazaOf(env);
+  const over = plaza.overpassS;
+  const throatOf = (f: number): Vec => {
+    const d = dorsoCar(f, env);
+    return { s: d.s + 0.46, y: d.y - (env.jfkMidlineLeftFt ?? 0), z: d.z - 0.18 };
+  };
+  const shooters: { name: string; pos: Vec }[] = [
+    { name: "staccionata (punto del banco)", pos: plaza.fence.pos },
+    { name: "sottopasso, sopra Elm", pos: { s: over, y: elmAtChord(over).y, z: -over * ANCHORS.tanGrade + 25 } },
+    { name: "sottopasso, sopra la corsia sud", pos: { s: over, y: elmAtChord(over).y - 40, z: -over * ANCHORS.tanGrade + 25 } },
+  ];
+  const rows: ThroatRow[] = shooters.map((sh) => ({
+    shooter: sh.name,
+    shots: frames.map((f) => {
+      const throat = throatOf(f);
+      const from = worldToCar(f, env, sh.pos);
+      const v = sub(throat, from);
+      const L = len(v);
+      const stop = { s: throat.s - (v.s / L) * 0.08, y: throat.y - (v.y / L) * 0.08, z: throat.z - (v.z / L) * 0.08 };
+      const hit = firstObstacleInCar(f, env, from, stop, "Posteriore destro (JFK)", tp);
+      return { frame: f, blockedBy: hit?.what ?? null, fromDeg: deg(Math.atan2(-v.y, -v.s)), elevDeg: deg(Math.asin(-v.z / L)) };
+    }),
+  }));
+  // Retta inversa: dalla ferita al dorso alla gola e oltre, in avanti.
+  const f0 = 210;
+  const back = dorsoCar(f0, env);
+  const th = throatOf(f0);
+  const dv = norm(sub(th, back));
+  const far = { s: th.s + dv.s * 12, y: th.y + dv.y * 12, z: th.z + dv.z * 12 };
+  const hit = firstObstacleInCar(f0, env, { s: th.s + dv.s * 0.1, y: th.y + dv.y * 0.1, z: th.z + dv.z * 0.1 }, far, "Posteriore destro (JFK)", tp);
+  return { rows, reverse: { elevDeg: deg(Math.asin(dv.z)), fromDeg: deg(Math.atan2(dv.y, dv.s)), hits: hit?.what ?? null } };
 }

@@ -1426,6 +1426,27 @@ export function shedFragments(
   };
 }
 
+/**
+ * Primo ostacolo lungo un segmento nel sistema dell'auto al fotogramma: un corpo (escluso l'occupante indicato),
+ * il parabrezza o la cornice cromata. Serve per le linee di tiro ipotetiche (per esempio un colpo da davanti).
+ */
+export function firstObstacleInCar(frame: number, env: Environment, a: Vec, b: Vec, skipOccupant: string, tp: TerminalParams = TERMINAL_DEFAULTS): { what: string; at: Vec } | null {
+  const parts = allParts(frame, env);
+  const g = carGlass(frame, env, tp);
+  const d = { s: b.s - a.s, y: b.y - a.y, z: b.z - a.z };
+  const L = Math.hypot(d.s, d.y, d.z) || 1;
+  let prev = { ...a };
+  for (let x = 0.02; x <= L; x += 0.02) {
+    const p = { s: a.s + (d.s * x) / L, y: a.y + (d.y * x) / L, z: a.z + (d.z * x) / L };
+    const m = mediumAt(p, parts, tp);
+    if (m && !m.part.occupant.startsWith(skipOccupant)) return { what: `${m.part.occupant} · ${m.part.part}`, at: p };
+    if (glassHit(prev, p, g)) return { what: "parabrezza", at: p };
+    if (chromeDist(p, g) < g.chromeR) return { what: "cornice cromata", at: p };
+    prev = p;
+  }
+  return null;
+}
+
 /** Punto di rottura, asse della rosa e volumi dei corpi per un colpo: base comune delle analisi sui frammenti. */
 export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS) {
   const parts = allParts(shot.frame, env);

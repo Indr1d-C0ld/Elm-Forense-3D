@@ -81,6 +81,15 @@ export const EVIDENCE: EvidenceItem[] = [
     use: "Variante 3 dell'ingresso nel capo, «lettura di Parkland»: grande ferita come uscita, a destra 50° dietro il piano frontale e 15° in alto; ingresso alla tempia sinistra, 55° davanti e 10° in alto (direzioni: schema).",
   },
   {
+    id: "throatperry",
+    title: "Ferita alla gola: per Perry un ingresso (22 novembre), poi «l'una o l'altra»",
+    what: "Conferenza stampa di Parkland, 22 novembre 1963: piccola ferita «quasi sulla linea mediana», «sotto il pomo d'Adamo»; «c'era una ferita d'ingresso nel collo», il proiettile «sembrava venirgli contro». Davanti alla Commissione (vol. III pp. 366–389): ferita di ~5 mm, circa circolare, bordi «puliti», né frastagliati né a stampo; dal solo aspetto non poteva dire se fosse ingresso o uscita, «poteva essere l'una o l'altra».",
+    status: "documentato",
+    source: "Trascrizione della conferenza stampa di Parkland; udienze della Commissione Warren, vol. III, deposizione di Malcolm Perry",
+    url: "https://www.jfk-assassination.net/russ/testimony/perry_m1.htm",
+    use: "Analisi «Ferita al collo come ingresso»: linee di tiro dalle postazioni frontali (staccionata, sottopasso) alla gola fra Z190 e Z225, con ostacoli (parabrezza, cornice, altri occupanti). Gola sulla linea mediana, ~2 in sotto la ferita al dorso (schema).",
+  },
+  {
     id: "backwound",
     title: "Ferita al dorso: 14 cm sotto la mastoide, 14 cm dall'acromion",
     what: "Referto d'autopsia: ferita ovale di 7 × 4 mm sul dorso superiore destro, appena sopra il margine superiore della scapola, a 14 cm dalla punta dell'acromion destro e 14 cm sotto la punta della mastoide destra. Uscita presunta nel collo anteriore basso, al livello del 3° e 4° anello tracheale; contusione dell'apice della pleura destra. Statura 72 ½ in.",

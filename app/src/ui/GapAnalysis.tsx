@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { backProject, directionBudget, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
+import { backProject, directionBudget, throatEntryAnalysis, type ThroatAnalysis, poseSearch, sensitivity, torsoSearch, type BackProjection, type DirectionBudget, type PoseSearch, type SensRow, type TorsoSearch } from "@/forense/analysis";
 import { deduceWrist, fragmentStats, thighBudget, thighStats, type ThighBudget, type ThighStats, type TerminalParams } from "@/forense/body";
 import { bounceSearch, type BounceSearch } from "@/forense/ricochet";
 import { SHED, otherShotSources, type OtherShotRow } from "@/forense/othershot";
@@ -247,6 +247,7 @@ export function TorsoAnalysis({
   const [thigh, setThigh] = useState<{ loss: number; st: ThighStats }[]>([]);
   const [busyT, setBusyT] = useState(false);
   const [tb, setTb] = useState<ThighBudget | null>(null);
+  const [throat, setThroat] = useState<ThroatAnalysis | null>(null);
   const runThigh = () => {
     if (!back) return;
     setBusyT(true);
@@ -315,6 +316,12 @@ export function TorsoAnalysis({
           {busyT ? "Monte Carlo…" : "Polso e coscia: Monte Carlo con la deformazione sull'osso"}
         </button>
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" className="border-ink min-h-9 border px-3" onClick={() => setThroat(throatEntryAnalysis(env, tp))}>
+          Ferita al collo come ingresso (Perry): linee di tiro da davanti
+        </button>
+      </div>
+      {throat && <ThroatCard a={throat} />}
       {tb && <ThighBudgetCard b={tb} />}
       {thigh.length > 0 && (
         <div className="mt-2 overflow-x-auto">
@@ -642,6 +649,50 @@ function ThighBudgetCard({ b }: { b: ThighBudget }) {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function ThroatCard({ a }: { a: ThroatAnalysis }) {
+  return (
+    <div className="mt-3 text-sm">
+      <p className="font-medium">Ferita al collo come ingresso</p>
+      <p className="text-mute mt-0.5 text-pretty">
+        Conferenza stampa del 22 novembre 1963: Perry descrisse la piccola ferita sotto il pomo d'Adamo, quasi sulla linea mediana, come un ingresso («sembrava
+        venirgli contro»); davanti alla Commissione disse che poteva essere l'una o l'altra cosa. Per ogni postazione frontale e fotogramma: la linea di tiro
+        fino alla gola è libera, oppure incontra prima il parabrezza (non forato), la cornice o un altro occupante?
+      </p>
+      <div className="mt-1 overflow-x-auto">
+        <table className="w-full min-w-[40rem] tabular-nums">
+          <thead className="text-mute text-left text-xs">
+            <tr>
+              <th className="py-1 font-normal">Postazione</th>
+              {a.rows[0]?.shots.map((s) => (
+                <th key={s.frame} className="font-normal">
+                  Z{s.frame}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {a.rows.map((r) => (
+              <tr key={r.shooter} className="border-rule border-t align-top">
+                <td className="py-1 pr-3">{r.shooter}</td>
+                {r.shots.map((s) => (
+                  <td key={s.frame} className={`pr-2 text-xs ${s.blockedBy ? "text-oxide" : ""}`} title={`da ${n(s.fromDeg, 0)}° ${s.fromDeg >= 0 ? "a destra" : "a sinistra"}, ${n(s.elevDeg, 0)}° dall'alto`}>
+                    {s.blockedBy ?? "libera"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-mute mt-1 text-xs text-pretty">
+        Passa il puntatore su una casella per la direzione. La geometria non basta: con un ingresso alla gola mancano un'uscita corrispondente e un proiettile
+        nel corpo, e il referto descrive la ferita al dorso come ingresso. La retta dalla ferita al dorso alla gola, prolungata, scende di {n(Math.abs(a.reverse.elevDeg), 0)}° e
+        incontra {a.reverse.hits ?? "nulla nell'auto"}.
+      </p>
     </div>
   );
 }
