@@ -58,7 +58,7 @@ export const WEAPONS: Weapon[] = [
     ammo: "7,65 × 53 mm, 154 gr blindato",
     why: "Il 22 novembre il fucile del sesto piano fu descritto a prima vista come un Mauser 7,65.",
     grains: 154, diameterIn: 0.313, lengthIn: 1.12, v0: 2723, bcG1: 0.34, twistIn: 11.02, semiauto: false, expands: false,
-    terminal: { grains: 154, caliberMm: 7.94, neckIn: 4, yawRateDegIn: 15, vFrag: 1400 },
+    terminal: { grains: 154, caliberMm: 7.94, yawDoubleIn: 1.45, nutationFt: 8.3, vFrag: 1400 },
     terminalNote: "Imbardata presa dal 7,62 mm M80, di traverso a circa 10 in di gelatina (Sturdivan): ipotesi.",
     stime: ["lunghezza"],
     source: "Scheda della cartuccia 7,65 × 53 mm: 830 m/s con canna da 589 mm, BC stimato dalle traiettorie.",
@@ -70,7 +70,7 @@ export const WEAPONS: Weapon[] = [
     ammo: ".30-06 M2 Ball, 152 gr blindato",
     why: "Fucile militare americano semiautomatico, venduto anche come residuato.",
     grains: 152, diameterIn: 0.308, lengthIn: 1.12, v0: 2805, bcG1: 0.387, twistIn: 10, semiauto: true, expands: false,
-    terminal: { grains: 152, caliberMm: 7.82, neckIn: 4, yawRateDegIn: 15, vFrag: 1400 },
+    terminal: { grains: 152, caliberMm: 7.82, yawDoubleIn: 1.45, nutationFt: 7.8, vFrag: 1400 },
     terminalNote: "Imbardata presa dal 7,62 mm M80, di traverso a circa 10 in di gelatina (Sturdivan): ipotesi.",
     stime: ["lunghezza"],
     source: "Scheda della cartuccia .30-06 (M2 Ball, 2805 ft/s, passo 10 in); BC 0,387 da Hatcher, citato di seconda mano.",
@@ -82,7 +82,7 @@ export const WEAPONS: Weapon[] = [
     ammo: ".30-30, 170 gr a punta molle",
     why: "Carabina da caccia comunissima negli Stati Uniti: palla lenta e pesante, che si espande.",
     grains: 170, diameterIn: 0.308, lengthIn: 1.0, v0: 2200, bcG1: 0.254, twistIn: 12, semiauto: false, expands: true,
-    terminal: { grains: 170, caliberMm: 7.82, neckIn: 4, yawRateDegIn: 12, vFrag: 1000 },
+    terminal: { grains: 170, caliberMm: 7.82, yawDoubleIn: 1.45, nutationFt: 7.5, vFrag: 1000 },
     terminalNote: "Un proiettile da caccia si deforma subito (Sturdivan): il banco non calcola l'espansione e sottostima la velocità persa.",
     stime: ["lunghezza", "passo"],
     source: "Scheda della cartuccia .30-30: 2200 ft/s con canna da 24 in; BC 0,254 dai cataloghi Remington e Federal.",
@@ -94,7 +94,7 @@ export const WEAPONS: Weapon[] = [
     ammo: "5,56 mm M193, 55 gr blindato",
     why: "Un AR-15 era sull'auto della scorta. Palla leggera e molto veloce, che si rompe facilmente.",
     grains: 55, diameterIn: 0.224, lengthIn: 0.74, v0: 3250, bcG1: 0.243, twistIn: 12, semiauto: true, expands: false,
-    terminal: { grains: 55, caliberMm: 5.69, neckIn: 1, yawRateDegIn: 30, vFrag: 1000 },
+    terminal: { grains: 55, caliberMm: 5.69, yawDoubleIn: 0.65, nutationFt: 7.8, vFrag: 1000 },
     terminalNote: "Imbarda quasi subito e si rompe sopra circa 1000 ft/s, anche nei tessuti molli (Sturdivan). Il banco calcola la rottura solo nell'osso.",
     stime: ["lunghezza"],
     source: "Scheda della cartuccia 5,56 × 45 mm: 3250 ft/s all'adozione del 1963, passo 12 in; BC 0,243 dai cataloghi.",
@@ -106,7 +106,7 @@ export const WEAPONS: Weapon[] = [
     ammo: ".221 Fireball, 50 gr a punta molle",
     why: "Pistola a colpo singolo in vendita dal 1963, citata in alcune ipotesi di un tiro dalla staccionata.",
     grains: 50, diameterIn: 0.224, lengthIn: 0.68, v0: 2650, bcG1: 0.2, twistIn: 12, semiauto: false, expands: true,
-    terminal: { grains: 50, caliberMm: 5.69, neckIn: 1, yawRateDegIn: 30, vFrag: 1000 },
+    terminal: { grains: 50, caliberMm: 5.69, yawDoubleIn: 0.65, nutationFt: 6.6, vFrag: 1000 },
     terminalNote: "Un proiettile da caccia si deforma subito (Sturdivan): il banco non calcola l'espansione e sottostima la velocità persa.",
     stime: ["BC", "lunghezza"],
     source: "Schede dell'arma e della cartuccia .221 Fireball: 2650 ft/s con canna da 10,75 in, passo 12 in.",
@@ -180,6 +180,15 @@ export function fitBc(v0: number, ft: number, v1: number, density = 1, sound = 1
     else hi = mid;
   }
   return (lo + hi) / 2;
+}
+
+/**
+ * Piedi percorsi in un'oscillazione completa dell'asse dopo una spinta (trottola libera): il passo di rigatura per il
+ * rapporto fra i momenti d'inerzia trasversale e assiale, presi da un cilindro omogeneo con le misure del proiettile.
+ */
+export function nutationFtOf(w: Pick<Weapon, "diameterIn" | "lengthIn" | "twistIn">): number {
+  const d2 = w.diameterIn ** 2;
+  return (w.twistIn * (d2 / 16 + w.lengthIn ** 2 / 12)) / (d2 / 8) / 12;
 }
 
 /** Fattore di stabilità giroscopica di Miller: sotto 1 il proiettile non è stabile, sopra 1,4 lo è con margine. */

@@ -409,6 +409,7 @@ export function rateThesis(
               dev: Math.max(0, 400 - sq.chestLoss) / 100,
               weight: 1,
               hard: false,
+              note: "quinta costola tarata sulle capre: 265 ft/s persi con una costola colpita (Olivier, 5 H 80); lo spessore della capra è dedotto",
             }),
           );
           c.push(

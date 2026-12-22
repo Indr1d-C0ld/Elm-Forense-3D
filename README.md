@@ -27,7 +27,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **Anche dal telefono**: un dito ruota o guarda intorno, due dita ingrandiscono, una leva sullo schermo fa camminare in prima persona.
 - **Leggera e adattabile**: si apre subito e scarica il motore 3D in sottofondo, disegna solo quando qualcosa cambia, ha tre livelli di grafica con scelta automatica.
 - **Modelli costruiti in Blender** da script Python (`app/blender/`): l'auto presidenziale SS-100-X sulle misure del banco (calandra, fasce bianche, portiere, sedili trapuntati), l'auto di scorta, le moto della polizia, gli alberi con il fogliame, i lampioni e le facciate. Pubblico, agenti, occupanti e fotografi sono figure umane generate con [MakeHuman/MPFB](https://static.makehumancommunity.org/mpfb.html) (risorse CC0): volti generici, nessuna persona reale è ritratta.
-- **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
+- **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto e la quinta costola del Governatore, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
 - **Esplora qualunque postazione**: una griglia di punti di sparo, con ostacoli degli edifici, valutata per compatibilità con le ferite e i reperti.
 - **Testimoni e acustica**: cono di Mach, echi sugli edifici, effetto di precedenza, ascolto in cuffia (HRTF) dal punto di ogni testimone, mappa acustica della piazza.
@@ -57,7 +57,7 @@ Con i valori predefiniti, la tesi della Commissione (tre colpi dalla finestra su
 
 - **la traccia di piombo sul parabrezza**: i frammenti simulati incrinano il vetro all'altezza giusta (13,4 in dall'alto contro 13,5), ma ~30 in più a destra del segno di Frazier, con qualunque misura plausibile del vetro;
 - **l'otturatore fra Z210 e Z255**: con il segno di Tague nel punto documentato (cordolo sud di Main, 23 ft 4 in dal sottopasso) il colpo mancato vola più a lungo, e fra i due spari restano 2,25 s contro un minimo di 2,3 s; con il colpo mancato a Z257 (variante selezionabile) l'intervallo è 2,36 s e l'indice 88;
-- **la ferita alla coscia del Governatore**: il percorso arriva nel punto documentato, ma a ~975 ft/s, contro i 118–138 ft/s compatibili con una puntura che si ferma subito dopo la pelle.
+- **la ferita alla coscia del Governatore**: il percorso arriva nel punto documentato, ma a ~1000 ft/s, contro i 118–138 ft/s compatibili con una puntura che si ferma subito dopo la pelle.
 
 ## Avvio in locale
 

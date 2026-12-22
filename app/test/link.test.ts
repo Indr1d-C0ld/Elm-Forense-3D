@@ -57,7 +57,7 @@ test("link: misure con punti impossibili rifiutate, le tesi restano", () => {
 test("link: il calcolo finisce anche con valori estremi", () => {
   const t0 = performance.now();
   for (const e of [{ v0: 100 }, { v0: 10000 }, { fps: 1 }, { hRef: -1e5 }, { pressureInHg: -100 }, { windMph: 1e5 }, { tempF: -1e5 }, { foliageScale: 10 }]) {
-    const s = decodeShare(raw({ e, t: { neckIn: 0, yawRateDegIn: 1e5, vStop: 0, tissueRho: 0 } }))!;
+    const s = decodeShare(raw({ e, t: { yawStartDeg: 1e5, yawDoubleIn: 0, nutationFt: 0, vStop: 0, tissueRho: 0 } }))!;
     const r = evaluateThesis(s.thesisA, s.env, plazaOf(s.env));
     for (const shot of r.shots) traceBodies(shot, s.env, s.terminal);
   }

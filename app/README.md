@@ -309,9 +309,12 @@ La scheda «Balistica» studia un colpo alla volta, scelto fra quelli delle due 
 | Ballistic Research Laboratory, 200 ft (Simmons, 3 H 443) | ~2000 ft/s | 1912 ft/s |
 | Collo simulato: gelatina, cavallo, capra (5 H 77) | esce a 1772–1798 ft/s | 1785 ft/s |
 | Polso, tiro diretto (5 H 81–82) | esce a 1776 ft/s | 1754 ft/s |
-| 38 cm di gelatina (Sturdivan, 1 HSCA 393–395) | quasi nessuna imbardata | 96°: **non torna** |
+| Torace di capra con una costola colpita (5 H 80) | da 1929 a 1664 ft/s | 1665 ft/s, è la taratura |
+| Come esce dalla capra (5 H 80) | di traverso o in rotazione | a 62°, fino a 145° nel primo piede |
+| 38 cm di gelatina, Carcano (Sturdivan, 1 HSCA 393–395) | quasi nessuna imbardata | 10°, è la taratura |
+| Gelatina, 7,62 mm M80 (Sturdivan, 1 HSCA 393–395) | di traverso a circa 10 in | a 10 in, è la taratura |
 
-Le misure di velocità non vanno d'accordo fra loro: nessun coefficiente le spiega tutte. L'ultima riga è un difetto noto del modello terminale, che fa cominciare l'imbardata troppo presto: nei passaggi lunghi il proiettile può perdere più velocità del dovuto.
+Le misure di velocità non vanno d'accordo fra loro: nessun coefficiente le spiega tutte. Fino alla 0.8.0 il proiettile del Carcano usciva dalla gelatina girato di 96°: vedi «Imbardata tarata sulla gelatina».
 
 **Dati senza fonte primaria.** Il passo di rigatura del Carcano (8,47 in) viene da fonti di collezionisti; velocità e coefficienti delle altre armi da cataloghi e schede delle cartucce. La scheda li elenca con la fonte e segna quelli ipotizzati.
 
@@ -324,7 +327,7 @@ Le misure di velocità non vanno d'accordo fra loro: nessun coefficiente le spie
 Il percorso viene trasformato nel riferimento dell'auto: i corpi restano fermi al fotogramma d'impatto e la direzione tiene conto della velocità dell'auto. Dal primo ingresso in un corpo il proiettile vola a passi di 0,02 ft con un modello terminale (`src/forense/body.ts`):
 
 - **Velocità**: dv/dx = −ρ·Cd·A/(2m)·v, con ρ dei tessuti (1,06 g/cm³) o dell'osso (1,9). L'osso è la teca cranica (0,25 in per lato) e il polso.
-- **Imbardata**: dopo 7 in di tessuto il proiettile comincia a girarsi (12°/in) fino a 90°; il Cd passa da 0,25 (stabile) a 1,1 (di traverso) con sin². L'imbardata resta anche fuori dal corpo, quindi un colpo che ha già attraversato un corpo entra nel successivo di traverso e frena molto di più.
+- **Imbardata**: nel tessuto cresce in proporzione a sin(imbardata), cioè piano finché il proiettile è dritto e in fretta quando si gira; in aria, dopo un corpo, il proiettile ondeggia. Il Cd passa da 0,25 (stabile) a 1,1 (di traverso) con sin². Vedi «Imbardata tarata sulla gelatina».
 - **Arresto**: sotto 120 ft/s si ferma nel tessuto. Per perforare la pelle serve un'energia per area presentata di 19,1 J/cm² (1,95 kgf·m/cm², DiMaio e Copeland 1982: un .38 da 113 grani perfora a 58 m/s). Per questo proiettile vuol dire ~118 ft/s di punta o di base e ~284 ft/s di traverso; per i frammenti vale la stessa densità d'energia, con la loro massa e area.
 - **Energia ceduta** in ogni parte.
 - **Frammentazione**: osso attraversato sopra 1500 ft/s viene segnalato come "frammentazione probabile". I frammenti non sono simulati.
@@ -771,19 +774,19 @@ Dal Rapporto Warren (cap. III):
 - **Prove dell'esercito**: un proiettile intatto perde ~400 ft/s nel torace del Governatore. Gli esperti conclusero che il proiettile imbardava già fra i due uomini e perse di più.
 
 Nel modello:
-- **Imbardata in aria** (12°/ft dopo l'uscita da un corpo): all'ingresso nel Governatore il proiettile è a ~21°, coerente con il foro allungato della giacca (5/8 × 1/4 in, stima ~20°). La perdita di velocità nel torace sale da 284 a **378 ft/s**, vicino ai 400 documentati.
+- **Imbardata fra i due uomini**: il proiettile esce dal collo a ~3° e ondeggia; all'ingresso nel Governatore è a ~11°. Il foro allungato della giacca (5/8 × 1/4 in) ne suggerisce ~20. Nel torace tocca la quinta costola e perde **388 ft/s** (prove: ~400): vedi «La quinta costola del Governatore».
 - **Cosce**: sono ora separate e non ruotano con il busto.
-- **Polso**: la sua posizione non è documentata, quindi è **dedotta**. Sta sul tragitto dopo l'uscita dal torace, nel primo punto raggiungibile dalla spalla destra (≤ 2 ft) sopra le cosce. Il risultato è 1,15 ft dalla spalla, plausibile. Il proiettile lo attraversa da ~1390 a ~1120 ft/s.
+- **Polso**: la sua posizione non è documentata, quindi è **dedotta**. Sta sul tragitto dopo l'uscita dal torace, nel primo punto raggiungibile dalla spalla destra (≤ 2 ft) sopra le cosce. Il risultato è 1,15 ft dalla spalla, plausibile. Il proiettile lo attraversa di traverso (~91°), da ~1385 a ~1000 ft/s.
 - **Percorso dopo il polso, prima**: con le cosce in avanti e orizzontali il proiettile passava ~3 in sopra e ~5 in a destra della coscia sinistra nel punto documentato. Poi attraversava lo schienale del sedile anteriore, che il volo ignorava, e finiva nell'addome e nella coscia dell'agente seduto davanti. Nessun reperto descrive un colpo all'agente.
 - **Percorso dopo il polso, ora**:
   - **Postura delle gambe e deviazione sul polso, dedotte** (`deduceLegs`, chiamata da `deduceWrist`). È la combinazione più vicina a «gambe in avanti e orizzontali, nessuna deviazione» per cui il proiettile entra prima nella coscia sinistra 5–6 in sopra il ginocchio.
     - Le cosce ruotano verso destra sulle anche e le ginocchia possono salire: il poco spazio per le gambe è documentato.
     - La deviazione sull'osso è pesata con la dispersione che il modello già dà a un proiettile che imbarda (~16° a 1σ al polso).
-    - Risultato per la tesi A: gambe 2° a destra, ginocchia alzate di 10°, deviazione di ~25° sull'osso del polso (13° a sinistra, 21° in basso, 1,5σ). Ingresso nella coscia 4,5 in sopra il ginocchio. Il ginocchio preme ~3 in nell'imbottitura dello schienale anteriore.
-    - Per la tesi B (Z223) il risultato è quasi uguale.
+    - Risultato per la tesi A: gambe 10° a destra, ginocchia alzate di 6°, deviazione di ~18° sull'osso del polso (14° a sinistra, 11° in basso, 1,1σ). Ingresso nella coscia 4,5 in sopra il ginocchio. Il ginocchio preme ~6,5 in nell'imbottitura dello schienale anteriore.
+    - Per la tesi B (Z223) servono gambe 2° a destra, ginocchia alzate di 16° e una deviazione di ~22° (2σ).
   - **Schienale del sedile anteriore**: ora è materiale per il proiettile intero (imbottitura, molle e telaio, con la densità del tessuto: schema). I frammenti continuano a usarlo come punto d'arrivo.
   - **Esito**: polso → coscia sinistra → schienale anteriore. L'agente non viene più colpito.
-- **Coscia sinistra, velocità**: resta il problema aperto. Il proiettile entra nella coscia a ~975 ft/s e la attraversa (esce a ~800 ft/s), mentre la ferita documentata è da bassa velocità, con il proiettile fermato dopo la pelle. Nel Monte Carlo la zona documentata della coscia è colpita nel ~21% dei casi, l'arresto superficiale mai. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Il criterio "Coscia sinistra: fermato a poca profondità" la segna fuori fascia.
+- **Coscia sinistra, velocità**: resta il problema aperto. Il proiettile entra nella coscia a ~1000 ft/s e la attraversa (esce a ~850 ft/s), mentre la ferita documentata è da bassa velocità, con il proiettile fermato dopo la pelle. Nel Monte Carlo la zona documentata della coscia è colpita nel ~23% dei casi, l'arresto superficiale mai. È la parte della sequenza a proiettile unico che il modello **non** ricostruisce. Il criterio "Coscia sinistra: fermato a poca profondità" la segna fuori fascia.
 
 ### Velocità d'ingresso nella coscia
 
@@ -794,15 +797,64 @@ Nel modello:
 - **Soglia della pelle corretta**: prima era 200 ft/s per qualunque proiettile e orientamento. Ora è un'energia per area presentata di 19,1 J/cm², misurata da DiMaio e Copeland (1982) su arti umani con un .38 da 113 grani (58 m/s).
   - Con questa soglia la ferita documentata (perfora la pelle e si ferma entro 1,5 in) è compatibile con un ingresso di **118–138 ft/s di base** o 118–133 di punta. Di traverso resta impossibile: per perforare la pelle servono 284 ft/s, ma sopra 182 non si ferma entro 1,5 in.
   - I frammenti usano la stessa densità d'energia: un frammento da 1 grano ha bisogno di ~540 ft/s, perché più leggero.
-- **Velocità del modello**: nel percorso medio della tesi A il proiettile entra nella coscia a ~975 ft/s, cioè 7 volte il massimo compatibile.
+- **Velocità del modello**: nel percorso medio della tesi A il proiettile entra nella coscia a ~1000 ft/s, cioè 7 volte il massimo compatibile.
 
 | Che cosa servirebbe | Valore necessario | Nel modello | Prezzo |
 |---|---|---|---|
-| Più energia persa nel polso | 99% dell'energia d'ingresso | 50% | deformazione forte, contro un proiettile di 158,6 grani poco appiattito |
+| Più energia persa nel polso | 99% dell'energia d'ingresso | 48% | deformazione forte, contro un proiettile di 158,6 grani poco appiattito |
 | Più velocità persa nel torace | ~1580 ft/s | ~390 ft/s | le prove dell'esercito danno ~400, «di più» se imbarda |
-| Tessuto della coscia più resistente | ~340–400 MPa | 1 MPa | valori da osso o materiali rigidi |
+| Tessuto della coscia più resistente | ~360 MPa | 1 MPa | valori da osso o materiali rigidi |
 
-**Lettura**: la correzione della soglia della pelle è fisica e documentata e apre la finestra. La velocità però non si corregge senza contraddire un altro reperto: il proiettile della barella, le prove nel torace o la natura del tessuto. È il punto in cui la sequenza a proiettile unico del modello non si chiude, e resta segnato fuori fascia nel criterio «Coscia sinistra: fermato a poca profondità». Gli indici restano 85 e 77.
+**Lettura**: la correzione della soglia della pelle è fisica e documentata e apre la finestra. La velocità però non si corregge senza contraddire un altro reperto: il proiettile della barella, le prove nel torace o la natura del tessuto. È il punto in cui la sequenza a proiettile unico del modello non si chiude, e resta segnato fuori fascia nel criterio «Coscia sinistra: fermato a poca profondità».
+
+## Imbardata tarata sulla gelatina
+
+Fino alla 0.8.0 il proiettile cominciava a girarsi dopo 7 in di tessuto, a 12° per pollice, e in aria continuava a 12° per piede. Così dopo 38 cm di gelatina era a 96°, mentre nelle prove di Sturdivan (1 HSCA 385–423) il proiettile del Carcano li attraversa quasi dritto. Dalla 0.8.1 la legge è un'altra (`yawInTissue` e `yawInAir` in `src/forense/body.ts`):
+
+- **Nel tessuto**: dθ/dx = k·sin θ. Il momento che gira il proiettile è nullo di punta e di base e massimo di traverso. Una piccola imbardata raddoppia ogni 4,5 in per il Carcano, 1,45 in per il 7,62 mm M80 e 0,65 in per il 5,56 mm. Non dipende dalla velocità, come disse Sturdivan.
+- **In aria, dopo un corpo**: il proiettile conserva la spinta ricevuta e si comporta come una trottola libera. L'asse ondeggia, un'oscillazione completa ogni 9,6 ft per il Carcano (dal passo di rigatura e dalle misure del proiettile); se la spinta è forte si capovolge.
+- **All'arrivo**: 1° sul primo corpo. Sturdivan parla di imbardata molto bassa, «forse meno di un grado», a circa 100 m.
+
+![Quanto si gira il proiettile nella gelatina: prima, ora e nelle prove](docs/imbardata-gelatina.png)
+
+I due valori del Carcano (1° e 4,5 in) non si separano con la sola gelatina: 0,5° con 3,5 in e 1,5° con 5,5 in danno la stessa uscita. Con tutte e tre le coppie gli indici sono gli stessi.
+
+Con la sola gelatina il torace del Governatore frenava troppo poco: 169 ft/s contro i ~400 stimati dalle prove. La vecchia imbardata, troppo rapida, compensava una cosa che al modello mancava: la costola.
+
+## La quinta costola del Governatore
+
+Il proiettile seguì la quinta costola e ne asportò ~10 cm (deposizione del dottor Shaw). Dalla 0.8.1 il torace del Governatore ha questo contatto (`yawAfterRib` in `src/forense/body.ts`):
+
+- **Dove**: dopo 1,5 in di torace (`ribAtIn`). È un'ipotesi: Shaw colloca il tratto asportato fra la linea ascellare media e quella anteriore.
+- **Che cosa fa**: un urto con l'osso, come al polso, e una spinta che gira il proiettile di 41° (`ribYawDeg`). Secondo Shaw l'osso è spugnoso e resiste poco: per questo lungo la costola il banco non aggiunge resistenza. La velocità si perde perché il proiettile si gira.
+- **Taratura**: la spinta è l'unico numero scelto. Riproduce la prova di Edgewood sulle capre, con una costola colpita: da 1929 a 1664 ft/s (Olivier, 5 H 80).
+- **Controllo indipendente**: Olivier vide sullo schermo, dietro la capra, un'impronta lunga quasi come il proiettile, cioè di traverso. Nel banco esce a 62° e nel primo piede arriva a 145°. Questo non è entrato nella taratura.
+- **Rottura**: la costola non rompe il proiettile, come nelle prove. Al polso arriva a 1386 ft/s, sotto la soglia di rottura (1500), quindi resta intero, come quello della barella.
+
+**Il punto debole**: nessuna fonte dà lo spessore della capra. Il Rapporto Warren (p. 107) porta i 265 ft/s misurati a ~400 per il Governatore «considerando la sua corporatura», cioè 1,5 volte. Lo stesso rapporto, sui 6,2 in del torace nel banco, dà 4,1 in. Quindi i 388 ft/s del Governatore sono vicini ai 400 in parte per costruzione, e non sono una conferma. Con altri valori, ritarando ogni volta la spinta sulla capra:
+
+| Capra | Contatto nel Governatore | Spinta | Persi nel suo torace | Coscia | Indice tre colpi / Z257 / staccionata |
+|---|---|---|---|---|---|
+| 3,5 in | 1,5 in | 53° | 429 ft/s | 985 ft/s | 85 / 88 / 78 |
+| **4,1 in** | **1,5 in** | **41°** | **388 ft/s** | **998 ft/s** | **85 / 88 / 78** |
+| 5 in | 1,5 in | 31° | 338 ft/s | 1040 ft/s | 84 / 88 / 78 |
+| 6 in | 1,5 in | 23° | 291 ft/s | 1107 ft/s | 84 / 87 / 78 |
+| 4,1 in | 0,75 in | 36° | 397 ft/s | 990 ft/s | 85 / 88 / 78 |
+| 4,1 in | 2,5 in | 53° | 380 ft/s | 1011 ft/s | 85 / 88 / 78 |
+
+**I tre passaggi**:
+
+| | 0.8.0 | Solo gelatina | 0.8.1: gelatina e costola | Documentato |
+|---|---|---|---|---|
+| Carcano dopo 38 cm di gelatina | 96° | 10° | **10°** | quasi dritto |
+| Ingresso nel dorso del Governatore | 25° | 11° | **11°** | ~20° dal foro della giacca (stima) |
+| Velocità persa nel suo torace | 357 ft/s | 169 ft/s | **388 ft/s** | ~400 ft/s (stima) |
+| Uscita dal torace | 1417 ft/s | 1605 ft/s | **1386 ft/s** | 1100–1300 ft/s (stima di Sturdivan) |
+| Ingresso nel polso | 90° | 34° | **91°** | molto imbardato (Olivier) |
+| Ingresso nella coscia sinistra | 1025 ft/s | 1357 ft/s | **998 ft/s** | 118–138 ft/s |
+| Indice, tre colpi / mancato a Z257 / staccionata | 85 / 88 / 78 | 83 / 86 / 78 | **85 / 88 / 78** | |
+
+**Lettura**: gli indici tornano quelli di prima, ma ora il modello rispetta insieme la gelatina e le capre. La ferita alla coscia resta il punto che non si chiude. Nella tesi B il proiettile percorre solo 2,6 in di torace e ne perde 145 ft/s: il criterio resta fuori fascia. Le altre costole, del Governatore e degli altri occupanti, non ci sono, perché nessun reperto le dice colpite.
 
 ## Deformazione sull'osso
 
@@ -814,21 +866,21 @@ Risultati (tesi Commissione, Z210):
 
 | Energia assorbita sul polso | Velocità all'uscita dal polso | Coscia nella zona | Ingresso lento |
 |---|---|---|---|
-| 15% | ~1110 ft/s | 3–7% | 0% |
-| 40% | ~940 ft/s | 3–7% | 0% |
-| 80% | ~550 ft/s | 3–7% | 0% |
-| 90% | ~390 ft/s | 3–7% | 1–5% |
+| 15% | ~1000 ft/s | ~23% | 0% |
+| 40% | ~780 ft/s | ~23% | 0% |
+| 80% | ~300 ft/s | ~24% | 0,3% |
+| 90% | si ferma nel polso | ~17% | 0% |
 
-Nessuna variante produce una ferita tangente.
+La velocità è quella del percorso medio. Le ferite tangenti sono al massimo lo 0,3% dei casi.
 
-**Lettura**: dentro il modello, la ferita lenta alla coscia richiede che il polso assorba ~90% dell'energia (~600 ft·lb). Questo implica un proiettile fortemente deformato. Il proiettile trovato sulla barella pesava invece 158,6 grani su 160–161 ed era meno appiattito di quello delle prove (Rapporto Warren, cap. III). Qui modello e reperti non si conciliano. Cosa resta fuori dal modello: forma e orientamento reali del polso e della coscia, proiettile che entra nella coscia di base, dinamica reale della frattura.
+**Lettura**: dentro il modello la ferita lenta alla coscia non compare quasi mai, nemmeno quando l'osso assorbe l'80% dell'energia. Fra attraversare il polso ancora veloce e fermarsi lì dentro il margine è strettissimo: per arrivare alla coscia sotto i 138 ft/s il polso dovrebbe assorbire in tutto il 99% dell'energia. Questo implica un proiettile fortemente deformato. Il proiettile trovato sulla barella pesava invece 158,6 grani su 160–161 ed era meno appiattito di quello delle prove (Rapporto Warren, cap. III). Qui modello e reperti non si conciliano. Cosa resta fuori dal modello: forma e orientamento reali del polso e della coscia, proiettile che entra nella coscia di base, dinamica reale della frattura.
 
 ## Ingresso di base e resistenza del tessuto
 
-- **Resistenza del tessuto** (termine di Poncelet): nei tessuti e nell'osso, oltre alla resistenza che cresce con il quadrato della velocità, c'è ora una resistenza propria del mezzo, a = σ·A/m. Il valore è 1 MPa per i tessuti molli e 6 volte tanto per l'osso, con l'area presentata che cresce di traverso. A bassa velocità è il termine che domina. Il Cd stabile è stato ritarato a 0,25: l'uscita dal collo è 1776 ft/s (documentato 1772–1779). La perdita nel torace del Governatore sale a ~390 ft/s (prove: ~400).
+- **Resistenza del tessuto** (termine di Poncelet): nei tessuti e nell'osso, oltre alla resistenza che cresce con il quadrato della velocità, c'è ora una resistenza propria del mezzo, a = σ·A/m. Il valore è 1 MPa per i tessuti molli e 6 volte tanto per l'osso, con l'area presentata che cresce di traverso. A bassa velocità è il termine che domina. Il Cd stabile è stato ritarato a 0,25: l'uscita dal collo è 1776 ft/s (documentato 1772–1779). La perdita nel torace del Governatore saliva allora a ~390 ft/s; con l'imbardata tarata sulla gelatina e la quinta costola è 388 (prove: ~400).
 - **Orientamento**: il proiettile può continuare a ruotare oltre il traverso fino ad avanzare di base (Cd di base 0,9).
 - **Velocità d'ingresso per fermarsi entro 1,5 in nel tessuto molle**: ~135 ft/s di punta, ~180 di traverso, ~140 di base. L'ingresso di base **non** aiuta: una base piatta frena meno di un proiettile di traverso.
-- **Coscia sinistra**: l'esito documentato è "fermato dopo la pelle", contato come arresto entro 1,5 in. Nel Monte Carlo polso → coscia non compare mai, per nessuna quota d'energia assorbita dal polso (fino al 97%). Quando colpisce la coscia, il proiettile arriva spesso di base (25–70%), ma troppo veloce. Quelli rallentati dal polso si fermano prima. Con la soglia della pelle precedente (200 ft/s fissi, una stima) la finestra fra "perfora la pelle" e "si ferma entro 1,5 in" era vuota. Con la soglia per energia e area (vedi «Velocità d'ingresso nella coscia») si apre di punta e di base, non di traverso.
+- **Coscia sinistra**: l'esito documentato è "fermato dopo la pelle", contato come arresto entro 1,5 in. Nel Monte Carlo polso → coscia non compare mai, per nessuna quota d'energia assorbita dal polso (fino al 97%). Quando colpisce la coscia, il proiettile arriva quasi sempre di base, l'orientamento che più si avvicina alla ferita documentata, ma troppo veloce. Quelli rallentati dal polso si fermano prima. Con la soglia della pelle precedente (200 ft/s fissi, una stima) la finestra fra "perfora la pelle" e "si ferma entro 1,5 in" era vuota. Con la soglia per energia e area (vedi «Velocità d'ingresso nella coscia») si apre di punta e di base, non di traverso.
 
 ## Esplorare qualunque postazione
 

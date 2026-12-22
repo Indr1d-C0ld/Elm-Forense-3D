@@ -62,7 +62,7 @@ export function* otherShotSources(theses: Thesis[], env: Environment, tp: Termin
         const toMark = sub(g.crack, p.exit);
         const own = p.occupant.startsWith("Strapuntino destro");
         sources.push({
-          label: `${p.occupant} · ${p.part}${p.bone ? " (osso)" : ""}`,
+          label: `${p.occupant} · ${p.part}${p.bone ? " (osso)" : p.rib ? " (costola)" : ""}`,
           documented: own ? DOCUMENTED.find((d) => d.part === p.part)?.what ?? null : null,
           vOut: p.vOut,
           deviationDeg: angle(dir, norm(toMark)),

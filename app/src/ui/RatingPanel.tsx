@@ -375,7 +375,7 @@ function BodyCard({ title, traces, result, env, tp, onFragments }: { title: stri
                           <td className="py-1">{n(p.tMs, 2)} ms</td>
                           <td>
                             {p.occupant} · {p.part}
-                            {p.bone ? " · osso" : ""}
+                            {p.bone ? " · osso" : p.rib ? " · costola" : ""}
                             {p.schema ? " · schema" : ""}
                             {p.fragmentRisk ? <span className="text-oxide"> · frammentazione probabile</span> : null}
                           </td>
@@ -487,8 +487,9 @@ function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalPara
       <summary className="min-h-9 cursor-pointer font-medium">Parametri della balistica terminale</summary>
       <p className="text-mute mt-2 text-xs text-pretty">
         Perdita di velocità: dv/dx = −ρ·Cd·A/(2m)·v. Il Cd passa dal valore stabile a quello di traverso con sin²
-        dell'imbardata, che cresce dopo il primo tratto di tessuto e resta anche fuori dal corpo. Sono ipotesi tipiche per un
-        proiettile blindato a punta tonda, non misure: cambiale e guarda come cambiano velocità, energia e dispersione. La posizione del piombo nel vetro è quella misurata da Frazier (13 ½ in dall'alto, 23 in dal bordo sinistro); il vetro del modello però ha dimensioni schematiche. L'ammaccatura è sul lato documentato, a distanza schematica (valori positivi = verso destra).
+        dell'imbardata. Nel tessuto l'imbardata cresce piano finché il proiettile è dritto, sempre più in fretta quando si
+        gira; fuori dal corpo il proiettile ondeggia con la spinta ricevuta. La crescita è tarata sulle prove nella gelatina
+        (Sturdivan, 1978); gli altri valori sono ipotesi tipiche per un proiettile blindato a punta tonda: cambiali e guarda come cambiano velocità, energia e dispersione. La posizione del piombo nel vetro è quella misurata da Frazier (13 ½ in dall'alto, 23 in dal bordo sinistro); il vetro del modello però ha dimensioni schematiche. L'ammaccatura è sul lato documentato, a distanza schematica (valori positivi = verso destra).
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {TERMINAL_FIELDS.map((f) => (
@@ -503,7 +504,7 @@ function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalPara
               value={tp[f.key]}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                const signed = f.key === "dentRightIn" || f.key === "headYawDeg" || f.key === "headPitchDeg" || f.key === "headRollDeg" || f.key === "entryHigh" || f.key === "fragAtExit" || f.key === "sprayWeight" || f.key === "ricochet" || f.key === "cabinSurfaces" || f.key === "airYawDegFt";
+                const signed = f.key === "dentRightIn" || f.key === "headYawDeg" || f.key === "headPitchDeg" || f.key === "headRollDeg" || f.key === "entryHigh" || f.key === "fragAtExit" || f.key === "sprayWeight" || f.key === "ricochet" || f.key === "cabinSurfaces" || f.key === "yawStartDeg";
                 if (Number.isFinite(v) && (signed || v > 0)) set({ ...tp, [f.key]: v });
               }}
             />

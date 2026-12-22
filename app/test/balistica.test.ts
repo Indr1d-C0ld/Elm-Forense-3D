@@ -1,9 +1,9 @@
 // Lo studio balistico contro numeri pubblicati: prove del 1964, tabelle d'epoca, traiettorie note.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WEAPONS, WEAPON_IDS, cdG1, dragG1, fitBc, speedAfter, stability, weaponOf } from "../src/forense/armi.ts";
+import { WEAPONS, WEAPON_IDS, cdG1, dragG1, fitBc, nutationFtOf, speedAfter, stability, weaponOf } from "../src/forense/armi.ts";
 import { FRAZIER_ZERO, NRL_SHOTS, SHOOTERS_1964, SIGHT_IN, SIMMONS_TABLE, TARGETS, aboveSight, compareWeapons, crosswindMph, fireTable, hitProbability, meanSd, milToIn, penetrate, shotUncertainty, speedCheck, terminalChecks } from "../src/forense/balistica.ts";
-import { TERMINAL_DEFAULTS, bulletParams, traceBodies } from "../src/forense/body.ts";
+import { TERMINAL_DEFAULTS, bulletParams, traceBodies, yawAfterRib, yawInAir, yawInTissue } from "../src/forense/body.ts";
 import { DEFAULT_ENV, PRESET_COMMISSION, PRESET_FENCE, ballisticsOf, evaluateThesis, plazaOf, windVector } from "../src/forense/model.ts";
 import { rateThesis } from "../src/forense/rating.ts";
 import { packThesis, readThesis } from "../src/forense/share.ts";
@@ -100,7 +100,48 @@ test("vento: da ovest-sud-ovest, su un tiro verso sud-ovest spinge a sinistra", 
 test("balistica terminale: il collo simulato rispetta le prove di Edgewood", () => {
   const v = penetrate(1904, [{ inches: 5.5 }]).v;
   assert.ok(v >= 1772 && v <= 1798, String(v));
-  assert.deepEqual(terminalChecks().map((c) => c.verdict), ["dentro", "dentro", "fuori", "dentro"]);
+  assert.deepEqual(terminalChecks().map((c) => c.verdict), ["dentro", "dentro", "dentro", "dentro", "dentro", "dentro", "dentro"]);
+});
+
+test("imbardata: la gelatina di Sturdivan", () => {
+  const T = TERMINAL_DEFAULTS;
+  const yaw = (inches: number, id: (typeof WEAPON_IDS)[number], v = 2750) => penetrate(v, [{ inches }], { ...T, ...weaponOf(id).terminal }).yaw;
+  assert.ok(yaw(15, "carcano", 1904) < 15, "Carcano: 38 cm quasi dritto");
+  assert.ok(yaw(5.5, "carcano", 1904) < 4, "Carcano: ancora dritto dopo il collo");
+  assert.ok(Math.abs(yaw(10, "garand") - 90) < 12, "M80: di traverso a 10 in");
+  assert.ok(yaw(15, "garand") > 140 && yaw(15, "garand") < 180, "M80: quasi di base a 15 in");
+  assert.ok(yaw(5, "ar15", 3100) > 90, "M193: di traverso entro 5 in");
+  // il passo del calcolo e la velocità non contano, e di base il proiettile resta di base
+  assert.ok(Math.abs(yawInTissue(yawInTissue(3, 4, T), 6, T) - yawInTissue(3, 10, T)) < 1e-9);
+  assert.equal(yaw(8, "garand", 900).toFixed(6), yaw(8, "garand", 2750).toFixed(6));
+  assert.ok(yawInTissue(179, 50, T) > 179);
+  assert.equal(yawInTissue(0, 50, T), 0);
+});
+
+test("quinta costola: le capre di Edgewood e il torace del Governatore", () => {
+  const goat = penetrate(1929, [{ inches: 1 }, { inches: 3.1, rib: true }]);
+  assert.ok(Math.abs(goat.v - 1664) < 15, `esce a ${goat.v}`);
+  assert.ok(penetrate(1929, [{ inches: 4.1 }]).v > 1800, "senza costola perde molto meno");
+  assert.ok(Math.max(...[0, 3, 6, 9, 12].map((i) => yawInAir(goat.yaw, i, TERMINAL_DEFAULTS))) > 60, "esce di traverso");
+  const shot = evaluateThesis(PRESET_COMMISSION, env, plaza).shots.find((s) => s.aim === "dorso")!;
+  const hit = (tp = TERMINAL_DEFAULTS) => traceBodies(shot, env, tp).passages.filter((p) => p.rib);
+  const [chest, ...more] = hit();
+  assert.ok(chest && more.length === 0 && chest.occupant.startsWith("Strapuntino destro"), "una sola costola, del Governatore");
+  assert.ok(!chest.bone && !chest.fragmentRisk, "la costola non rompe il proiettile, come nelle prove");
+  const loss = chest.vIn - chest.vOut;
+  assert.ok(loss > 330 && loss < 450, `perde ${loss} ft/s`);
+  assert.equal(hit({ ...TERMINAL_DEFAULTS, ribAtIn: 100 }).length, 0, "fuori dal torace la costola non c'è");
+  assert.equal(yawAfterRib(11, { ...TERMINAL_DEFAULTS, ribYawDeg: 0 }).toFixed(6), "11.000000");
+});
+
+test("imbardata: in aria il proiettile ondeggia e torna com'era all'uscita", () => {
+  const T = TERMINAL_DEFAULTS;
+  assert.equal(yawInAir(3, 0, T).toFixed(6), "3.000000");
+  const path = [...Array(121).keys()].map((i) => yawInAir(2.3, i, T));
+  assert.ok(Math.max(...path) > 9 && Math.max(...path) < 20, String(Math.max(...path)));
+  assert.ok(Math.abs(yawInAir(2.3, T.nutationFt * 12, T) - 2.3) < 1, "un'oscillazione completa");
+  // l'oscillazione di ogni proiettile viene dal suo passo di rigatura
+  for (const w of WEAPONS) assert.ok(Math.abs(nutationFtOf(w) - { ...T, ...w.terminal }.nutationFt) < 0.06, `${w.id} ${nutationFtOf(w)}`);
 });
 
 test("incertezza: la fascia è ordinata, ripetibile e contiene il valore della scena", () => {

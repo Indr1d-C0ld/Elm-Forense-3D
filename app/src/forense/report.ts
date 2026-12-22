@@ -212,7 +212,7 @@ function bodiesOf(sh: Sheet, traces: BodyTrace[]) {
           { head: "Imbardata", w: 0.12, right: true },
         ],
         t.passages.map((p) => [
-          { t: `${p.occupant} · ${p.part}${p.bone ? " · osso" : ""}${p.schema ? " · schema" : ""}${p.fragmentRisk ? " · frammentazione probabile" : ""}` },
+          { t: `${p.occupant} · ${p.part}${p.bone ? " · osso" : p.rib ? " · costola" : ""}${p.schema ? " · schema" : ""}${p.fragmentRisk ? " · frammentazione probabile" : ""}` },
           { t: `${n(p.lengthIn, 1)} in` },
           { t: `${n(p.vIn, 0)} → ${p.lodged ? "fermo" : n(p.vOut, 0)}` },
           { t: `${n(p.depositFtLb, 0)} ft·lb` },

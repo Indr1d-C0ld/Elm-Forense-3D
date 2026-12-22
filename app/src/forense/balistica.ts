@@ -3,8 +3,8 @@
  * contro le prove del 1964 (Edgewood, FBI, Ballistic Research Laboratory) e la deposizione Sturdivan del 1978.
  * I numeri misurati stanno in tabelle con la loro fonte; il calcolo usa le stesse funzioni della scena 3D.
  */
-import { STURDIVAN_URL, WEAPONS, dragAt, dragG1, fitBc, speedAfter, stability, type Drag, type Weapon, type WeaponId } from "./armi.ts";
-import { TERMINAL_DEFAULTS, alphaPerFt, cdAt, strengthDecel, traceBodies, type BodyTrace, type TerminalParams } from "./body.ts";
+import { STURDIVAN_URL, WEAPONS, dragAt, dragG1, fitBc, speedAfter, stability, weaponOf, type Drag, type Weapon, type WeaponId } from "./armi.ts";
+import { TERMINAL_DEFAULTS, alphaPerFt, cdAt, boneHit, strengthDecel, traceBodies, yawAfterRib, yawInAir, yawInTissue, type BodyTrace, type TerminalParams } from "./body.ts";
 import { airDensity, ballisticsOf, evaluateThesis, soundSpeed, type Environment, type Plaza, type ShotInput, type ShotResult } from "./model.ts";
 
 const GRAVITY = 32.17405;
@@ -264,18 +264,19 @@ export function shotUncertainty(input: ShotInput, env: Environment, plaza: Plaza
 
 // ---------------------------------------------------------------- verifica della balistica terminale
 
-/** Un mezzo omogeneo, con la stessa legge usata nei corpi. Restituisce velocità e imbardata all'uscita. */
-export function penetrate(v0: number, layers: { inches: number; bone?: boolean }[], tp: TerminalParams = TERMINAL_DEFAULTS) {
+/** Strati omogenei, con la stessa legge usata nei corpi; `rib` = colpo radente su una costola all'inizio dello strato. Restituisce velocità e imbardata all'uscita. */
+export function penetrate(v0: number, layers: { inches: number; bone?: boolean; rib?: boolean }[], tp: TerminalParams = TERMINAL_DEFAULTS, yawIn = tp.yawStartDeg) {
   const step = 0.005; // piedi
   let v = v0;
-  let yaw = 0;
+  let yaw = yawIn;
   let depth = 0;
   for (const l of layers) {
-    if (l.bone) v *= Math.sqrt(1 - Math.min(0.95, tp.boneDeformLoss * (0.3 + 0.7 * Math.sin((yaw * Math.PI) / 180) ** 2)));
+    if (l.bone || l.rib) v = boneHit(v, yaw, tp).v;
+    if (l.rib) yaw = yawAfterRib(yaw, tp);
     const n = Math.round(l.inches / 12 / step);
     for (let i = 0; i < n; i++) {
       depth += step * 12;
-      if (depth > tp.neckIn) yaw = Math.min(tp.yawMaxDeg, yaw + tp.yawRateDegIn * step * 12);
+      yaw = yawInTissue(yaw, step * 12, tp);
       v *= Math.exp(-alphaPerFt(l.bone ? tp.boneRho : tp.tissueRho, cdAt(yaw, tp), tp) * step);
       v = Math.max(0, v - (strengthDecel(yaw, !!l.bone, tp) / Math.max(v, 1)) * step);
       if (v < tp.vStop) return { v: 0, yaw, depthIn: depth };
@@ -299,10 +300,23 @@ export interface TerminalCheck {
 const near = (d: number, ok: number): Verdict => (Math.abs(d) <= ok ? "dentro" : Math.abs(d) <= 2 * ok ? "bordo" : "fuori");
 const r0 = (x: number) => String(Math.round(x));
 
+/**
+ * Spessore del torace di capra, in. Le fonti non lo danno. Il Rapporto Warren (p. 107) porta i 265 ft/s misurati a ~400
+ * per il Governatore «considerando la sua corporatura», cioè ×1,5: lo stesso rapporto sui 6,2 in del banco dà 4,1 in.
+ */
+const GOVERNOR_IN = 6.2;
+const GOAT_IN = 4.1;
+
 /** Le prove con esito misurato, rifatte con i parametri terminali in uso. */
 export function terminalChecks(tp: TerminalParams = TERMINAL_DEFAULTS): TerminalCheck[] {
   const gel = penetrate(1904, [{ inches: 5.5 }], tp);
   const long = penetrate(1904, [{ inches: 15 }], tp);
+  // Capra: la costola alla stessa frazione del percorso che nel Governatore del banco (torace di 6,2 in).
+  const rib = GOAT_IN * Math.min(1, Math.max(0, tp.ribAtIn / GOVERNOR_IN));
+  const goat = penetrate(1929, [{ inches: rib }, { inches: GOAT_IN - rib, rib: true }], tp);
+  const goatYaw = Math.max(...[0, 3, 6, 9, 12].map((inches) => yawInAir(goat.yaw, inches, tp)));
+  const ball = { ...tp, ...weaponOf("garand").terminal };
+  const m80 = [...Array(60).keys()].map((i) => i / 2).find((inches) => penetrate(2750, [{ inches }], ball).yaw >= 90) ?? NaN;
   const wrist = penetrate(1858, [{ inches: 1 }, { inches: 0.5, bone: true }, { inches: 1 }], tp);
   return [
     {
@@ -322,11 +336,35 @@ export function terminalChecks(tp: TerminalParams = TERMINAL_DEFAULTS): Terminal
       source: "Olivier, 5 H 81–82", url: `${TESTIMONY}/olivier.htm`,
     },
     {
+      label: "Torace di capra, con una costola colpita",
+      measured: "1929 → 1664 ft/s",
+      model: `1929 → ${r0(goat.v)} ft/s`,
+      verdict: near(goat.v - 1664, 40),
+      note: "prova usata per la taratura della costola; lo spessore non è riportato: 4,1 in, dedotti dai ~400 ft/s stimati per il Governatore",
+      source: "Olivier, 5 H 80; Rapporto Warren, p. 107", url: `${TESTIMONY}/olivier.htm`,
+    },
+    {
+      label: "Come esce dal torace di capra",
+      measured: "di traverso o in rotazione",
+      model: `a ${r0(goat.yaw)}°, fino a ${r0(goatYaw)}° nel primo piede`,
+      verdict: goatYaw >= 60 ? "dentro" : goatYaw >= 40 ? "bordo" : "fuori",
+      note: "prova non usata per la taratura: sullo schermo l'impronta era lunga quasi come il proiettile",
+      source: "Olivier, 5 H 80", url: `${TESTIMONY}/olivier.htm`,
+    },
+    {
       label: "Imbardata dopo 38 cm di gelatina",
       measured: "quasi nessuna",
       model: `${r0(long.yaw)}°`,
       verdict: long.yaw <= 15 ? "dentro" : long.yaw <= 45 ? "bordo" : "fuori",
-      note: "il banco fa cominciare l'imbardata prima che nella gelatina: nei passaggi lunghi toglie più velocità del dovuto",
+      note: "prova usata per la taratura: finché il proiettile è dritto l'imbardata cresce piano",
+      source: "Sturdivan, 1 HSCA 393–395", url: STURDIVAN_URL,
+    },
+    {
+      label: "7,62 mm M80: di traverso nella gelatina",
+      measured: "a circa 10 in",
+      model: Number.isFinite(m80) ? `a ${r0(m80)} in` : "mai di traverso",
+      verdict: Number.isFinite(m80) ? near(m80 - 10, 1.5) : "fuori",
+      note: "taratura delle armi militari diverse dal Carcano; dopo 15 in la prova dà «un po' meno di 180°»",
       source: "Sturdivan, 1 HSCA 393–395", url: STURDIVAN_URL,
     },
     {

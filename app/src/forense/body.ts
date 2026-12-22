@@ -7,7 +7,8 @@
  *
  * Balistica terminale (parametri in TERMINAL_DEFAULTS, tutti ipotesi dichiarate):
  *  - perdita di velocità nel mezzo: dv/dx = −ρ·Cd·A/(2m)·v, con ρ tessuto o osso;
- *  - assetto: dopo un "collo" di tessuto il proiettile imbarda; Cd cresce con sin²(imbardata);
+ *  - assetto: nel tessuto l'imbardata cresce in proporzione a sin(imbardata), cioè piano finché il proiettile è dritto;
+ *    in aria conserva la spinta ricevuta e ondeggia come una trottola. Cd cresce con sin²(imbardata);
  *  - arresto: sotto vStop nel tessuto si ferma; sotto la soglia d'energia per area non perfora la pelle successiva;
  *  - deviazione: non deterministica. Il percorso medio è rettilineo; l'incertezza cresce come
  *    passeggiata casuale nel tessuto più un salto a ogni strato d'osso, e si valuta col Monte Carlo.
@@ -210,10 +211,10 @@ export interface TerminalParams {
   cdStable: number;
   /** Cd con proiettile di traverso */
   cdTumble: number;
-  /** pollici di tessuto prima che cominci l'imbardata */
-  neckIn: number;
-  /** crescita dell'imbardata, gradi per pollice di tessuto */
-  yawRateDegIn: number;
+  /** imbardata all'arrivo sul primo corpo, gradi (Sturdivan: forse meno di 1° dopo 100 m; le prove erano a 55 m) */
+  yawStartDeg: number;
+  /** pollici di tessuto in cui una piccola imbardata raddoppia */
+  yawDoubleIn: number;
   /** spessore della teca cranica, pollici */
   skullIn: number;
   /** deviazione nel tessuto, gradi per √pollice (proiettile stabile) */
@@ -268,8 +269,12 @@ export interface TerminalParams {
   sprayWeight: number;
   /** 1 = ingresso anatomico più alto (variante di riesame) */
   entryHigh: number;
-  /** dopo l'uscita da un corpo il proiettile continua a imbardare in aria, gradi per piede */
-  airYawDegFt: number;
+  /** in aria, dopo un corpo: piedi percorsi in un'oscillazione completa dell'asse (trottola libera, dal passo di rigatura) */
+  nutationFt: number;
+  /** quinta costola del Governatore: pollici di torace prima che il proiettile la tocchi */
+  ribAtIn: number;
+  /** imbardata che il colpo radente sulla costola dà al proiettile, gradi (tarata sulle capre di Edgewood) */
+  ribYawDeg: number;
   /** quota d'energia assorbita a ogni urto con un osso (deformazione e frattura), con proiettile di traverso; di punta ne assorbe il 30% di questa */
   boneDeformLoss: number;
   /** aumento della deviazione sull'osso con l'imbardata: σ = sigmaBone × (1 + k·sin²) */
@@ -300,8 +305,8 @@ export const TERMINAL_DEFAULTS: TerminalParams = {
   boneRho: 1.9,
   cdStable: 0.25,
   cdTumble: 1.1,
-  neckIn: 7,
-  yawRateDegIn: 12,
+  yawStartDeg: 1,
+  yawDoubleIn: 4.5,
   skullIn: 0.25,
   sigmaTissueDeg: 0.6,
   sigmaBoneDeg: 4,
@@ -330,7 +335,9 @@ export const TERMINAL_DEFAULTS: TerminalParams = {
   headRollDeg: 0,
   sprayWeight: 0.1,
   entryHigh: 0,
-  airYawDegFt: 12,
+  nutationFt: 9.6,
+  ribAtIn: 1.5,
+  ribYawDeg: 41,
   boneDeformLoss: 0.15,
   boneYawDeflectGain: 3,
   tissueStrengthMPa: 1,
@@ -365,6 +372,8 @@ export interface Passage {
   /** Incertezza angolare accumulata all'ingresso (1σ), gradi */
   sigmaInDeg: number;
   bone: boolean;
+  /** colpo radente sulla quinta costola del Governatore */
+  rib: boolean;
   /** Il proiettile si ferma qui dentro */
   lodged: boolean;
   /** Osso attraversato sopra la velocità di rottura: frammentazione probabile. */
@@ -418,6 +427,65 @@ export function alphaPerFt(rhoGcc: number, cd: number, tp: TerminalParams): numb
   const A = Math.PI * r * r;
   return ((rhoGcc * 1000 * cd * A) / (2 * m)) * FT;
 }
+
+const RAD = Math.PI / 180;
+
+/** Crescita dell'imbardata nel tessuto, 1/in: una piccola imbardata raddoppia ogni `yawDoubleIn` pollici. */
+const yawGrowth = (tp: TerminalParams) => Math.LN2 / Math.max(0.05, tp.yawDoubleIn);
+
+/**
+ * Imbardata dopo `inches` di tessuto. Il momento che gira il proiettile è nullo di punta e di base e massimo di
+ * traverso, e la densità del mezzo frena la rotazione: dθ/dx = k·sin θ, quindi tan(θ/2) cresce come e^(kx).
+ * Non dipende dalla velocità, come nelle prove (Sturdivan, 1 HSCA 393). Tarata sulla gelatina: il proiettile del
+ * Carcano fa 38 cm quasi dritto e comincia a girarsi solo alla fine; il 7,62 mm M80 è di traverso a circa 10 in.
+ */
+export function yawInTissue(yawDeg: number, inches: number, tp: TerminalParams): number {
+  const y = (2 * Math.atan(Math.tan((Math.min(179.9, yawDeg) * RAD) / 2) * Math.exp(yawGrowth(tp) * inches))) / RAD;
+  return Math.min(tp.yawMaxDeg, y);
+}
+
+/**
+ * Imbardata in aria dopo un corpo, a `inches` dall'uscita. Il proiettile esce con la rotazione che aveva nel tessuto
+ * (k·sin θ) e, senza un mezzo denso che lo freni, si comporta come una trottola libera: l'asse gira attorno al momento
+ * angolare. Se la spinta è piccola ondeggia («a bobbing motion», Sturdivan, 1 HSCA 408), se è grande si capovolge.
+ * Si trascura il momento dell'aria, piccolo nei pochi piedi dell'abitacolo.
+ */
+export function yawInAir(exitDeg: number, inches: number, tp: TerminalParams): number {
+  const a = exitDeg * RAD;
+  const q = yawGrowth(tp) * Math.sin(a);
+  const spin = (2 * Math.PI) / (12 * Math.max(0.05, tp.nutationFt));
+  // Asse n = (sin a, 0, cos a) e volo lungo z; momento angolare h = (spin·sin a, q, spin·cos a): rotazione di n attorno a h.
+  const h = Math.hypot(q, spin);
+  const c = Math.cos(h * inches);
+  const along = (spin / h) * (1 - c);
+  const z = Math.cos(a) * c - ((q / h) * Math.sin(a)) * Math.sin(h * inches) + (spin / h) * Math.cos(a) * along;
+  return Math.min(tp.yawMaxDeg, Math.acos(Math.max(-1, Math.min(1, z))) / RAD);
+}
+
+/** Urto con un osso: deformazione e frattura assorbono energia; di traverso di più, e devia di più. */
+export function boneHit(v: number, yawDeg: number, tp: TerminalParams): { v: number; sigmaDeg: number } {
+  const sy = Math.sin(yawDeg * RAD) ** 2;
+  return {
+    v: v * Math.sqrt(1 - Math.min(0.95, tp.boneDeformLoss * (0.3 + 0.7 * sy))),
+    sigmaDeg: tp.sigmaBoneDeg * (1 + tp.boneYawDeflectGain * sy),
+  };
+}
+
+/**
+ * Imbardata dopo il colpo radente sulla costola. Il dottor Shaw depose che il proiettile seguì la quinta costola e ne asportò
+ * ~10 cm; l'osso è spugnoso e resiste poco. Il banco quindi non aggiunge resistenza lungo la costola: la perdita di
+ * velocità viene dall'imbardata che il contatto innesca. La direzione della spinta non è nota: in media le due
+ * imbardate si sommano ad angolo retto, nelle prove casuali con un angolo a caso.
+ */
+export function yawAfterRib(yawDeg: number, tp: TerminalParams, rand?: () => number): number {
+  const a = yawDeg * RAD;
+  const k = tp.ribYawDeg * RAD;
+  const cos = Math.cos(a) * Math.cos(k) - (rand ? Math.sin(a) * Math.sin(k) * Math.cos(2 * Math.PI * rand()) : 0);
+  return Math.min(tp.yawMaxDeg, Math.acos(Math.max(-1, Math.min(1, cos))) / RAD);
+}
+
+/** Il torace del Governatore è l'unico con una costola: le altre non sono documentate come colpite. */
+const hasRib = (part: Part) => part.occupant.startsWith("Strapuntino destro") && (part.part === "torace" || part.part === "torace alto");
 
 /** Cd secondo l'orientamento: di punta (0°) → di traverso (90°) → di base (180°). */
 export function cdAt(yawDeg: number, tp: TerminalParams): number {
@@ -895,11 +963,15 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
   let dir = { ...start.dir };
   let v = start.v;
   let t = start.t;
-  let yaw = 0;
-  let tissueIn = 0;
+  // Nelle prove con deviazioni casuali anche l'imbardata d'arrivo è casuale (Rayleigh con quella media).
+  let yaw = rand ? Math.min(tp.yawMaxDeg, tp.yawStartDeg * Math.sqrt((-4 / Math.PI) * Math.log(1 - rand()))) : tp.yawStartDeg;
+  /** uscita dall'ultimo corpo: imbardata e pollici percorsi in aria da allora */
+  let air: { yaw: number; inches: number } | null = null;
   let sigma2 = 0;
-  let current: { m: Medium; entry: Vec; vIn: number; t: number; sigmaIn: number; bone: boolean; len: number; yawIn: number } | null = null;
+  let current: { m: Medium; entry: Vec; vIn: number; t: number; sigmaIn: number; bone: boolean; rib: boolean; len: number; yawIn: number } | null = null;
   let lastBone = false;
+  /** pollici di torace del Governatore percorsi: la costola si tocca una volta sola */
+  let chestIn = 0;
   const passages: Passage[] = [];
   const path: PathPoint[] = start.pre.map((q) => ({ p: q, v: start.v }));
   let end = "esce dall'auto";
@@ -927,6 +999,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
       yawInDeg: c.yawIn,
       sigmaInDeg: c.sigmaIn,
       bone: c.bone,
+      rib: c.rib,
       lodged,
       fragmentRisk: c.bone && c.vIn > tp.vFrag,
     });
@@ -944,7 +1017,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
         end = `si arresta contro ${m.part.occupant} · ${m.part.part} (${Math.round(v)} ft/s, sotto la soglia della pelle)`;
         break;
       }
-      current = { m, entry: { ...p }, vIn: v, t, sigmaIn: Math.sqrt(sigma2), bone: false, len: 0, yawIn: yaw };
+      current = { m, entry: { ...p }, vIn: v, t, sigmaIn: Math.sqrt(sigma2), bone: false, rib: false, len: 0, yawIn: yaw };
     }
     if (!m && current) close(false);
     if (m && current) {
@@ -954,16 +1027,25 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
         dir = deflectDir(dir, start.wristDeflect.leftDeg, start.wristDeflect.downDeg);
       }
       if (m.bone && !lastBone) {
-        // Urto con l'osso: deformazione e frattura assorbono energia; di traverso di più, e devia di più.
-        const sy = Math.sin((yaw * Math.PI) / 180) ** 2;
-        const loss = Math.min(0.95, tp.boneDeformLoss * (0.3 + 0.7 * sy));
-        v *= Math.sqrt(1 - loss);
-        const sb = tp.sigmaBoneDeg * (1 + tp.boneYawDeflectGain * sy);
-        sigma2 += sb ** 2;
-        if (rand) dir = rotateRandom(dir, (sb * Math.PI) / 180, rand);
+        const b = boneHit(v, yaw, tp);
+        v = b.v;
+        sigma2 += b.sigmaDeg ** 2;
+        if (rand) dir = rotateRandom(dir, b.sigmaDeg * RAD, rand);
       }
-      tissueIn += stepIn;
-      if (tissueIn > tp.neckIn) yaw = Math.min(tp.yawMaxDeg, yaw + tp.yawRateDegIn * stepIn);
+      if (hasRib(m.part)) {
+        const before = chestIn;
+        chestIn += stepIn;
+        if (before < tp.ribAtIn && chestIn >= tp.ribAtIn) {
+          const b = boneHit(v, yaw, tp);
+          v = b.v;
+          sigma2 += b.sigmaDeg ** 2;
+          if (rand) dir = rotateRandom(dir, b.sigmaDeg * RAD, rand);
+          yaw = yawAfterRib(yaw, tp, rand);
+          current.rib = true;
+        }
+      }
+      yaw = yawInTissue(yaw, stepIn, tp);
+      air = { yaw, inches: 0 };
       const s2 = Math.sin((yaw * Math.PI) / 180) ** 2;
       const cd = cdAt(yaw, tp);
       v *= Math.exp(-alphaPerFt(m.bone ? tp.boneRho : tp.tissueRho, cd, tp) * step);
@@ -978,8 +1060,10 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
         break;
       }
     } else {
-      // destabilizzato da un corpo, il proiettile continua a imbardare in aria
-      if (tissueIn > 0) yaw = Math.min(tp.yawMaxDeg, yaw + tp.airYawDegFt * step);
+      if (air) {
+        air.inches += stepIn;
+        yaw = yawInAir(air.yaw, air.inches, tp);
+      }
       const s2 = Math.sin((yaw * Math.PI) / 180) ** 2;
       v *= Math.exp(-airAlpha * (1 + 3 * s2) * step);
     }
@@ -1187,8 +1271,8 @@ function untilBreak(start: Start, parts: Part[], tp: TerminalParams): { p: Vec; 
   let p = { ...start.p };
   const dir = start.dir;
   let v = start.v;
-  let tissueIn = 0;
-  let yaw = 0;
+  let yaw = tp.yawStartDeg;
+  let chestIn = 0;
   let passedSoft = false;
   for (let x = 0; x < 6; x += 0.02) {
     const m = mediumAt(p, parts, tp);
@@ -1196,10 +1280,16 @@ function untilBreak(start: Start, parts: Part[], tp: TerminalParams): { p: Vec; 
       const exitOk = tp.fragAtExit < 0.5 || passedSoft;
       if (m.bone && v >= tp.vFrag && exitOk) return { p, dir, v, where: `${m.part.occupant} · ${m.part.part}${tp.fragAtExit >= 0.5 ? " (uscita)" : ""}` };
       if (!m.bone && m.part.part === "capo") passedSoft = true;
-      tissueIn += 0.24;
-      if (tissueIn > tp.neckIn) yaw = Math.min(90, yaw + tp.yawRateDegIn * 0.24);
-      const cd = tp.cdStable + (tp.cdTumble - tp.cdStable) * Math.sin((yaw * Math.PI) / 180) ** 2;
-      v *= Math.exp(-alphaPerFt(m.bone ? tp.boneRho : tp.tissueRho, cd, tp) * 0.02);
+      if (hasRib(m.part)) {
+        const before = chestIn;
+        chestIn += 0.24;
+        if (before < tp.ribAtIn && chestIn >= tp.ribAtIn) {
+          v = boneHit(v, yaw, tp).v;
+          yaw = yawAfterRib(yaw, tp);
+        }
+      }
+      yaw = yawInTissue(yaw, 0.24, tp);
+      v *= Math.exp(-alphaPerFt(m.bone ? tp.boneRho : tp.tissueRho, cdAt(yaw, tp), tp) * 0.02);
     }
     p = { s: p.s + dir.s * 0.02, y: p.y + dir.y * 0.02, z: p.z + dir.z * 0.02 };
   }
