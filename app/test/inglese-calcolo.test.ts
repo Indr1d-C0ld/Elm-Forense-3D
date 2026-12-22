@@ -60,7 +60,7 @@ test("inglese: rapporto PDF completo e leggibile", () => {
 test("inglese: un link vale in tutte e due le lingue", () => {
   const page = { show: "entrambi", side: "a", shotId: "c1", tab: "valutazione", speed: 0.25, hourCST: 12.5, labels: true, xray: false, motor2004: true, crown: false, soundMap: false, sound: null, witness: "zapruder", fragments: [], gapFrame: null };
   const moved = (m: Mod) => ({ ...m.model.PRESET_FENCE, shots: m.model.PRESET_FENCE.shots.map((s: object) => ({ ...s, frame: 300 })) });
-  const share = (m: Mod) => ({ thesisA: m.model.PRESET_COMMISSION, thesisB: moved(m), env: m.model.DEFAULT_ENV, terminal: m.body.TERMINAL_DEFAULTS, frame: 313, page, marks: [], view: { mode: "fotografo", cam: "towner", pose: [1, 2, 3, 0, 0], lens: { focalMm: 85, dof: true, fStop: 4, exposure: 1, film1963: true, walk: false, track: true }, split: { view: "finestra", theses: true } } });
+  const share = (m: Mod) => ({ thesisA: m.model.PRESET_COMMISSION, thesisB: moved(m), env: m.model.DEFAULT_ENV, terminal: m.body.TERMINAL_DEFAULTS, frame: 313, page, marks: [], measure: { a: "zapruder", b: { at: { s: 1.5, y: -0.4, z: 3.2 }, car: true }, c: "staccionata" }, view: { mode: "fotografo", cam: "towner", pose: [1, 2, 3, 0, 0], lens: { focalMm: 85, dof: true, fStop: 4, exposure: 1, film1963: true, walk: false, track: true }, split: { view: "finestra", theses: true } } });
   assert.equal(en.share.encodeShare(share(en)), it.share.encodeShare(share(it)));
   assert.deepEqual(en.share.decodeShare(it.share.encodeShare(share(it))), share(en));
   // tesi salvate per esteso, in italiano, dalle versioni fino alla 0.6.0

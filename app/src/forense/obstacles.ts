@@ -39,7 +39,7 @@ function inside(p: Vec, b: Box) {
 }
 
 /** Tratti [t0, t1] del segmento a→b dentro la scatola o il prisma. */
-function clip(a: Vec, b: Vec, box: Box): [number, number][] {
+export function clip(a: Vec, b: Vec, box: Box): [number, number][] {
   let t0 = 0;
   let t1 = 1;
   const axes: [number, number, number, number][] = [

@@ -21,6 +21,7 @@ import {
   type Thesis,
   type ThesisResult,
 } from "./model.ts";
+import { isPlace, type Measure, type MeasurePoint } from "./misura.ts";
 import { EVENT_FRAMES } from "./route.ts";
 import type { SplitView } from "./tour.ts";
 
@@ -76,6 +77,7 @@ export interface Shared {
   frame: number;
   page: SavedPage;
   view: SavedView | null;
+  measure: Measure | null;
   /** risultati al momento del salvataggio, vedi `resultMarks` */
   marks: number[];
 }
@@ -186,6 +188,19 @@ const FLAGS = ["labels", "xray", "motor2004", "crown", "soundMap"] as const;
 const bits = (list: boolean[]) => list.reduce((a, on, i) => a | (on ? 1 << i : 0), 0);
 const bit = (x: number, i: number) => ((x >> i) & 1) === 1;
 
+/** Luogo noto = il suo nome; punto a mano = [s, y, z], con un quarto numero se sta sull'auto. */
+const packPoint = (p: MeasurePoint) => (typeof p === "string" ? p : [round(p.at.s, 2), round(p.at.y, 2), round(p.at.z, 2), ...(p.car ? [1] : [])]);
+function readPoint(x: unknown): MeasurePoint | null {
+  if (isPlace(x)) return x;
+  if (!Array.isArray(x) || !num(x[0], -3000, 3000) || !num(x[1], -3000, 3000) || !num(x[2], -500, 1000)) return null;
+  return { at: { s: x[0], y: x[1], z: x[2] }, ...(x[3] === 1 ? { car: true as const } : {}) };
+}
+function readMeasure(x: unknown): Measure | null {
+  if (!Array.isArray(x)) return null;
+  const [a, b] = [readPoint(x[0]), readPoint(x[1])];
+  return a && b ? { a, b, c: readPoint(x[2]) } : null;
+}
+
 export function encodeShare(s: Shared): string {
   const p = s.page;
   const v = s.view;
@@ -205,6 +220,7 @@ export function encodeShare(s: Shared): string {
     const l = v.lens;
     raw.w = [VIEW_MODES.indexOf(v.mode), v.cam, v.pose.map((x) => round(x)), [l.focalMm, l.fStop, l.exposure, bits([l.dof, l.film1963, l.walk, l.track])], v.split ? [v.split.view, v.split.theses ? 1 : 0] : 0];
   }
+  if (s.measure) raw.m = [packPoint(s.measure.a), packPoint(s.measure.b), ...(s.measure.c === null ? [] : [packPoint(s.measure.c)])];
   const bytes = new TextEncoder().encode(JSON.stringify(raw));
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -274,6 +290,7 @@ export function decodeShare(code: string): Shared | null {
       gapFrame: num(p[10], EVENT_FRAMES.start, EVENT_FRAMES.end) && p[10] !== 0 ? p[10] : null,
     },
     view: readView(raw.w),
+    measure: readMeasure(raw.m),
     marks: Array.isArray(raw.k) && raw.k.length <= 4 * MAX_SHOTS && raw.k.every((q) => num(q, -1e7, 1e7)) ? (raw.k as number[]) : [],
   };
 }

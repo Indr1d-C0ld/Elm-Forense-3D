@@ -7,6 +7,7 @@ import { REST_MIL, SHOOTERS_1964, TARGETS, compareWeapons, hitProbability, milTo
 import { TERMINAL_DEFAULTS, type BodyTrace, type TerminalParams } from "./body.ts";
 import { EVIDENCE } from "./evidence.ts";
 import { ENV_FIELDS, TERMINAL_FIELDS } from "./fields.ts";
+import { measureRows, placeOf, pointName, sightOf, sightText, type Measure, type MeasureResult } from "./misura.ts";
 import { DEFAULT_ENV, ballisticsOf, formatDeg, n, type Environment, type Plaza, type Thesis, type ThesisResult } from "./model.ts";
 import { STATUS_NAME } from "./nomi.ts";
 import { PAGE, Pdf, textWidth, wrap, type Font, type Rgb } from "./pdf.ts";
@@ -24,6 +25,8 @@ export interface ReportInput {
   site: string;
   version: string;
   date: Date;
+  /** misura aperta nella scena, se c'è */
+  measure?: { points: Measure; result: MeasureResult } | null;
   picture: { data: Uint8Array; w: number; h: number; caption: string } | null;
 }
 
@@ -302,6 +305,30 @@ function ballisticsPart(sh: Sheet, r: ReportInput) {
   );
 }
 
+/** La misura aperta nella scena: punti, linee e che cosa c'è in mezzo. */
+function measurePart(sh: Sheet, r: ReportInput) {
+  if (!r.measure) return;
+  const { points, result } = r.measure;
+  sh.h1("Misura nella piazza", 190);
+  sh.para(`Al fotogramma Z${n(r.frame, 1)}, fra i punti scelti. La linea di vista tiene conto di edifici, sottopasso, terreno, staccionata, pergole, quercia, cartello Stemmons e di chi è sull'auto; non di pubblico, lampioni, altri alberi e altri veicoli.`, { size: 8.5, color: MUTE, after: 3 });
+  const list = [["A", points.a], ["B", points.b], ...(points.c === null ? [] : [["C", points.c] as const])] as const;
+  sh.table(
+    [{ head: "Punto", w: 0.1 }, { head: "Luogo", w: 0.6 }, { head: "Posizione", w: 0.3 }],
+    list.map(([k, p]) => {
+      const place = placeOf(p);
+      return [{ t: k, font: "grassetto" as const }, { t: pointName(p) }, { t: place ? STATUS_NAME[place.status] : "scelta a mano", color: MUTE }];
+    }),
+  );
+  for (const [to, l] of [["B", result.ab], ["C", result.ac]] as const) {
+    if (!l) continue;
+    sh.h2(`Da A a ${to}`, 130);
+    const sight = sightOf(l);
+    sh.para(`Linea di vista. ${sightText(l)}`, { font: "grassetto", color: sight === "fermata" ? OXIDE : sight === "fogliame" ? BRASS : INK });
+    sh.table([{ head: "Misura", w: 0.35 }, { head: "Valore", w: 0.65 }], measureRows(l, to).map((x) => [{ t: x.k, color: MUTE }, { t: x.v }]));
+  }
+  if (result.angleDeg !== null) sh.para(`Angolo in A fra B e C: ${n(result.angleDeg, 1)}°.`, { font: "grassetto" });
+}
+
 interface Param {
   label: string;
   unit: string;
@@ -384,6 +411,8 @@ export function buildReport(r: ReportInput): Uint8Array<ArrayBuffer> {
     bodiesOf(sh, side.bodies);
     sh.y += 6;
   }
+
+  measurePart(sh, r);
 
   const recon = rateReconstruction(r.env, r.plaza);
   sh.h1("Quanto il modello rispetta i rilievi", 150);

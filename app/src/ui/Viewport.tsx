@@ -7,6 +7,8 @@ import type { SplitView, TourStop } from "@/forense/tour";
 import { n } from "@/forense/model";
 import { QUALITY_NAME, STATUS_NAME } from "@/forense/nomi";
 import type { SavedView } from "@/forense/share";
+import { MEASURE_START, carPoint, measureDrawing, type Measure, type MeasureResult } from "@/forense/misura";
+import { MeasurePanel, type MeasureSlot } from "@/ui/MeasurePanel";
 
 const QUALITY_KEY = "elm-forense-qualita";
 /** livello scelto dall'automatico in questa visita: si riparte da lì invece di rallentare di nuovo */
@@ -90,8 +92,11 @@ export function Viewport({
   tourStrip,
   onTour,
   onReady,
+  measure,
+  measured,
+  onMeasure,
 }: {
-  state: SceneState;
+  state: Omit<SceneState, "measure">;
   initialMode?: CameraMode;
   /** inquadratura arrivata con un link */
   initialView?: SavedView | null;
@@ -112,6 +117,10 @@ export function Viewport({
   tourStrip: (leaveFull: () => void) => ReactNode;
   onTour: () => void;
   onReady: () => void;
+  /** strumento di misura: null = chiuso */
+  measure: Measure | null;
+  measured: MeasureResult | null;
+  onMeasure: (m: Measure | null) => void;
 }) {
   const film = useFilm();
   const showFilm = film.open && film.url !== null;
@@ -126,7 +135,8 @@ export function Viewport({
   const [split, setSplit] = useState<{ view: SplitView; theses: boolean } | null>(null);
   // con una tesi per parte servono i segni di entrambe
   const both = split?.theses ?? false;
-  const sceneState = useMemo(() => (both && state.show !== "entrambi" ? { ...state, show: "entrambi" as const } : state), [state, both]);
+  const drawing = useMemo(() => (measure && measured && !tour ? measureDrawing(measure, measured) : null), [measure, measured, tour]);
+  const sceneState = useMemo((): SceneState => ({ ...state, measure: drawing, ...(both ? { show: "entrambi" as const } : {}) }), [state, both, drawing]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<PlazaScene | null>(null);
@@ -136,6 +146,28 @@ export function Viewport({
   const [shot, setShot] = useState<string | null>(null);
   const started = useRef(false);
   const [picking, setPicking] = useState(false);
+  const [slot, setSlot] = useState<MeasureSlot | null>(null);
+  const pickPoint = (s: MeasureSlot) => {
+    if (slot === s) {
+      scene.current?.cancelPick();
+      return setSlot(null);
+    }
+    setPicking(false);
+    setSlot(s);
+    scene.current?.pickExact((p, onCar) => {
+      setSlot(null);
+      const { env, plaza, frame, measure: m } = live.current;
+      if (m) onMeasure({ ...m, [s]: onCar ? carPoint(p, { env, plaza, frame }) : { at: p } });
+    });
+  };
+  /** valori del momento del clic, che arriva molto dopo la richiesta */
+  const live = useRef({ ...state, measure });
+  live.current = { ...state, measure };
+  const toggleMeasure = () => {
+    if (slot) scene.current?.cancelPick();
+    setSlot(null);
+    onMeasure(measure ? null : MEASURE_START);
+  };
 
   const [load, setLoad] = useState<{ done: number; what: string }>({ done: 0.02, what: "Scarico il motore 3D" });
   const [engineUp, setEngineUp] = useState(false);
@@ -307,12 +339,12 @@ export function Viewport({
       onCamera={() => ("mode" in film.film.camera ? scene.current?.setMode(film.film.camera.mode) : lookFrom(film.film.camera.event))}
     />
   );
-  const tool = (on: boolean) => `min-h-10 border px-2.5 text-sm whitespace-nowrap ${on ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`;
+  const tool = (on: boolean) => `min-h-10 border px-2 text-sm whitespace-nowrap min-[100rem]:px-2.5 ${on ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`;
 
   return (
     <section ref={stage} aria-label="Scena" className={`palco ${tour ? "palco-visita" : ""} text-ink flex flex-col ${full ? "bg-paper fixed inset-0 z-50" : ""}`}>
       <div className={`flex flex-wrap items-center gap-1.5 pb-2 ${full ? "px-2 pt-2" : ""}`}>
-        <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1.5 min-[86rem]:flex">
+        <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1.5 min-[90rem]:flex">
           {VIEWS.map((g) => (
             <div key={g.group} className="flex" role="group" aria-label={g.group}>
               {g.items.map((m) => (
@@ -323,7 +355,7 @@ export function Viewport({
             </div>
           ))}
         </div>
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm min-[86rem]:hidden">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm min-[90rem]:hidden">
           <span className="text-mute max-sm:sr-only">Vista</span>
           <select className="border-rule bg-sheet min-h-10 min-w-0 flex-1 border px-2 sm:max-w-64" value={mode} onChange={(e) => pickView(e.target.value as CameraMode)}>
             {VIEWS.map((g) => (
@@ -337,7 +369,7 @@ export function Viewport({
             ))}
           </select>
         </label>
-        <div className="ml-auto flex gap-1.5 max-sm:w-full max-sm:*:flex-1 max-sm:*:px-1">
+        <div className="ml-auto flex gap-1.5 max-sm:w-full max-sm:gap-1 max-sm:*:flex-1 max-sm:*:px-0.5 max-sm:*:text-[13px]">
           <button type="button" aria-pressed={!!tour} disabled={!done} title="Visita guidata dell'evento" className={`${tool(!!tour)} disabled:opacity-50`} onClick={onTour}>
             Visita
           </button>
@@ -349,6 +381,9 @@ export function Viewport({
               film.setOpen(!film.open);
             }}>
             Filmato
+          </button>
+          <button type="button" aria-expanded={!!measure} disabled={!!tour} className={`${tool(!!measure && !tour)} disabled:opacity-50`} title="Distanze, angoli e linee di vista fra due punti" onClick={toggleMeasure}>
+            Misura
           </button>
           <button type="button" aria-expanded={options} className={tool(options)} onClick={() => setOptions(!options)}>
             Opzioni
@@ -370,7 +405,7 @@ export function Viewport({
               Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
             </div>
             {split?.theses && <PaneTag text="Tesi A" />}
-            <div hidden={!!tour} className={`pointer-events-none absolute bottom-2 left-2 bg-black/55 px-2 py-1 text-xs text-white/85 ${TOUCH && mode === "libera" ? "max-w-[55%]" : "max-w-[80%]"}`}>{hint}</div>
+            <div hidden={!!tour} className={`pointer-events-none absolute bottom-2 left-2 bg-black/55 px-2 py-1 text-xs text-white/85 ${TOUCH && mode === "libera" ? "max-w-[55%]" : "max-w-[80%]"}`}>{slot ? `Tocca nella scena il punto ${slot.toUpperCase()}` : hint}</div>
             {TOUCH && mode === "libera" && <Joystick onMove={(f, r) => scene.current?.setMove(f, r)} />}
             {!error && load.done < 1 && (
               <div className="absolute inset-0 grid place-items-center bg-[#1b1914] p-6 text-center text-sm text-white" role="status">
@@ -437,6 +472,7 @@ export function Viewport({
                 className={`min-h-10 border px-2.5 ${picking ? "border-brass text-brass" : "border-rule"}`}
                 onClick={() => {
                   if (picking) return;
+                  setSlot(null);
                   setPicking(true);
                   scene.current?.pickOnce((p) => {
                     setPicking(false);
@@ -496,6 +532,22 @@ export function Viewport({
       {tourStrip(() => toggleFull(false))}
       {timeline}
 
+      {measure && measured && !tour && (
+        <div className={full ? "max-h-[40svh] shrink-0 overflow-y-auto" : "pt-2"}>
+          <MeasurePanel
+            measure={measure}
+            result={measured}
+            picking={slot}
+            onChange={onMeasure}
+            onPick={pickPoint}
+            onLook={(from, to) => {
+              const at = { a: measured.ab.a, b: measured.ab.b, c: measured.ac?.b ?? measured.ab.b };
+              scene.current?.lookAlong(at[from], at[to]);
+              if (scene.current) setLens(scene.current.getLens());
+            }}
+          />
+        </div>
+      )}
       {showFilm && <div className={full ? "max-h-[35svh] shrink-0 overflow-y-auto" : "pt-2"}>{filmPanel}</div>}
       {mode === "fotografo" && !tour && (
         <div className="border-rule bg-sheet mt-2 flex shrink-0 flex-col gap-2 border p-3 text-sm">

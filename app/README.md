@@ -46,6 +46,8 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 | `src/forense/rating.ts` | indici di realismo e di aderenza, e confronto con il 2004 |
 | `src/forense/body.ts` | volumi degli occupanti e attraversamento dei corpi nel riferimento dell'auto |
 | `src/forense/montecarlo.ts`, `mc.worker.ts` | robustezza delle tesi su varianti dell'ambiente, calcolata in un Web Worker |
+| `src/forense/piazza.ts` | sagome della piazza (terreno, pergole, staccionata, sottopasso, quercia, cartello), usate sia dalla scena sia dalla misura |
+| `src/forense/misura.ts`, `src/ui/MeasurePanel.tsx` | misura fra punti scelti: distanze, angoli, linea di vista; pannello «Misura» |
 | `src/scene/plaza3d.ts` | scena Babylon: terreno, edifici, quercia, corteo, traiettorie, camere |
 | `src/scene/sun.ts` | posizione del sole (algoritmo NOAA) il 22/11/1963 a Dallas |
 | `src/ui/Viewport.tsx` | palco: viste, scena, pannello «Opzioni», schermo intero |
@@ -132,7 +134,7 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 - **Materiali**: texture fotografiche CC0 di [Poly Haven](https://polyhaven.com) (asfalto, mattoni rossi e chiari, arenaria, marciapiede, prato, sterrato, tetto in ghiaia, cemento), a 1k con mappa normale e AO/rugosità/metallo, in `public/tex`. Le facciate sono disegnate in un canvas: mattone o pietra con una finestra per campata (10 ft) e per piano. Sono finestre generiche, non i serramenti veri di ogni edificio.
 - **Deposito**: sagoma OSM con le finestre dei sette piani, pile di scatoloni dietro la finestra e struttura dell'insegna sul tetto, senza marchio.
 - **Contesto**: corsie tratteggiate su Elm, alberi di contorno, pubblico lungo i marciapiedi di Elm e lungo Houston fra Main ed Elm, ai lati della carreggiata OSM (istanze con colori variati, posizioni schematiche, nessuna figura nominata).
-- **Cartello «Stemmons Freeway»**: non è posizionato a occhio. Sta sulla linea dalla posizione della cinepresa all'auto e ha la larghezza e la quota che coprono l'auto proprio fra Z210 e Z225, l'intervallo in cui la vista di Zapruder risulta occultata. Vale come posizione calibrata, non come rilievo.
+- **Cartello «Stemmons Freeway»**: non è posizionato a occhio. Sta sulla linea dalla cinepresa all'auto e i suoi bordi cadono sulle due viste estreme: copre il Presidente da Z210 a Z225, l'intervallo in cui a Zapruder risulta nascosto. Ne viene un pannello largo ~2,8 ft; fino alla 0.7.0 era più largo e nascondeva l'auto circa da Z205 a Z230. La scritta guarda il traffico che arriva, quindi Zapruder ne vede il retro. Vale come posizione calibrata, non come rilievo.
 
 Gli alberi e il pubblico aggiunti stanno solo dove non tagliano le linee di vista usate dal banco (finestra–auto, staccionata–auto, cinepresa–auto). Così ciò che si vede non contraddice il calcolo dell'occlusione, che considera soltanto la quercia.
 
@@ -222,6 +224,7 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 - **Opzioni**: tesi mostrate e colpo attivo, postazione, cosa mostrare (etichette, corpi trasparenti, motore 2004, chioma, ora del sole), obiettivo, movimento, grafica e «Salva fotogramma».
 - **Visita**: dieci tappe con titolo, testo, inquadratura e un tratto da rivedere (`?visita=1` la apre subito). Carica le due tesi predefinite, perché i testi citano i loro numeri, e all'uscita rimette tesi, ambiente e impostazioni com'erano; intanto non salva nulla. Chi ha chiesto meno movimento al sistema vede le tappe ferme e può avviare i tratti a mano.
 - **Affianca**: un secondo riquadro nello stesso istante. «Stessa vista» segue la camera del primo; le altre sono fisse e inseguono l'auto: postazioni, dietro l'auto, dall'alto, Zapruder e gli altri undici filmati e foto. «Una tesi per parte» mostra i segni della tesi A nel primo e della B nel secondo. Si alterna con il lettore del filmato, e «Salva fotogramma» salva i due riquadri insieme.
+- **Misura**: distanze, angoli e linea di vista fra due o tre punti: vedi «Misurare nella piazza».
 - **Copia il link** (sul telefono «Condividi il link»), sotto la scena: vedi «Link e rapporto».
 - **Scarica il rapporto PDF**, sotto la scena.
 - **Schermo intero**: pulsante o tasto F, Esc per uscire. Dove il browser non concede lo schermo intero vero, la scena riempie comunque la pagina.
@@ -236,6 +239,20 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 
 ![Una tappa della visita guidata](docs/visita.png)
 
+## Misurare nella piazza
+
+![Da Zapruder al Presidente a Z217: la linea si ferma sul cartello Stemmons](docs/misura.png)
+
+Il pulsante «Misura» apre un pannello sotto la barra del tempo.
+- **Punti**: due, A e B, più un terzo facoltativo, C. Si prendono dall'elenco (postazioni, occupanti dell'auto, fotografi e cineoperatori, testimoni) o con «Nella scena», toccando un punto qualunque. Ogni punto dell'elenco dichiara se è documentato, misto, stimato o schema. Quelli sull'auto si spostano con lei quando cambia il fotogramma.
+- **Risultati**: distanza, distanza in pianta, dislivello, angolo sull'orizzontale e sul piano di Elm, direzione rispetto al nord e, se uno dei punti è sull'auto, la provenienza rispetto al suo asse. Con C c'è anche l'angolo in A.
+- **Linea di vista**: dice se è libera, se passa nella chioma della quercia e per quanto, o dove si ferma e contro che cosa. Nella scena la parte libera è verde e quella oltre l'ostacolo rossa.
+- **Che cosa ferma la linea**: edifici, sottopasso, terreno, staccionata, pergole, tronco della quercia, cartello Stemmons, occupanti, portiere e sedile anteriore dell'auto. Non contano pubblico, lampioni, altri alberi e altri veicoli.
+- **«Guarda da A verso B»** porta la camera nel punto e la gira verso l'altro.
+- **Controllo**: dalla finestra al dorso del Presidente, a Z161 e Z207, la misura dà 137,0 e 174,1 ft; il rilievo dell'FBI del 1964 dava 137,4 e 174,9. Le stazioni Z225 e Z313 servono a tarare il modello, quindi lì l'accordo non è una prova. Quando la linea scelta è una di quelle del rilievo, il pannello mostra i due valori.
+
+La misura entra nel link e nel rapporto PDF. Durante la visita guidata è nascosta.
+
 ## Italiano e inglese
 
 I sorgenti restano in italiano. Con `LINGUA=en` un modulo di Vite (`lang/modulo.ts`) sostituisce i testi con quelli di `lang/en.ts` e scrive la versione inglese in `dist/en/`. Se manca una traduzione i test si fermano, e con loro la pubblicazione. I nomi interni non cambiano, quindi un link vale in tutte e due le lingue. I test controllano che i calcoli diano gli stessi risultati cifra per cifra e che nei testi inglesi non resti italiano.
@@ -245,7 +262,7 @@ I sorgenti restano in italiano. Con `LINGUA=en` un modulo di Vite (`lang/modulo.
 ![Una ricostruzione aperta da un link](docs/link.png)
 
 **Link.** Tutto sta nell'indirizzo dopo `#s=`: il browser quella parte non la manda al server, quindi nessuno riceve le tesi di chi condivide. Si scrivono solo le differenze dai valori predefiniti, e un link normale resta sotto i 500 caratteri.
-- **Dentro**: le due tesi, ambiente e balistica terminale, istante, vista con posizione della camera e obiettivo, secondo riquadro, scheda aperta, cosa mostrare, frammenti e retta a ritroso disegnati.
+- **Dentro**: le due tesi, ambiente e balistica terminale, istante, vista con posizione della camera e obiettivo, secondo riquadro, scheda aperta, cosa mostrare, frammenti e retta a ritroso disegnati, punti della misura.
 - **Fuori**: il filmato aperto dal disco, la qualità grafica, i risultati delle ricerche lunghe (esplorazione delle postazioni, robustezza), che si rifanno con un clic.
 - **Chi lo apre** vede un avviso sopra la scena. La sua ricostruzione salvata resta com'era: «Tieni questa» la sostituisce, «Torna alla mia» la riapre.
 - **Se il modello cambia** in una versione successiva, il link se ne accorge: porta con sé velocità ed energie di quando è stato creato e, se quelle di oggi differiscono, l'avviso lo dice.
@@ -253,7 +270,7 @@ I sorgenti restano in italiano. Con `LINGUA=en` un modulo di Vite (`lang/modulo.
 
 ![Le prime due pagine del rapporto PDF](docs/rapporto.png)
 
-**Rapporto PDF.** Una dozzina di pagine in A4 con testo selezionabile e segnalibri: indici, scena com'è inquadrata (o i due riquadri), colpi, criteri uno per uno, balistica esterna, balistica sui corpi, accordo con i rilievi, parametri cambiati e completi, registro dei reperti con le fonti cliccabili. I numeri sono quelli della pagina. Il file si crea nel browser con uno scrittore di PDF interno (`pdf.ts`), senza librerie né server.
+**Rapporto PDF.** Una dozzina di pagine in A4 con testo selezionabile e segnalibri: indici, scena com'è inquadrata (o i due riquadri), colpi, criteri uno per uno, balistica esterna, balistica sui corpi, misura nella piazza (se è aperta), accordo con i rilievi, parametri cambiati e completi, registro dei reperti con le fonti cliccabili. I numeri sono quelli della pagina. Il file si crea nel browser con uno scrittore di PDF interno (`pdf.ts`), senza librerie né server.
 
 ## Camere
 
@@ -817,7 +834,7 @@ Nessuna variante produce una ferita tangente.
 
 - **Colpo attivo** (selettore sopra la vista 3D): "Posa la postazione con un clic" usa il punto toccato nella scena. Sul terreno la postazione sta a 4,5 ft di quota; su una facciata sta mezzo piede dentro, cioè a una finestra; su un tetto sta sopra. "Postazione = camera" usa la posizione della camera, per esempio in prima persona.
 - **Scheda "Esplora le postazioni"**: per il colpo scelto prova una griglia a 10 o 20 ft su tutta la piazza, alla quota scelta (in piedi, su un'auto, 2°, 4° o 6° piano, tetti). Per ogni punto calcola l'indice di aderenza del colpo; c'è l'opzione di includere frammenti e reperti, più lenta. Il calcolo gira in un worker e la mappa viene disegnata sul terreno. L'elenco mostra le postazioni del banco per confronto e le migliori alternative distanti fra loro almeno 50 ft, ognuna con "Guarda" e "Applica alla tesi".
-- **Ostacoli** (`obstacles.ts`): deposito, Dal-Tex, County Records, Criminal Courts, annesso e impalcato del sottopasso, con le dimensioni della scena. Chi spara dall'interno di un edificio è ammesso solo se il raggio esce dalla facciata entro 3 ft, cioè da una finestra. "Altri edifici sulla linea di tiro" è un vincolo netto.
+- **Ostacoli** (`obstacles.ts`): deposito, Dal-Tex, County Records, Criminal Courts, annesso e impalcato del sottopasso, con le dimensioni della scena. Chi spara dall'interno di un edificio è ammesso solo se il raggio esce dalla facciata entro 3 ft, cioè da una finestra. "Altri edifici sulla linea di tiro" è un vincolo netto. Staccionata, pergole, terreno e cartello fermano la linea di vista dello strumento «Misura», ma non entrano nel calcolo dei colpi.
 
 Link di verifica: `?tab=postazioni&esplora=1` (worker) oppure `esplora=sync` (thread principale, griglia a 25 ft).
 
@@ -878,4 +895,5 @@ L'indice è la media pesata di exp(−scarto²/2) × 100. Misura la coerenza con
 - Elm segue in pianta la curva vera (OpenStreetMap) e in quota un piano inclinato fra le stazioni del rilievo. Il profilo del poggio è uno schema.
 - Gli occupanti dell'auto sono manichini nelle posizioni del banco: dorso, capo e anteriore seguono il modello, gli altri sono uno schema. Non si simulano ferite.
 - Edifici di contorno, lampioni, pergola e staccionata sono schemi di contesto.
+- Una misura fra due punti vale quanto le loro posizioni: se una è uno schema o una stima, lo è anche il risultato.
 - Il modello non usa il filmato Zapruder: la timeline usa la sua numerazione dei fotogrammi come orologio.

@@ -132,6 +132,11 @@
   border-color: #e0b04f;
   color: #f3d79b;
 }
+.scene-label.measure {
+  border-color: #7dff9b;
+  background: rgba(8, 28, 14, 0.82);
+  color: #fff;
+}
 .scene-label.mute {
   border-color: #9c968b;
   color: #d8d2c6;

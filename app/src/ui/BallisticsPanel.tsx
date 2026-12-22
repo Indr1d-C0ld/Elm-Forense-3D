@@ -198,9 +198,9 @@ export function BallisticsPanel({ env, envBodies, plaza, thesisA, thesisB, side,
     const d = { s: s.target.s - s.muzzle.s, y: s.target.y - s.muzzle.y, z: s.target.z - s.muzzle.z };
     const l = Math.hypot(d.s, d.y, d.z) || 1;
     const dir = { s: d.s / l, y: d.y / l, z: d.z / l };
-    // y cresce verso nord: la destra di chi spara lungo +s è −y
+    // +s va a sud-ovest e +y a nord-ovest: la destra di chi spara lungo +s è +y
     const h = Math.hypot(dir.s, dir.y) || 1;
-    const rt = { s: dir.y / h, y: -dir.s / h };
+    const rt = { s: -dir.y / h, y: dir.s / h };
     const c = { s: s.target.s + (rt.s * right) / 12, y: s.target.y + (rt.y * right) / 12, z: s.target.z + up / 12 };
     onSpread({ center: c, dir, r50Ft: (sigmaIn * 1.1774) / 12, r90Ft: (sigmaIn * 2.146) / 12 });
   }, [s, sigmaIn, right, up, onSpread]);

@@ -6,7 +6,7 @@ import { DEFAULT_ENV, PRESET_COMMISSION, PRESET_FENCE, evaluateThesis, plazaOf }
 import { decodeShare, encodeShare, resultMarks, sameMarks, shareCode, shareUrl, type Shared } from "../src/forense/share.ts";
 
 const page: Shared["page"] = { show: "entrambi", side: "a", shotId: "c1", tab: "valutazione", speed: 0.25, hourCST: 12.5, labels: true, xray: false, motor2004: true, crown: false, soundMap: false, sound: null, witness: null, fragments: [], gapFrame: null };
-const plain: Shared = { thesisA: PRESET_COMMISSION, thesisB: PRESET_FENCE, env: DEFAULT_ENV, terminal: TERMINAL_DEFAULTS, frame: 313, page, view: null, marks: [] };
+const plain: Shared = { thesisA: PRESET_COMMISSION, thesisB: PRESET_FENCE, env: DEFAULT_ENV, terminal: TERMINAL_DEFAULTS, frame: 313, page, view: null, measure: null, marks: [] };
 const full: Shared = {
   thesisA: { name: "La mia tesi «è così» → 日本", note: "Nota con accenti: perché, 26° e 2,25 s.", shots: [{ id: "x1", frame: 205, shooter: "libero", aim: "dorso", libero: { s: -12.4, y: 33.3, z: 61 } }, { id: "x2", frame: 313, shooter: "daltex", aim: "capo", libero: { s: 280, y: 78, z: 12 } }] },
   thesisB: PRESET_FENCE,
@@ -15,6 +15,7 @@ const full: Shared = {
   frame: 291.37,
   page: { ...page, show: "b", side: "a", shotId: "x2", tab: "banco", speed: 0.05, hourCST: 15.25, labels: false, xray: true, motor2004: false, crown: true, soundMap: true, sound: { side: "b", id: "k2" }, witness: "zapruder", fragments: ["a", "b"], gapFrame: 313 },
   view: { mode: "fotografo", cam: "towner", pose: [1.5, 2, -3.25, 0.1, -0.2], lens: { focalMm: 85, dof: true, fStop: 4, exposure: 1.2, film1963: true, walk: false, track: true }, split: { view: "ev:hughes", theses: true } },
+  measure: { a: { at: { s: 12.5, y: -3.25, z: 41 } }, b: { at: { s: 0.4, y: -1.1, z: 0.6 }, car: true }, c: "moorman" },
   marks: [1800, 950],
 };
 
@@ -44,6 +45,13 @@ test("link: contenuti rovinati o impossibili rifiutati", () => {
   assert.equal(s.view, null);
   assert.equal(s.page.shotId, "c1");
   assert.equal(s.page.tab, "valutazione");
+});
+
+test("link: misure con punti impossibili rifiutate, le tesi restano", () => {
+  const of = (m: unknown) => decodeShare(raw({ m }))!.measure;
+  assert.deepEqual(of(["finestra", [1, 2, 3, 1]]), { a: "finestra", b: { at: { s: 1, y: 2, z: 3 }, car: true }, c: null });
+  for (const m of [undefined, 5, [], ["finestra"], ["finestra", "ignoto"], ["finestra", "__proto__"], ["finestra", [1, 2]], ["finestra", [1, 2, 1e9]], [["a", 2, 3], "finestra"]]) assert.equal(of(m), null);
+  assert.equal(of(["finestra", "jfk-capo", "ignoto"])!.c, null);
 });
 
 test("link: il calcolo finisce anche con valori estremi", () => {

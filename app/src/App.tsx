@@ -18,6 +18,7 @@ import { backProject } from "@/forense/analysis";
 import { WitnessPanel, type ShotRef } from "@/ui/WitnessPanel";
 import { ExplorePanel } from "@/ui/ExplorePanel";
 import { BallisticsPanel, type ShotSpread } from "@/ui/BallisticsPanel";
+import { measure, type Measure } from "@/forense/misura";
 import { WEAPONS, weaponOf, type WeaponId } from "@/forense/armi";
 import type { ExploreResult } from "@/forense/explore";
 import { terrainZ } from "@/forense/terrain";
@@ -182,6 +183,7 @@ export function App() {
     const t = URLP.get("testa")?.split(",").map(Number);
     return t && t.length >= 2 && t.every(Number.isFinite) ? { ...TERMINAL_DEFAULTS, headYawDeg: t[0]!, headPitchDeg: t[1]! } : TERMINAL_DEFAULTS;
   });
+  const [measuring, setMeasuring] = useState<Measure | null>(SHARED?.measure ?? null);
   const [spread, setSpread] = useState<ShotSpread | null>(null);
   const [gapLine, setGapLine] = useState<{ frame: number; pts: { s: number; y: number; z: number }[] } | null>(null);
   const [fragViz, setFragViz] = useState<{ side: "a" | "b"; frame: number; run: FragmentRun }[]>([]);
@@ -387,7 +389,8 @@ export function App() {
     return () => window.clearTimeout(t);
   }, []);
   const showWitnesses = tab === "testimoni";
-  const sceneState: SceneState = useMemo(
+  const measured = useMemo(() => (measuring && tour === null ? measure(measuring, { env: envBodies, plaza, frame }) : null), [measuring, tour, envBodies, plaza, frame]);
+  const sceneState: Omit<SceneState, "measure"> = useMemo(
     () => ({ env: envBodies, plaza, a: resultA, b: resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, witnesses: showWitnesses ? witnessList : [], selectedWitness, acoustic: tab === "postazioni" ? exploreMap : acMap, terminal, fragments: fragViz, gapLine, spread: tab === "balistica" ? spread : null }),
     [envBodies, plaza, resultA, resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, showWitnesses, witnessList, selectedWitness, acMap, terminal, fragViz, tab, exploreMap, gapLine, spread],
   );
@@ -445,7 +448,7 @@ export function App() {
       fragments: (["a", "b"] as const).filter((sd) => fragViz.some((x) => x.side === sd)),
       gapFrame: gapLine?.frame ?? null,
     };
-    const code = encodeShare({ thesisA, thesisB, env, terminal, frame, page, view: scene3d.current?.view() ?? null, marks: resultMarks([resultA, resultB], [bodiesA, bodiesB]) });
+    const code = encodeShare({ thesisA, thesisB, env, terminal, frame, page, view: scene3d.current?.view() ?? null, measure: measuring, marks: resultMarks([resultA, resultB], [bodiesA, bodiesB]) });
     return shareUrl(window.location.href, code);
   };
   const makeReport = async () => {
@@ -455,6 +458,7 @@ export function App() {
       a: { thesis: thesisA, result: resultA, bodies: bodiesA },
       b: { thesis: thesisB, result: resultB, bodies: bodiesB },
       env, terminal, plaza, frame, date,
+      measure: measuring && measured ? { points: measuring, result: measured } : null,
       link: getLink(),
       site: window.location.origin + window.location.pathname,
       version: __VERSION__,
@@ -497,6 +501,7 @@ export function App() {
     setXray(false);
     setFragViz([]);
     setGapLine(null);
+    setMeasuring(null);
     setAcSel(null);
     setSelectedWitness(null);
     scene3d.current?.apply(null);
@@ -628,6 +633,9 @@ export function App() {
           tour={tour === null ? null : TOUR[tour]!}
           onTour={() => (tour === null ? startTour() : endTour())}
           onReady={onSceneReady}
+          measure={measuring}
+          measured={measured}
+          onMeasure={setMeasuring}
           tourStrip={(leaveFull) =>
             tour !== null && (
               <TourStrip

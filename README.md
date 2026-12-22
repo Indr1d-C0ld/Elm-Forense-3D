@@ -18,6 +18,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
 - **Il filmato originale accanto alla scena**: apri la tua copia ufficiale del filmato Zapruder (gli Archivi Nazionali lasciano scaricarla per studio) o di Nix, Muchmore, Bronson, Hughes, Towner e Dorman, segna uno o due istanti e il video segue riproduzione, rallentatore e barra del tempo, accanto o sovrapposto alla scena. Il file resta sul tuo computer: il sito non lo riceve e non lo distribuisce.
 - **Visita guidata**: dieci tappe, dall'arrivo del corteo su Main al segno sul parabrezza, con l'inquadratura e il tratto di filmato giusti per ognuna. Alla fine tesi e impostazioni di prima tornano al loro posto.
+- **Misura**: distanza, dislivello, angoli e linea di vista fra due punti qualunque, scelti da un elenco o toccando la scena. Dice se la linea è libera o che cosa la ferma: a Z217, per esempio, fra Zapruder e il Presidente c'è il cartello Stemmons.
 - **Link che riapre tutto**: «Copia il link» mette nell'indirizzo tesi, parametri, istante e inquadratura. Chi lo apre vede la stessa scena, e la sua ricostruzione salvata non si tocca finché non lo decide.
 - **Italiano e inglese**: tutta l'applicazione, visita guidata e rapporto PDF compresi. Un link creato in una lingua si apre anche nell'altra.
 - **Rapporto PDF**: valutazione delle due tesi, criteri uno per uno, balistica esterna, balistica sui corpi, parametri cambiati e fonti cliccabili, con l'immagine della scena e il link per riaprirla.
@@ -47,6 +48,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 | ![La pagina con il pannello delle opzioni aperto](app/docs/interfaccia.png) | <img src="app/docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260"> |
 | ![Z313 visto dalla finestra con la tesi A e dalla staccionata con la tesi B](app/docs/affiancata.png) | ![Una tappa della visita guidata](app/docs/visita.png) |
 | ![Le prime due pagine del rapporto PDF](app/docs/rapporto.png) | ![Una ricostruzione aperta da un link](app/docs/link.png) |
+| ![Misura da Zapruder al Presidente a Z217, fermata dal cartello Stemmons](app/docs/misura.png) | ![Vista dal piedistallo di Zapruder a Z217, con il cartello davanti all'auto](app/docs/cartello-z217.png) |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
 
 ## Cosa dice oggi il banco
@@ -65,7 +67,7 @@ Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti Typ
 cd app
 npm install
 npm run dev        # http://127.0.0.1:5317
-npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati, visita, balistica, inglese
+npm test           # controlli con asserzioni: rilievo, indici, piazza, misura, contorni, modelli 3D, visi, filmati, visita, balistica, inglese
 npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
 LINGUA=en npx vite build   # versione inglese in app/dist/en/ (dopo quella italiana)

@@ -400,7 +400,7 @@ export function buildRoadSign(ctx: PropCtx, parent: TransformNode, center: Vecto
     fs = Math.floor((fs * (tw - 60)) / widest);
     g.font = `bold ${fs}px sans-serif`;
   }
-  lines.forEach((l, i) => g.fillText(l, tw / 2, 20 + fs * 0.8 + i * fs * 1.05));
+  lines.forEach((l, i) => g.fillText(l, tw / 2, th / 2 + (i - (lines.length - 1) / 2) * fs * 1.15));
   dt.update();
   pm.diffuseTexture = dt;
   pm.specularColor = new Color3(0.08, 0.08, 0.08);
@@ -412,7 +412,8 @@ export function buildRoadSign(ctx: PropCtx, parent: TransformNode, center: Vecto
   panel.metadata = { lines };
   for (const dx of [-width * 0.35, width * 0.35]) {
     const p = MeshBuilder.CreateCylinder("montante", { diameter: 0.3, height: bottom + height }, scene);
-    const off = new Vector3(Math.cos(yaw) * dx, 0, -Math.sin(yaw) * dx);
+    // Appena dietro il pannello, così non passa davanti al testo.
+    const off = new Vector3(Math.cos(yaw) * dx + Math.sin(yaw) * 0.18, 0, -Math.sin(yaw) * dx + Math.cos(yaw) * 0.18);
     p.position = center.add(off).add(new Vector3(0, (bottom + height) / 2, 0));
     p.material = post;
     p.parent = parent;

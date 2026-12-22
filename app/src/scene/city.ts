@@ -10,6 +10,7 @@ import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, RawTexture, Tex
 import type { Vec } from "@/forense/model";
 import { ASSETS } from "@/lang";
 import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
+import { DECK, FENCE_H, PERGOLA, centroid, pergolaColumns, underpassShape } from "@/forense/piazza";
 
 export interface CityCtx {
   scene: Scene;
@@ -210,16 +211,6 @@ const area = (p: P2[]) => {
     a += s0 * y1 - s1 * y0;
   }
   return a / 2;
-};
-
-export const centroid = (p: P2[]): P2 => {
-  let s = 0;
-  let y = 0;
-  for (const [a, b] of p) {
-    s += a;
-    y += b;
-  }
-  return [s / p.length, y / p.length];
 };
 
 /** Triangolazione per orecchie di un poligono semplice; indici nel poligono. */
@@ -491,27 +482,13 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
     const cols: Mesh[] = [];
     for (const p of D.pergolas) {
       const zb = Math.min(...p.map(([s, y]) => c.z(s, y)));
-      walls(slab, c, p, zb + 10.4, zb + 12, 0, 1, 1);
-      cap(slab, c, p, zb + 12);
-      cap(slab, c, p, zb + 10.4, new Vector3(0, -1, 0));
-      // colonne lungo il perimetro, rientrate di 1,2 ft verso il baricentro
-      const [cs, cy] = centroid(p);
-      let acc = 0;
-      for (let i = 0; i < p.length; i++) {
-        const [sa, ya] = p[i]!;
-        const [sb, yb] = p[(i + 1) % p.length]!;
-        const L = Math.hypot(sb - sa, yb - ya);
-        for (let t = (9 - acc) % 9; t < L; t += 9) {
-          const s = sa + ((sb - sa) * t) / L;
-          const y = ya + ((yb - ya) * t) / L;
-          const d = Math.hypot(cs - s, cy - y) || 1;
-          const q = { s: s + ((cs - s) / d) * 1.2, y: y + ((cy - y) / d) * 1.2 };
-          if (!inPolygon(q.s, q.y, p)) continue;
-          const col = MeshBuilder.CreateCylinder("colonna", { diameter: 1.3, height: 10.6, tessellation: 12 }, scene);
-          col.position = c.W({ ...q, z: zb + 5.2 });
-          cols.push(col);
-        }
-        acc = (acc + L) % 9;
+      walls(slab, c, p, zb + PERGOLA.slab0, zb + PERGOLA.slab1, 0, 1, 1);
+      cap(slab, c, p, zb + PERGOLA.slab1);
+      cap(slab, c, p, zb + PERGOLA.slab0, new Vector3(0, -1, 0));
+      for (const [s, y] of pergolaColumns(p)) {
+        const col = MeshBuilder.CreateCylinder("colonna", { diameter: 2 * PERGOLA.columnR, height: PERGOLA.columnH, tessellation: 12 }, scene);
+        col.position = c.W({ s, y, z: zb + 5.2 });
+        cols.push(col);
       }
     }
     const mat = mats.surface("cemento", "#efe6d2");
@@ -561,8 +538,8 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
         const t = (k + 0.5) / n;
         const s = sa + (sb - sa) * t;
         const y = ya + (yb - ya) * t;
-        const p = MeshBuilder.CreateBox("asse", { width: L / n + 0.05, depth: 0.2, height: 4.8 }, scene);
-        p.position = c.W({ s, y, z: c.z(s, y) + 2.4 });
+        const p = MeshBuilder.CreateBox("asse", { width: L / n + 0.05, depth: 0.2, height: FENCE_H }, scene);
+        p.position = c.W({ s, y, z: c.z(s, y) + FENCE_H / 2 });
         p.rotation.y = psi;
         planks.push(p);
       }
@@ -580,56 +557,23 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
 }
 
 /**
- * Triple Underpass dalla piazza OSM: le facce est e ovest passano per gli estremi dei tratti di Elm, Main e Commerce
- * sotto il ponte (layer −1). Impalcato, parapetti, setti fra le carreggiate e spalle oltre Elm e oltre Commerce.
- * La quota dell'impalcato è quella della scena precedente (18 ft sopra la strada al sottopasso del banco); il calcolo
- * usa ancora la sua scatola dell'impalcato (obstacles.ts).
+ * Triple Underpass dalla piazza OSM (piazza.ts). La quota dell'impalcato è 18 ft sopra la strada al sottopasso del
+ * banco; il calcolo dei colpi usa ancora la sua scatola dell'impalcato (obstacles.ts).
  */
 export function buildUnderpass(c: CityCtx, mats: CityMaterials, deckZ: number): { label: Vec } {
   const { scene } = c;
-  const U = OSM_PLAZA.underpass;
-  const E = [...U.east].sort((a, b) => b[1] - a[1]);
-  const Wp = [...U.west].sort((a, b) => b[1] - a[1]);
-  const dir = (a: P2, b: P2): P2 => {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-  };
-  const at = (p: P2, d: P2, k: number): P2 => [p[0] + d[0] * k, p[1] + d[1] * k];
-  const dE = dir(E[0]!, E[E.length - 1]!);
-  const dW = dir(Wp[0]!, Wp[Wp.length - 1]!);
-  const ext = 70;
-  const e0 = at(E[0]!, dE, -ext);
-  const e1 = at(E[E.length - 1]!, dE, ext);
-  const w0 = at(Wp[0]!, dW, -ext);
-  const w1 = at(Wp[Wp.length - 1]!, dW, ext);
+  const { deck, parapets, walls: inner } = underpassShape();
   const mat = mats.surface("cemento", "#d6cfbf");
   const g = new Geo();
-  const deck: P2[] = [e0, e1, w1, w0];
-  walls(g, c, deck, deckZ, deckZ + 6, 0, 1, 1);
-  cap(g, c, deck, deckZ + 6);
+  const top = deckZ + DECK.thick;
+  walls(g, c, deck, deckZ, top, 0, 1, 1);
+  cap(g, c, deck, top);
   cap(g, c, deck, deckZ, new Vector3(0, -1, 0));
-  // parapetti lungo le due facce
-  const strip = (a: P2, b: P2, toward: P2, w: number): P2[] => {
-    const n = dir(a, toward);
-    return [a, b, at(b, n, w), at(a, n, w)];
-  };
-  for (const st of [strip(e0, e1, w0, 1.2), strip(w0, w1, e0, 1.2)]) {
-    walls(g, c, st, deckZ + 6, deckZ + 9.5, 0, 1, 1);
-    cap(g, c, st, deckZ + 9.5);
+  for (const st of parapets) {
+    walls(g, c, st, top, top + DECK.parapet, 0, 1, 1);
+    cap(g, c, st, top + DECK.parapet);
   }
-  // setti fra le carreggiate (fra Elm e Main, fra Main e Commerce) e spalle oltre le carreggiate esterne
-  const ground = (pts: P2[]) => Math.min(...pts.map(([s, y]) => c.z(s, y))) - 1;
-  for (let i = 0; i + 1 < E.length; i++) {
-    const a = at(E[i]!, dE, (Math.hypot(E[i + 1]![0] - E[i]![0], E[i + 1]![1] - E[i]![1])) / 2);
-    const b = at(Wp[i]!, dW, (Math.hypot(Wp[i + 1]![0] - Wp[i]![0], Wp[i + 1]![1] - Wp[i]![1])) / 2);
-    const pier = [at(a, dE, -1.2), at(a, dE, 1.2), at(b, dW, 1.2), at(b, dW, -1.2)];
-    walls(g, c, pier, ground(pier), deckZ, 0, 1, 1);
-  }
-  const north = [e0, at(E[0]!, dE, -24), at(Wp[0]!, dW, -24), w0];
-  const south = [at(E[E.length - 1]!, dE, 20), e1, w1, at(Wp[Wp.length - 1]!, dW, 20)];
-  for (const ab of [north, south]) {
-    walls(g, c, ab, ground(ab), deckZ, 0, 1, 1);
-  }
+  for (const w of inner) walls(g, c, w, Math.min(...w.map(([s, y]) => c.z(s, y))) - 1, deckZ, 0, 1, 1);
   const m = g.mesh("sottopasso", scene);
   m.material = mat;
   c.add(m, { collide: true });

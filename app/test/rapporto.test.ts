@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import test from "node:test";
 import { TERMINAL_DEFAULTS, traceBodies } from "../src/forense/body.ts";
 import { EVIDENCE } from "../src/forense/evidence.ts";
+import { measure } from "../src/forense/misura.ts";
 import { DEFAULT_ENV, PRESET_COMMISSION, PRESET_FENCE, evaluateThesis, plazaOf, type Thesis } from "../src/forense/model.ts";
 import { PAGE, Pdf, missingGlyphs, textWidth, wrap } from "../src/forense/pdf.ts";
 import { rateReconstruction, rateThesis } from "../src/forense/rating.ts";
@@ -16,7 +17,8 @@ const side = (thesis: Thesis) => {
   return { thesis, result, bodies: result.shots.map((s) => traceBodies(s, env, TERMINAL_DEFAULTS)) };
 };
 const long: Thesis = { ...PRESET_FENCE, name: "Una tesi dal nome lunghissimo, scritto apposta per andare a capo più volte nel riquadro 日本", note: "Nota lunga. ".repeat(90) };
-const build = (b: Thesis) => buildReport({ a: side(PRESET_COMMISSION), b: side(b), env, terminal: TERMINAL_DEFAULTS, plaza, frame: 313, link: "https://example.org/elm/#s=abc_-(1)", site: "https://example.org/elm/", version: "0.0.0", date: new Date("2026-12-22T12:00:00Z"), picture: null });
+const MEASURE = { a: "finestra", b: "jfk-dorso", c: "staccionata" } as const;
+const build = (b: Thesis) => buildReport({ a: side(PRESET_COMMISSION), b: side(b), env, terminal: TERMINAL_DEFAULTS, plaza, frame: 313, link: "https://example.org/elm/#s=abc_-(1)", site: "https://example.org/elm/", version: "0.0.0", date: new Date("2026-12-22T12:00:00Z"), picture: null, measure: { points: MEASURE, result: measure(MEASURE, { env, plaza, frame: 186 }) } });
 
 /** Ogni voce della tabella finale punta all'oggetto giusto. */
 function check(bytes: Uint8Array) {

@@ -54,7 +54,7 @@ import {
   carPose,
   carToWorld,
   curbPoint,
-  dorsoPoint,
+  n,
   station,
   type Environment,
   type Plaza,
@@ -112,6 +112,8 @@ export interface SceneState {
   gapLine: { frame: number; pts: Vec[] } | null;
   /** cerchi del 50% e del 90% dei colpi attorno al bersaglio (scheda Balistica) */
   spread: { center: Vec; dir: Vec; r50Ft: number; r90Ft: number } | null;
+  /** strumento di misura: punti, linee e ostacoli all'istante mostrato */
+  measure: { points: { name: string; at: Vec }[]; lines: MeasureLine[] } | null;
 }
 
 export interface LensState {
@@ -160,6 +162,8 @@ const idColor = (occ: { highlight?: boolean; anchor: string }) => (occ.highlight
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
 import { CityMaterials, buildCity, buildUnderpass, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
+import { firstStop, type MeasureLine } from "@/forense/misura";
+import { STEMMONS, deckZ, groundZ, oakTrunk, stemmonsSign } from "@/forense/piazza";
 
 /** Vista d'insieme di partenza. */
 const OVERVIEW = { alpha: -Math.PI / 2.6, beta: 1.05, radius: 260 };
@@ -234,6 +238,9 @@ export class PlazaScene {
   private gapRef: SceneState["gapLine"] = null;
   private spreadRef: SceneState["spread"] = null;
   private spreadMeshes: AbstractMesh[] = [];
+  private measureTools: { free: Mesh; shut: Mesh; stop: Mesh }[] = [];
+  private measureDots: Mesh[] = [];
+  private measureLabels: SceneLabel[] = [];
   private headMarks: { entry: Mesh; exit: Mesh; nose: Mesh } | null = null;
   private ssao: SSAO2RenderingPipeline | null = null;
   private sky!: Mesh;
@@ -363,7 +370,8 @@ export class PlazaScene {
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
-        if (!this.touch && document.pointerLockElement !== canvas) void canvas.requestPointerLock?.();
+        // il clic che ha appena scelto un punto non cattura il mouse
+        if (!this.touch && performance.now() - this.pickedAt > 400 && document.pointerLockElement !== canvas) void canvas.requestPointerLock?.();
       }
     });
     // Col dito si guarda intorno trascinando: il doppio ingresso di Babylon (tocco e mouse insieme) farebbe anche avanzare.
@@ -380,6 +388,10 @@ export class PlazaScene {
 
     scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERPICK || !this.pickCb) return;
+      if (this.pickRaw) {
+        this.pickPoint();
+        return;
+      }
       const hit = info.pickInfo;
       if (!hit?.hit || !hit.pickedPoint) return;
       const p = hit.pickedPoint;
@@ -393,9 +405,7 @@ export class PlazaScene {
         if (nrm && nrm.y > 0.7) model = { ...model, z: model.z + 4.5 };
         else if (nrm) model = { s: model.s - nrm.x * 0.5, y: model.y + nrm.z * 0.5, z: model.z };
       }
-      const cb = this.pickCb;
-      this.pickCb = null;
-      cb(model);
+      this.endPick(model);
     });
     scene.onBeforeRenderObservable.add(() => {
       const { f, r } = this.move;
@@ -625,7 +635,8 @@ export class PlazaScene {
     // la scena si monta quando i modelli sono arrivati (loadAssets), una volta sola
     if (!this.loaded) return;
     // in riproduzione cambia solo il fotogramma: lo segue tick(), qui non c'è altro da fare
-    if (prev && (Object.keys(state) as (keyof SceneState)[]).every((k) => k === "frame" || state[k] === prev[k])) return;
+    if (state.measure !== prev?.measure) this.placeMeasure(state.measure);
+    if (prev && (Object.keys(state) as (keyof SceneState)[]).every((k) => k === "frame" || k === "measure" || state[k] === prev[k])) return;
     const e = state.env;
     const staticKey = [e.hRef, e.headUp, e.yTrack, e.foliageScale, e.tempF, e.pressureInHg, e.fps, e.v0, e.daltexS, e.daltexY, e.daltexZ, e.curbS, e.curbY, e.tagueS, e.tagueY, e.tagueZ, e.elmAzimuthDeg, e.elmCurve ?? 1, state.showCrown].join("|");
     if (staticKey !== this.lastStaticKey) {
@@ -708,6 +719,99 @@ export class PlazaScene {
       this.mapRef = state.acoustic;
       this.buildAcousticMap(state);
     }
+  }
+
+  // -------------------------------------------------------------- misura
+
+  /**
+   * Linee dello strumento di misura: verde fin dove la vista è libera, rossa e più sottile dopo il primo ostacolo.
+   * Le mesh si creano una volta e poi si spostano, perché in riproduzione i punti sull'auto cambiano di continuo.
+   */
+  private placeMeasure(m: SceneState["measure"]) {
+    const glow = (name: string, color: string) => {
+      const mat = new StandardMaterial(name, this.scene);
+      mat.emissiveColor = Color3.FromHexString(color);
+      mat.disableLighting = true;
+      return mat;
+    };
+    const own = (mesh: Mesh, mat: StandardMaterial) => {
+      mesh.material = mat;
+      mesh.isPickable = false;
+      mesh.renderingGroupId = 1; // si vede anche dietro muri e corpi
+      return mesh;
+    };
+    if (m && !this.measureDots.length) {
+      const [free, shut, dot] = [glow("vista libera", "#7dff9b"), glow("vista fermata", "#ff5a48"), glow("punto di misura", "#ffffff")];
+      const rod = (mat: StandardMaterial) => own(MeshBuilder.CreateCylinder("linea di misura", { height: 1, diameter: 1, tessellation: 8 }, this.scene), mat);
+      const ball = (mat: StandardMaterial) => own(MeshBuilder.CreateSphere("punto di misura", { diameter: 1, segments: 10 }, this.scene), mat);
+      this.measureTools = [0, 1].map(() => ({ free: rod(free), shut: rod(shut), stop: ball(shut) }));
+      this.measureDots = [0, 1, 2].map(() => ball(dot));
+      const label = (cls: string): SceneLabel => {
+        const el = document.createElement("div");
+        el.className = `scene-label ${cls}`;
+        this.overlay.appendChild(el);
+        return { el, pos: () => null };
+      };
+      this.measureLabels = [label("measure"), label("measure"), label("measure"), label("measure"), label("measure")];
+    }
+    const text = (l: SceneLabel, s: string, at: Vector3 | null) => {
+      l.pos = () => at;
+      if (l.el.textContent === s) return;
+      l.el.textContent = s;
+      l.w = undefined;
+      if (l.twin) {
+        l.twin.el.textContent = s;
+        l.twin.w = undefined;
+      }
+    };
+    this.measureDots.forEach((dot, i) => {
+      const p = m?.points[i];
+      dot.setEnabled(!!p);
+      if (p) dot.position = W(p.at);
+      text(this.measureLabels[i]!, p ? `${"ABC"[i]} · ${p.name}` : "", p ? W(p.at) : null);
+    });
+    this.measureTools.forEach((tool, i) => {
+      const l = m?.lines[i];
+      const stop = l && firstStop(l);
+      const [a, b] = l ? [W(l.a), W(l.b)] : [Vector3.Zero(), Vector3.Zero()];
+      const k = l && stop ? Math.min(1, stop.from / l.ft) : 1;
+      const cut = Vector3.Lerp(a, b, k);
+      const lay = (mesh: Mesh, p: Vector3, q: Vector3) => {
+        const d = q.subtract(p);
+        const L = d.length();
+        mesh.setEnabled(!!l && L > 0.01);
+        if (!l || L <= 0.01) return;
+        mesh.metadata = { p, q };
+        mesh.position = Vector3.Center(p, q);
+        mesh.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), d.scale(1 / L), new Quaternion());
+        mesh.scaling.y = L;
+      };
+      lay(tool.free, a, cut);
+      lay(tool.shut, cut, b);
+      tool.stop.setEnabled(!!stop);
+      tool.stop.position = cut;
+      text(this.measureLabels[3 + i]!, l ? `${n(l.ft, 1)} ft` : "", l ? Vector3.Center(a, b) : null);
+    });
+    this.sizeMeasure();
+  }
+
+  /** Spessore costante sullo schermo, qualunque sia la distanza della camera. */
+  private sizeMeasure() {
+    const cam = this.scene.activeCamera;
+    if (!cam || !this.state?.measure) return;
+    const eye = cam.globalPosition;
+    const k = Math.tan(cam.fov / 2) * 0.0055;
+    for (const { free, shut, stop } of this.measureTools) {
+      for (const [mesh, thin] of [[free, 1], [shut, 0.6]] as const) {
+        if (!mesh.isEnabled()) continue;
+        const { p, q } = mesh.metadata as { p: Vector3; q: Vector3 };
+        const d = q.subtract(p);
+        const t = Math.max(0, Math.min(1, Vector3.Dot(eye.subtract(p), d) / d.lengthSquared()));
+        mesh.scaling.x = mesh.scaling.z = Math.max(0.004, Vector3.Distance(eye, p.add(d.scale(t))) * k * thin);
+      }
+      stop.scaling.setAll(Vector3.Distance(eye, stop.position) * k * 3);
+    }
+    for (const dot of this.measureDots) dot.scaling.setAll(Vector3.Distance(eye, dot.position) * k * 3);
   }
 
   setLens(lens: Partial<LensState>) {
@@ -798,7 +902,7 @@ export class PlazaScene {
 
   setSplit(split: Split | null) {
     if (this.split && this.split.overlay !== split?.overlay)
-      for (const l of [...this.labels, ...this.markLabels, ...this.witnessLabels]) {
+      for (const l of [...this.labels, ...this.markLabels, ...this.witnessLabels, ...this.measureLabels]) {
         l.twin?.el.remove();
         l.twin = undefined;
       }
@@ -977,6 +1081,7 @@ export class PlazaScene {
     if (!this.posed) this.placeMotorcade(st, frame);
     this.posed = this.pane === 2;
     this.placeBullets(st, frame);
+    this.sizeMeasure();
     if (!this.drives) return;
     const ep = eventPose(frame, st.env, st.plaza.overpassS);
     const target = W(ep.world).add(new Vector3(0, 0.5, 0));
@@ -1162,7 +1267,7 @@ export class PlazaScene {
     const scale = W1 / w;
     const rank = (l: SceneLabel) => (l.el.classList.contains("mute") ? 1 : 0);
     const near = Vector3.Distance(cam.globalPosition, this.car.absolutePosition) < 60;
-    const order = [...this.witnessLabels, ...this.labels.filter((l) => !rank(l)), ...this.labels.filter(rank), ...(near ? this.markLabels : [])];
+    const order = [...this.measureLabels, ...this.witnessLabels, ...this.labels.filter((l) => !rank(l)), ...this.labels.filter(rank), ...(near ? this.markLabels : [])];
     if (!near) for (const l of this.markLabels) this.hideLabel(this.shown(l));
     const taken: [number, number, number, number][] = [];
     for (const o of order) {
@@ -1227,10 +1332,10 @@ export class PlazaScene {
     const over = plaza.overpassS;
 
     // Quota del suolo nella scena: a est di Houston il centro è in piano (terrainZ continuerebbe la pendenza di Elm).
-    const groundZ = (s: number, y: number) => terrainZ(Math.max(s, -46), y, over);
+    const ground = (s: number, y: number) => groundZ(s, y, over);
     // Piazza da OpenStreetMap: terreno, strade intorno, edifici del 1963, pergole, vasche, staccionata.
     this.cityMats ??= new CityMaterials(scene);
-    const city = buildCity({ scene, W, z: groundZ, add: (m, o) => this.add(m, o) }, this.cityMats, { tsbdId: 727595366, muzzle: plaza.muzzle });
+    const city = buildCity({ scene, W, z: ground, add: (m, o) => this.add(m, o) }, this.cityMats, { tsbdId: 727595366, muzzle: plaza.muzzle });
 
     // Strade: nastri che seguono il terreno.
     const asphalt = this.mat("asfalto", "#4b4a47", 0.95);
@@ -1315,21 +1420,13 @@ export class PlazaScene {
     const f = plaza.fence.pos;
 
     // Sottopasso ferroviario: Triple Underpass con le facce di OpenStreetMap (city.ts).
-    const deckZ = terrainZ(over, 0, over) + 18;
-    const under = buildUnderpass({ scene, W, z: groundZ, add: (m, o) => this.add(m, o) }, this.cityMats, deckZ);
+    const under = buildUnderpass({ scene, W, z: ground, add: (m, o) => this.add(m, o) }, this.cityMats, deckZ(over));
 
     // La quercia: tronco, chioma visibile, e la sfera di calcolo del banco.
     const crown = plaza.crown;
     const trunkMat = this.mat("corteccia", "#4a3b2c", 1);
-    const tS = crown.center.s + 3;
-    const tY = STREET_HALF + 9;
-    const tZ = terrainZ(tS, tY, over);
-    const cc = crown.center;
-    const trunk = MeshBuilder.CreateTube(
-      "tronco",
-      { path: [W({ s: tS, y: tY, z: tZ - 0.5 }), W({ s: tS, y: tY, z: tZ + 1 }), W({ s: tS - 0.6, y: (tY * 2 + cc.y) / 3, z: tZ + (cc.z - tZ) * 0.55 }), W({ s: cc.s, y: cc.y, z: cc.z + 2 })], radiusFunction: (i) => [1.7, 1.15, 0.85, 0.35][i]!, tessellation: 12 },
-      scene,
-    );
+    const oak = oakTrunk(plaza);
+    const trunk = MeshBuilder.CreateTube("tronco", { path: oak.path.map(W), radiusFunction: (i) => oak.radius[i]!, tessellation: 12 }, scene);
     trunk.material = trunkMat;
     this.add(trunk, { collide: true });
     const leafMat = this.mat("fogliame", "#3f5a2a", 1);
@@ -1477,31 +1574,13 @@ export class PlazaScene {
       }
     }
 
-    // Cartello «Stemmons Freeway»: calibrato perché copra la vista dalla cinepresa sull'auto
-    // fra Z210 e Z225, l'intervallo di occultamento riportato nell'analisi del filmato.
+    // Cartello «Stemmons Freeway», calibrato sul filmato (piazza.ts): la scritta guarda chi arriva, Zapruder ne vede il retro.
     {
-      const C = cam;
-      const ySign = STREET_HALF + 7;
-      const cut = (f: number, up: number) => {
-        const P = dorsoPoint(f, env);
-        const t = (C.y - ySign) / (C.y - P.y);
-        return { s: C.s + (P.s - C.s) * t, z: C.z + (P.z + up - C.z) * t, t };
-      };
-      const a = cut(210, 0);
-      const b = cut(225, 0);
-      const midS = (a.s + b.s) / 2;
-      const width = Math.abs(a.s - b.s) + 1;
-      const g = terrainZ(midS, ySign, over);
-      const low = Math.min(cut(210, -1.6).z, cut(225, -1.6).z);
-      const high = Math.max(cut(210, env.headUp + 0.5).z, cut(225, env.headUp + 0.5).z);
-      const bottom = Math.max(1.5, low - g);
-      const height = Math.max(4.5, high - g - bottom);
-      const pMid = dorsoPoint(217.5, env);
-      const dir = W(pMid).subtract(W(C));
-      const yaw = Math.atan2(dir.x, dir.z);
-      buildRoadSign(this.ctx, this.static_, W({ s: midS, y: ySign, z: g }), width, height, bottom, yaw, ["STEMMONS FWY", "KEEP RIGHT"]);
-      this.stemmons = { from: 210, to: 225 };
-      this.addLabel("Cartello Stemmons · calibrato Z210–Z225", () => W({ s: midS, y: ySign, z: g + bottom + height + 1 }), "mute");
+      const g = stemmonsSign(env, plaza);
+      const at = (z: number) => W({ s: g.s, y: g.y, z });
+      buildRoadSign(this.ctx, this.static_, at(g.ground), g.width, g.height, g.bottom, Math.atan2(-g.normal.s, g.normal.y), ["STEMMONS FWY", "KEEP RIGHT"]);
+      this.stemmons = { ...STEMMONS };
+      this.addLabel("Cartello Stemmons · calibrato Z210–Z225", () => at(g.ground + g.bottom + g.height + 1), "mute");
     }
 
     // Lampioni lungo Elm (contesto): da Blender, col braccio verso la strada; altrimenti un palo semplice.
@@ -2372,6 +2451,52 @@ export class PlazaScene {
   pickOnce(cb: (p: Vec) => void) {
     if (document.pointerLockElement) document.exitPointerLock();
     this.pickCb = cb;
+    this.pickRaw = false;
+    this.scene.defaultCursor = "crosshair";
+  }
+
+  private pickRaw = false;
+  private pickedAt = -1000;
+
+  /** Al prossimo clic restituisce il punto esatto toccato, anche sull'auto e su chi è a bordo. */
+  pickExact(cb: (p: Vec, onCar: boolean) => void) {
+    this.pickOnce((p) => cb(p, this.pickOnCar));
+    this.pickRaw = true;
+  }
+
+  cancelPick() {
+    this.pickCb = null;
+    this.scene.defaultCursor = "";
+  }
+
+  private pickOnCar = false;
+
+  private pickPoint() {
+    // auto e occupanti non sono fra le mesh cliccabili, perché di solito il clic posa una postazione sulla piazza
+    const mine = (m: AbstractMesh) => m.isDescendantOf(this.carFrame);
+    const hit = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (m) => m.isEnabled() && m.isVisible && m.visibility > 0 && (m.isPickable || mine(m)));
+    if (!hit.hit || !hit.pickedPoint) return;
+    this.pickOnCar = !!hit.pickedMesh && mine(hit.pickedMesh);
+    const p = hit.pickedPoint;
+    this.endPick({ s: p.x, y: -p.z, z: p.y });
+  }
+
+  private endPick(p: Vec) {
+    const cb = this.pickCb;
+    this.cancelPick();
+    this.pickedAt = performance.now();
+    cb?.(p);
+  }
+
+  /** Mette l'occhio in un punto, rivolto verso un altro: un passo avanti, per non guardare da dentro una testa o un muro. */
+  lookAlong(from: Vec, to: Vec) {
+    this.setMode("libera");
+    this.setLens({ walk: false });
+    const [a, b] = [W(from), W(to)];
+    const L = Vector3.Distance(a, b);
+    this.free.position = Vector3.Lerp(a, b, Math.min(1.2, L * 0.2) / (L || 1));
+    this.free.setTarget(b);
+    this.wake(1500);
   }
 
   /** Posizione della camera attiva nel sistema del banco (per «ascolta da qui»). */
