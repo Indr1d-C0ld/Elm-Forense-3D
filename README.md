@@ -16,6 +16,8 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **L'evento intero**: la barra del tempo segue il corteo da Main, lungo Houston e su Elm fino al sottopasso, tarata sugli istanti dei filmati (svolta su Houston ~31 s e su Elm ~17,7 s prima del colpo al capo).
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
 - **Il filmato originale accanto alla scena**: apri la tua copia ufficiale del filmato Zapruder (gli Archivi Nazionali lasciano scaricarla per studio) o di Nix, Muchmore, Bronson, Hughes, Towner e Dorman, segna uno o due istanti e il video segue riproduzione, rallentatore e barra del tempo, accanto o sovrapposto alla scena. Il file resta sul tuo computer: il sito non lo riceve e non lo distribuisce.
+- **Visita guidata**: dieci tappe, dall'arrivo del corteo su Main al segno sul parabrezza, con l'inquadratura e il tratto di filmato giusti per ognuna. Alla fine tesi e impostazioni di prima tornano al loro posto.
+- **Vista affiancata**: due inquadrature dello stesso istante, per esempio la finestra e la cinepresa di Zapruder, oppure la stessa inquadratura con una tesi per parte.
 - **Scena in primo piano**: riempie lo schermo appena si apre e passa a schermo intero con un tasto (F). La barra del tempo sta sotto la scena, con gli spari e i momenti dell'evento segnati; tutto il resto è raccolto nel pannello «Opzioni». Le schede di valutazione mostrano subito ciò che non torna e aprono il resto a richiesta.
 - **Anche dal telefono**: un dito ruota o guarda intorno, due dita ingrandiscono, una leva sullo schermo fa camminare in prima persona.
 - **Leggera e adattabile**: si apre subito e scarica il motore 3D in sottofondo, disegna solo quando qualcosa cambia, ha tre livelli di grafica con scelta automatica.
@@ -38,6 +40,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 | ![Balistica sui corpi](app/docs/balistica-terminale.png) | ![Frammenti](app/docs/frammenti.png) |
 | ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
 | ![La pagina con il pannello delle opzioni aperto](app/docs/interfaccia.png) | <img src="app/docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260"> |
+| ![Z313 visto dalla finestra con la tesi A e dalla staccionata con la tesi B](app/docs/affiancata.png) | ![Una tappa della visita guidata](app/docs/visita.png) |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
 
 ## Cosa dice oggi il banco
@@ -56,12 +59,12 @@ Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti Typ
 cd app
 npm install
 npm run dev        # http://127.0.0.1:5317
-npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati
+npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati, visita
 npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
 ```
 
-I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1` (tutti i parametri nel [README tecnico](app/README.md)).
+I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1`, `?visita=1` (tutti i parametri nel [README tecnico](app/README.md)).
 
 ## Struttura
 

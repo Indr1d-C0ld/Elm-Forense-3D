@@ -3,6 +3,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SurveyMap, SurveySection } from "@/ui/survey";
 import { Viewport } from "@/ui/Viewport";
 import { Timeline } from "@/ui/Timeline";
+import { TourStrip } from "@/ui/Tour";
+import { TOUR } from "@/forense/tour";
 import { Group, Slider, Toggle } from "@/ui/controls";
 import { RatingPanel } from "@/ui/RatingPanel";
 import { compareWith2004 } from "@/forense/rating";
@@ -156,6 +158,9 @@ export function App() {
   const [fragViz, setFragViz] = useState<{ side: "a" | "b"; frame: number; run: FragmentRun }[]>([]);
   const [xray, setXray] = useState(URLP.get("xray") === "1");
   const raf = useRef(0);
+  /** fotogramma a cui fermare da sola la riproduzione (tratti della visita) */
+  const stopAt = useRef<number | null>(null);
+  const [tour, setTour] = useState<number | null>(null);
 
   useEffect(() => {
     if (!playing) return;
@@ -165,6 +170,10 @@ export function App() {
       last = now;
       setFrame((f) => {
         const next = f + dt * speed * env.fps;
+        if (stopAt.current !== null && next >= stopAt.current) {
+          setPlaying(false);
+          return stopAt.current;
+        }
         if (next >= EVENT_FRAMES.end) {
           setPlaying(false);
           return EVENT_FRAMES.end;
@@ -212,7 +221,8 @@ export function App() {
 
   useEffect(() => {
     // si salva quando ci si ferma: in riproduzione il fotogramma cambia 60 volte al secondo
-    if (!ready || playing) return;
+    // la visita usa le tesi predefinite: quelle dell'utente restano salvate com'erano
+    if (!ready || playing || tour !== null) return;
     const t = window.setTimeout(() => localStorage.setItem(STORE, JSON.stringify({ env, a: thesisA, b: thesisB, frame })), 400);
     return () => window.clearTimeout(t);
   }, [ready, playing, env, thesisA, thesisB, frame]);
@@ -257,6 +267,76 @@ export function App() {
     () => (showMap && acShot ? acousticMap(acShot.shot, plaza, env, (s, y) => terrainZ(s, y, plaza.overpassS)) : null),
     [showMap, acShot, plaza, env],
   );
+  // ------------------------------------------------------------- visita guidata
+  /** quello che la visita cambia, da rimettere a posto all'uscita */
+  const before = useRef<(() => void) | null>(null);
+  const playStop = useCallback((i: number) => {
+    const s = TOUR[i]!;
+    const still = s.from === s.to || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    stopAt.current = still ? null : s.to;
+    setSpeed(s.speed);
+    setFrame(still ? s.to : s.from);
+    setPlaying(!still);
+  }, []);
+  const goTour = useCallback(
+    (i: number) => {
+      const s = TOUR[i]!;
+      setTour(i);
+      setShow(s.show);
+      setXray(s.xray ?? false);
+      playStop(i);
+    },
+    [playStop],
+  );
+  const startTour = () => {
+    const old = { env, thesisA, thesisB, terminal, frame, speed, show, show2004, showCrown, showLabels, hourCST, xray, fragViz, gapLine, tab };
+    before.current = () => {
+      setEnv(old.env);
+      setThesisA(old.thesisA);
+      setThesisB(old.thesisB);
+      setTerminal(old.terminal);
+      setFrame(old.frame);
+      setSpeed(old.speed);
+      setShow(old.show);
+      setShow2004(old.show2004);
+      setShowCrown(old.showCrown);
+      setShowLabels(old.showLabels);
+      setHourCST(old.hourCST);
+      setXray(old.xray);
+      setFragViz(old.fragViz);
+      setGapLine(old.gapLine);
+      setTab(old.tab);
+    };
+    setEnv(DEFAULT_ENV);
+    setThesisA(PRESET_COMMISSION);
+    setThesisB(PRESET_FENCE);
+    setTerminal(TERMINAL_DEFAULTS);
+    setShow2004(false);
+    setShowCrown(false);
+    setShowLabels(true);
+    setHourCST(12.5);
+    setFragViz([]);
+    setGapLine(null);
+    setTab("valutazione");
+    goTour(0);
+  };
+  const endTour = () => {
+    stopAt.current = null;
+    setPlaying(false);
+    setTour(null);
+    before.current?.();
+    before.current = null;
+  };
+  const tabs = useRef<HTMLElement>(null);
+  const urlTour = useRef(URLP.get("visita") === "1");
+  const start = useRef(startTour);
+  start.current = startTour;
+  const onSceneReady = useCallback(() => {
+    if (!urlTour.current) return;
+    urlTour.current = false;
+    start.current();
+  }, []);
+
   // La valutazione rifà centinaia di voli: si calcola dopo il primo disegno, così la pagina compare subito.
   const [painted, setPainted] = useState(false);
   useEffect(() => {
@@ -352,12 +432,12 @@ export function App() {
 
   return (
     <main className="text-ink mx-auto flex w-full flex-col gap-4 px-3 py-3 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
+      <header className="flex items-end justify-between gap-x-8">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-4">
           <h1 className="font-serif text-3xl font-medium tracking-tight">Elm Forense 3D</h1>
-          <p className="text-mute text-sm text-pretty">Dealey Plaza, 22 novembre 1963. Due tesi, gli stessi vincoli pubblicati: il banco misura, non dichiara un colpevole.</p>
+          <p className="text-mute text-sm text-pretty">Dealey Plaza, 22 novembre 1963. Due tesi, gli stessi vincoli: il banco misura, non dichiara un colpevole.</p>
         </div>
-        <p className="text-mute text-sm tabular-nums max-lg:hidden">
+        <p className="text-mute text-sm whitespace-nowrap tabular-nums max-lg:hidden">
           <span className="text-ink font-serif text-2xl">Z{iframe}</span> · {tRel >= 0 ? "+" : "−"}
           {n(Math.abs(tRel), 2)} s · {formatFt(station(frame))} · {n(segMph, 1)} mph{seg.extrapolated ? " (estrapolata)" : ""}
         </p>
@@ -373,12 +453,31 @@ export function App() {
           playing={playing}
           speed={speed}
           initialMode={URL_CAM}
+          tour={tour === null ? null : TOUR[tour]!}
+          onTour={() => (tour === null ? startTour() : endTour())}
+          onReady={onSceneReady}
+          tourStrip={(leaveFull) =>
+            tour !== null && (
+              <TourStrip
+                index={tour}
+                onGo={goTour}
+                onReplay={() => playStop(tour)}
+                onClose={endTour}
+                onRating={() => {
+                  endTour();
+                  leaveFull();
+                  window.setTimeout(() => tabs.current?.scrollIntoView({ behavior: "smooth" }), 60);
+                }}
+              />
+            )
+          }
           timeline={
             <Timeline
               frame={frame}
               fps={env.fps}
               playing={playing}
               onPlay={() => {
+                stopAt.current = null;
                 if (!playing && frame >= EVENT_FRAMES.end) setFrame(EVENT_FRAMES.start);
                 setPlaying((p) => !p);
               }}
@@ -465,7 +564,7 @@ export function App() {
       </div>
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <nav className="border-rule flex gap-1 overflow-x-auto overflow-y-hidden border-b">
+      <nav ref={tabs} className="border-rule flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {(
           [
             ["valutazione", "Valutazione e confronto"],

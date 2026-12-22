@@ -80,6 +80,12 @@
     height: clamp(15rem, 48svh, 32rem);
   }
 }
+/* la striscia della visita prende posto alla scena, così la barra del tempo resta a portata */
+@media (min-width: 40.01rem) {
+  .palco-visita .viewport {
+    height: clamp(16rem, calc(100svh - 22.5rem), 70rem);
+  }
+}
 .palco.fixed .viewport {
   height: 100%;
 }

@@ -45,6 +45,7 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 | `src/scene/sun.ts` | posizione del sole (algoritmo NOAA) il 22/11/1963 a Dallas |
 | `src/ui/Viewport.tsx` | palco: viste, scena, pannello «Opzioni», schermo intero |
 | `src/ui/Timeline.tsx` | barra del tempo sotto la scena, con spari e momenti segnati |
+| `src/ui/Tour.tsx`, `src/forense/tour.ts` | visita guidata: striscia dei comandi; tappe, testi e inquadrature |
 | `src/ui/controls.tsx` | gruppi, interruttori, cursori e leva per camminare col dito |
 | `src/ui/RatingPanel.tsx` | schede di valutazione |
 | `src/App.tsx` | pagina: stato, schede, banco originale |
@@ -157,6 +158,7 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 - **Pagina prima, motore 3D dopo.** Babylon.js sta in un file a parte (1,7 MB, con importazioni mirate in `scene/babylon.ts`; prima era un unico file da 6,5 MB) e si scarica in sottofondo con una barra di avanzamento. La scena si monta una volta sola, quando i quattro modelli sono arrivati; se uno manca restano le forme semplici.
 - **Montaggio più rapido.** I contorni di prato e parcheggi si provano a fasce (`scene/polygon.ts`, stesso esito della prova completa: `test/contorni.test.ts`), dietro la schermata di caricamento non si disegna e la valutazione si calcola dopo il primo disegno della pagina. I modelli si scaricano compressi (`.binz`, creati dalla build e aperti nel browser): 10,9 MB in tutto invece di 14,1. Due misure alternate per versione, stesso computer sotto carico, file in locale: la pagina compare in ~0,75 s invece di ~2,9 e la scena è pronta in ~11 s invece di ~16.
+- **Due riquadri, un motore.** La vista affiancata disegna due volte la stessa scena con lo stesso contesto WebGL e copia il primo disegno in una tela 2D; le tesi si separano con le maschere di strato delle mesh. Il costo per fotogramma raddoppia, solo finché è aperta.
 - **Meno chiamate di disegno.** Le mesh statiche con lo stesso materiale si uniscono (`mergeStatic`), auto e veicoli hanno una mesh per materiale, occupanti, agenti e moto sono istanze di campioni comuni, il pubblico usa figure alleggerite. Nella vista d'insieme si passa da ~2.770 a ~500 chiamate per fotogramma, e il tempo di processore da ~93 a ~30 ms, misurati sullo stesso computer, sotto carico.
 - **Si disegna solo quando serve.** A scena ferma non si disegna nulla; camera, comandi e riproduzione la tengono sveglia.
 - **Grafica**: alta, media, bassa o automatica (scende di un livello se per due finestre di 3 s resta sotto 30 fotogrammi al secondo; nella stessa scheda del browser riparte dal livello trovato). Cambiano ombre, occlusione ambientale, risoluzione e bagliore; il calcolo mai.
@@ -164,7 +166,7 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 ### Controlli
 
-`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati, i contorni del terreno. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
+`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati, i contorni del terreno, le tappe e i numeri della visita guidata. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
 
 Verifica visiva: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader (lento). Con una GPU: `chromium --headless=new --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist`.
 
@@ -194,7 +196,7 @@ Mark Bell, Wilma Bond e Jim Towner non hanno una posizione documentata o immagin
 
 ![Vista ricostruita dalla posizione di Altgens a Z255](docs/camera-altgens.png)
 
-**Filmato originale** (`forense/films.ts`, `ui/Film.tsx`). I filmati sono protetti da diritti e non sono nel sito né nel repository. Il pulsante «Filmato originale» apre la copia che ognuno si è procurato, per esempio il filmato Zapruder [dagli Archivi Nazionali](https://www.archives.gov/research/jfk/faqs#zapruder-film): il browser la legge dal disco, nessun dato viene inviato. Poi:
+**Filmato originale** (`forense/films.ts`, `ui/Film.tsx`). I filmati sono protetti da diritti e non sono nel sito né nel repository. Il pulsante «Filmato» apre la copia che ognuno si è procurato, per esempio il filmato Zapruder [dagli Archivi Nazionali](https://www.archives.gov/research/jfk/faqs#zapruder-film): il browser la legge dal disco, nessun dato viene inviato. Poi:
 
 1. si cerca nel video un istante noto (per Zapruder: Z313, Z133, Z225, Z486; per Nix il fotogramma 24, per Muchmore il 42) e lo si segna;
 2. con un solo riferimento vale la cadenza della copia (velocità reale o 16, 18, 24, 29,97 fotogrammi di pellicola al secondo); con due o più la cadenza si ricava dai riferimenti, tratto per tratto;
@@ -210,6 +212,8 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 
 - **Barra del tempo**: riproduzione, un fotogramma avanti o indietro (anche con le frecce), velocità, «Vai a…» per momenti e spari. Le tacche sopra il cursore sono gli spari delle due tesi e si possono cliccare.
 - **Opzioni**: tesi mostrate e colpo attivo, postazione, cosa mostrare (etichette, corpi trasparenti, motore 2004, chioma, ora del sole), obiettivo, movimento, grafica e «Salva fotogramma».
+- **Visita**: dieci tappe con titolo, testo, inquadratura e un tratto da rivedere (`?visita=1` la apre subito). Carica le due tesi predefinite, perché i testi citano i loro numeri, e all'uscita rimette tesi, ambiente e impostazioni com'erano; intanto non salva nulla. Chi ha chiesto meno movimento al sistema vede le tappe ferme e può avviare i tratti a mano.
+- **Affianca**: un secondo riquadro nello stesso istante. «Stessa vista» segue la camera del primo; le altre sono fisse e inseguono l'auto: postazioni, dietro l'auto, dall'alto, Zapruder e gli altri undici filmati e foto. «Una tesi per parte» mostra i segni della tesi A nel primo e della B nel secondo. Si alterna con il lettore del filmato, e «Salva fotogramma» salva i due riquadri insieme.
 - **Schermo intero**: pulsante o tasto F, Esc per uscire. Dove il browser non concede lo schermo intero vero, la scena riempie comunque la pagina.
 - **Telefono e tablet**: un dito ruota o guarda intorno, due dita ingrandiscono e spostano; in prima persona la leva in basso a destra fa camminare.
 - **Schede**: in vista restano i criteri fuori fascia o sul bordo; quelli nella fascia, i reperti con le fonti e i parametri si aprono a richiesta.
@@ -217,6 +221,10 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 ![La pagina con le opzioni aperte](docs/interfaccia.png)
 
 <img src="docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260">
+
+![Z313 dalla finestra con la tesi A e dalla staccionata con la tesi B](docs/affiancata.png)
+
+![Una tappa della visita guidata](docs/visita.png)
 
 ## Camere
 

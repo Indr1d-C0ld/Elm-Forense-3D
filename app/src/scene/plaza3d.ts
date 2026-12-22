@@ -43,6 +43,7 @@ import {
   type LinesMesh,
 } from "./babylon";
 import { ENGINE_2004 } from "@/forense/engine2004";
+import type { FixedView, SplitView } from "@/forense/tour";
 import {
   ANCHORS,
   anteriorePoint,
@@ -129,10 +130,24 @@ const QUALITY: Record<Quality, { dpr: number; cascades: number; shadowMap: numbe
   bassa: { dpr: 1, cascades: 2, shadowMap: 1024, msaa: 1, ssao: 0, bloom: false },
 };
 
+/** Secondo riquadro: tela 2D e strato delle etichette, inquadratura, una tesi per parte (A nel primo, B nel secondo). */
+export interface Split {
+  canvas: HTMLCanvasElement;
+  overlay: HTMLElement;
+  view: SplitView;
+  theses: boolean;
+}
+
+// Maschere di strato: ogni camera vede tutto, salvo i segni della tesi che quel riquadro non mostra.
+const SEE_ALL = 0x0fffffff;
+const ONLY = { a: 1, b: 2 } as const;
+
 /** Etichetta HTML ancorata a un punto; w = larghezza misurata una volta, key = ultima posizione ("" = nascosta). */
 interface SceneLabel {
   el: HTMLDivElement;
   pos: () => Vector3 | null;
+  /** la stessa etichetta nel secondo riquadro */
+  twin?: { el: HTMLDivElement; w?: number; key?: string };
   w?: number;
   key?: string;
 }
@@ -142,6 +157,9 @@ const idColor = (occ: { highlight?: boolean; anchor: string }) => (occ.highlight
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
 import { CityMaterials, buildCity, buildUnderpass, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
+
+/** Vista d'insieme di partenza. */
+const OVERVIEW = { alpha: -Math.PI / 2.6, beta: 1.05, radius: 260 };
 
 /** Guadagno della pellicola: con esposizione 1 il sole di mezzogiorno illumina l'asfalto come nelle foto a colori. */
 const GAIN = 1.2;
@@ -169,6 +187,12 @@ export class PlazaScene {
   readonly scene: Scene;
   private free: UniversalCamera;
   private orbit: ArcRotateCamera;
+  /** camera del secondo riquadro */
+  private second: UniversalCamera;
+  private split: Split | null = null;
+  private pane: 1 | 2 = 1;
+  private posed = false;
+  private soloQuality: Quality = "alta";
   private pipeline: DefaultRenderingPipeline;
   private sun: DirectionalLight;
   private hemi: HemisphericLight;
@@ -246,7 +270,7 @@ export class PlazaScene {
     this.free.keysUpward = [69];
     this.free.keysDownward = [81];
 
-    this.orbit = new ArcRotateCamera("orbita", -Math.PI / 2.6, 1.05, 260, new Vector3(150, -6, -10), scene);
+    this.orbit = new ArcRotateCamera("orbita", OVERVIEW.alpha, OVERVIEW.beta, OVERVIEW.radius, new Vector3(150, -6, -10), scene);
     this.orbit.minZ = 0.5;
     this.orbit.maxZ = 12000;
     this.orbit.lowerRadiusLimit = 8;
@@ -254,6 +278,10 @@ export class PlazaScene {
     this.orbit.upperBetaLimit = Math.PI / 2 - 0.02;
     this.orbit.wheelDeltaPercentage = 0.01;
     this.orbit.panningSensibility = 40;
+
+    this.second = new UniversalCamera("seconda", new Vector3(120, 30, 160), scene);
+    this.second.minZ = 0.2;
+    this.second.maxZ = 12000;
 
     scene.activeCamera = this.orbit;
     this.orbit.attachControl(true);
@@ -284,7 +312,7 @@ export class PlazaScene {
     sky.applyFog = false;
     this.sky = sky;
 
-    this.pipeline = new DefaultRenderingPipeline("lente", true, scene, [this.free, this.orbit]);
+    this.pipeline = new DefaultRenderingPipeline("lente", true, scene, [this.free, this.orbit, this.second]);
     this.pipeline.samples = 4;
     this.pipeline.fxaaEnabled = true;
     this.pipeline.bloomEnabled = true;
@@ -309,7 +337,7 @@ export class PlazaScene {
     scene.environmentIntensity = 0.9;
     // Occlusione ambientale in spazio schermo.
     if (SSAO2RenderingPipeline.IsSupported) {
-      this.ssao = new SSAO2RenderingPipeline("ao", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [this.free, this.orbit]);
+      this.ssao = new SSAO2RenderingPipeline("ao", scene, { ssaoRatio: 0.5, blurRatio: 1 }, [this.free, this.orbit, this.second]);
       this.ssao.radius = 2.5;
       this.ssao.totalStrength = 1.1;
       this.ssao.samples = 16;
@@ -365,12 +393,12 @@ export class PlazaScene {
     });
     scene.onBeforeRenderObservable.add(() => {
       const { f, r } = this.move;
-      if ((f || r) && scene.activeCamera === this.free) this.free.cameraDirection.addInPlace(this.free.getDirection(new Vector3(r, 0, f)).scale(this.free._computeLocalCameraSpeed() * 0.6));
+      if (this.drives && (f || r) && scene.activeCamera === this.free) this.free.cameraDirection.addInPlace(this.free.getDirection(new Vector3(r, 0, f)).scale(this.free._computeLocalCameraSpeed() * 0.6));
       this.tick();
     });
     scene.onAfterRenderObservable.add(() => {
       this.placeLabels();
-      this.watchFps();
+      if (this.pane === 1) this.watchFps();
     });
     // Si disegna solo quando serve: un comando, un movimento della camera o un nuovo stato tengono sveglia la scena
     // per un attimo; da ferma non consuma nulla.
@@ -387,7 +415,8 @@ export class PlazaScene {
       // al primo fotogramma la matrice di vista non esiste ancora
       const view = scene.getViewMatrix() as Matrix | undefined;
       const before = view ? view.clone() : Matrix.Zero();
-      scene.render();
+      if (this.split) this.renderSecond(this.split);
+      scene.render(!this.sameView);
       // la camera si muove ancora (inerzia, inseguimento dell'auto)
       if (!scene.getViewMatrix().equalsWithEpsilon(before, 1e-5)) this.wake();
     });
@@ -501,7 +530,7 @@ export class PlazaScene {
     this.disposed = true;
     if (sceneRef.current === this) sceneRef.current = null;
     this.engine.stopRenderLoop();
-    for (const l of this.labels) l.el.remove();
+    for (const l of this.labels) this.dropLabel(l);
     this.scene.dispose();
     this.engine.dispose();
   }
@@ -536,11 +565,11 @@ export class PlazaScene {
     this.pipeline.bloomEnabled = Q.bloom;
     const mgr = this.scene.postProcessRenderPipelineManager;
     if (this.ssao) {
-      mgr.detachCamerasFromRenderPipeline("ao", [this.free, this.orbit]);
+      mgr.detachCamerasFromRenderPipeline("ao", [this.free, this.orbit, this.second]);
       if (Q.ssao) {
         this.ssao.expensiveBlur = q === "alta";
         this.ssao.samples = Q.ssao;
-        mgr.attachCamerasToRenderPipeline("ao", [this.free, this.orbit]);
+        mgr.attachCamerasToRenderPipeline("ao", [this.free, this.orbit, this.second]);
       }
     }
     this.fpsWindow = { t: performance.now() + 2500, n: 0 };
@@ -711,11 +740,139 @@ export class PlazaScene {
     return this.mode;
   }
 
-  screenshot(width = 1920): Promise<string> {
-    const cam = this.scene.activeCamera!;
-    return new Promise((resolve) => {
-      Tools.CreateScreenshotUsingRenderTarget(this.engine, cam, { width, height: Math.round((width * 9) / 16) }, (data) => resolve(data), "image/png", 4, true);
-    });
+  // ----------------------------------------------------- secondo riquadro
+
+  setSplit(split: Split | null) {
+    if (this.split && this.split.overlay !== split?.overlay)
+      for (const l of [...this.labels, ...this.markLabels, ...this.witnessLabels]) {
+        l.twin?.el.remove();
+        l.twin = undefined;
+      }
+    // due disegni costano il doppio: se nel frattempo l'automatico è sceso di livello, alla chiusura si torna a quello di prima
+    if (split && !this.split) this.soloQuality = this.quality;
+    else if (!split && this.split && this.autoQuality && this.quality !== this.soloQuality) this.applyQuality(this.soloQuality);
+    this.split = split;
+    this.mask(1);
+    this.wake(1500);
+  }
+
+  /** Che cosa si vede in un riquadro: con una tesi per parte, A nel primo e B nel secondo. */
+  private mask(pane: 1 | 2) {
+    const m = this.split?.theses ? SEE_ALL & ~(pane === 1 ? ONLY.b : ONLY.a) : SEE_ALL;
+    for (const c of [this.free, this.orbit, this.second]) c.layerMask = m;
+  }
+
+  private get sameView() {
+    return this.split?.view === "uguale";
+  }
+
+  /** Il disegno che muove la camera principale: con la stessa vista è il primo dei due, così i riquadri combaciano. */
+  private get drives() {
+    return this.pane === (this.sameView ? 2 : 1);
+  }
+
+  /**
+   * Disegna la seconda inquadratura con lo stesso motore e la copia nella sua tela; il primo riquadro si disegna subito
+   * dopo sulla tela 3D. I due riquadri hanno la stessa misura, quindi non si ricrea nulla fra un disegno e l'altro.
+   */
+  private renderSecond(split: Split) {
+    const main = this.scene.activeCamera;
+    const st = this.state;
+    if (!main || !st) return;
+    if (split.view !== "uguale") {
+      const v = this.fixedView(split.view, st);
+      this.second.position.copyFrom(v.pos);
+      this.second.setTarget(v.target);
+      this.second.fov = 2 * Math.atan(12 / v.mm);
+    }
+    this.pane = 2;
+    this.mask(2);
+    if (!this.sameView) this.scene.activeCamera = this.second;
+    this.scene.render(this.sameView);
+    const src = this.engine.getRenderingCanvas()!;
+    const c = split.canvas;
+    if (c.width !== src.width || c.height !== src.height) {
+      c.width = src.width;
+      c.height = src.height;
+    }
+    c.getContext("2d")?.drawImage(src, 0, 0);
+    this.scene.activeCamera = main;
+    this.mask(1);
+    this.pane = 1;
+  }
+
+  /** Posizione, bersaglio e focale di un'inquadratura fissa che segue l'auto. */
+  private fixedView(view: FixedView, st: SceneState): { pos: Vector3; target: Vector3; mm: number } {
+    const p = st.plaza;
+    const ep = eventPose(st.frame, st.env, p.overpassS);
+    const target = W(ep.world).add(new Vector3(0, 0.5, 0));
+    if (view === "auto") {
+      const v = this.rearSeat(st, ep);
+      return { ...v, mm: 35 };
+    }
+    if (view === "zapruder") return { pos: W(p.camera.pos), target, mm: 100 };
+    if (view === "finestra" || view === "mirino") return { pos: this.windowEye(p), target, mm: view === "mirino" ? 200 : 35 };
+    if (view === "staccionata") return { pos: this.fenceEye(p), target, mm: 35 };
+    const ev = view.startsWith("ev:") ? EVENT_CAMERAS.find((c) => `ev:${c.id}` === view) : undefined;
+    if (ev) return { pos: W(ev.at(p.overpassS)), target, mm: ev.focalMm };
+    const { alpha, beta, radius } = OVERVIEW;
+    return { pos: target.add(new Vector3(radius * Math.cos(alpha) * Math.sin(beta), radius * Math.cos(beta), radius * Math.sin(alpha) * Math.sin(beta))), target, mm: 35 };
+  }
+
+  private rearSeat(st: SceneState, ep: ReturnType<typeof eventPose>) {
+    const hp = capoCar(st.frame, st.env);
+    const cy = carCenterY(st.env);
+    return {
+      pos: W(carToWorld(st.frame, st.env, { s: hp.s - 6.5, y: cy, z: hp.z + 1.6 }, ep)),
+      target: W(carToWorld(st.frame, st.env, { s: hp.s + 30, y: cy, z: hp.z - 1 }, ep)),
+    };
+  }
+
+  /** Sul davanzale, mezzo piede fuori dal filo della facciata, all'altezza della volata. */
+  private windowEye(p: Plaza) {
+    return W({ s: p.muzzle.s + 1.5, y: p.muzzle.y - 0.5, z: p.muzzle.z + 0.2 });
+  }
+
+  /** Il punto del banco può stare sotto la superficie del poggio: l'occhio resta almeno a 5 ft dal suolo. */
+  private fenceEye(p: Plaza) {
+    const f = p.fence.pos;
+    return W({ ...f, z: Math.max(f.z + 0.2, terrainZ(f.s, f.y, p.overpassS) + 5) });
+  }
+
+  /** Orbita con l'inquadratura d'insieme di partenza. */
+  overview() {
+    this.setMode("orbita");
+    this.orbit.alpha = OVERVIEW.alpha;
+    this.orbit.beta = OVERVIEW.beta;
+    this.orbit.radius = OVERVIEW.radius;
+    this.setLens({ focalMm: 35 });
+    this.onModeChange?.("orbita");
+  }
+
+  /** Fotogramma 16:9; col secondo riquadro aperto i due fotogrammi stanno uno accanto all'altro. */
+  async screenshot(width = 1920): Promise<string> {
+    const height = Math.round((width * 9) / 16);
+    const take = (cam: UniversalCamera | ArcRotateCamera) =>
+      new Promise<string>((resolve) => {
+        Tools.CreateScreenshotUsingRenderTarget(this.engine, cam, { width, height }, (data) => resolve(data), "image/png", 4, true);
+      });
+    const first = await take(this.mode === "orbita" ? this.orbit : this.free);
+    if (!this.split) return first;
+    this.mask(2);
+    const other = await take(this.sameView ? (this.mode === "orbita" ? this.orbit : this.free) : this.second);
+    this.mask(1);
+    const pair = [first, other];
+    const c = document.createElement("canvas");
+    c.width = width * 2;
+    c.height = height;
+    const g = c.getContext("2d")!;
+    for (const [i, data] of pair.entries()) {
+      const img = new Image();
+      img.src = data;
+      await img.decode();
+      g.drawImage(img, i * width, 0);
+    }
+    return c.toDataURL("image/png");
   }
 
   // -------------------------------------------------------------- camere
@@ -728,8 +885,7 @@ export class PlazaScene {
       this.free.position = new Vector3(150, g + 5.8, -40);
       this.free.setTarget(target);
     } else if (mode === "finestra" || mode === "mirino") {
-      // Sul davanzale, mezzo piede fuori dal filo della facciata, all'altezza della volata.
-      this.free.position = W({ s: p.muzzle.s + 1.5, y: p.muzzle.y - 0.5, z: p.muzzle.z + 0.2 });
+      this.free.position = this.windowEye(p);
       this.free.setTarget(target);
     } else if (mode === "zapruder") {
       this.free.position = W(p.camera.pos);
@@ -741,9 +897,7 @@ export class PlazaScene {
       this.free.position = W(this.photo.pos);
       this.free.setTarget(target);
     } else if (mode === "staccionata") {
-      // il punto del banco può stare sotto la superficie del poggio: l'occhio resta almeno a 5 ft dal suolo
-      const f = p.fence.pos;
-      this.free.position = W({ ...f, z: Math.max(f.z + 0.2, terrainZ(f.s, f.y, p.overpassS) + 5) });
+      this.free.position = this.fenceEye(p);
       this.free.setTarget(target);
     }
   }
@@ -759,17 +913,19 @@ export class PlazaScene {
     const st = this.state;
     if (!st || !this.loaded) return;
     const frame = st.frame;
-    this.placeMotorcade(st, frame);
+    // col secondo riquadro il corteo è già al suo posto quando si disegna il primo
+    if (!this.posed) this.placeMotorcade(st, frame);
+    this.posed = this.pane === 2;
     this.placeBullets(st, frame);
+    if (!this.drives) return;
     const ep = eventPose(frame, st.env, st.plaza.overpassS);
     const target = W(ep.world).add(new Vector3(0, 0.5, 0));
     const m = this.mode;
     if (m === "libera" && this.lens.walk) this.followGround(st);
     if (m === "auto") {
-      const hp = capoCar(frame, st.env);
-      const cy = carCenterY(st.env);
-      this.free.position = W(carToWorld(frame, st.env, { s: hp.s - 6.5, y: cy, z: hp.z + 1.6 }, ep));
-      this.free.setTarget(W(carToWorld(frame, st.env, { s: hp.s + 30, y: cy, z: hp.z - 1 }, ep)));
+      const v = this.rearSeat(st, ep);
+      this.free.position = v.pos;
+      this.free.setTarget(v.target);
     } else if (m === "proiettile") {
       const b = this.bullets.find((x) => x.isEnabled());
       if (b) {
@@ -913,7 +1069,7 @@ export class PlazaScene {
     }
     for (const n of this.static_.getChildTransformNodes(true)) n.dispose(false, false);
     for (const m of mats) if (!cached.has(m as PBRMaterial)) m.dispose(false, true);
-    for (const l of this.labels) l.el.remove();
+    for (const l of this.labels) this.dropLabel(l);
     this.labels = [];
     this.crownCalc = null;
   }
@@ -934,22 +1090,24 @@ export class PlazaScene {
     const cam = this.scene.activeCamera;
     if (!cam) return;
     const on = this.state?.showLabels ?? true;
-    this.overlay.style.display = on ? "" : "none";
+    const layer = this.pane === 2 ? this.split!.overlay : this.overlay;
+    layer.style.display = on ? "" : "none";
     if (!on) return;
     const w = this.engine.getRenderWidth();
     const h = this.engine.getRenderHeight();
     const vp = cam.viewport.toGlobal(w, h);
     const tm = this.scene.getTransformMatrix();
-    const W1 = this.overlay.clientWidth;
-    const H1 = this.overlay.clientHeight;
+    const W1 = layer.clientWidth;
+    const H1 = layer.clientHeight;
     const scale = W1 / w;
     const rank = (l: SceneLabel) => (l.el.classList.contains("mute") ? 1 : 0);
     const near = Vector3.Distance(cam.globalPosition, this.car.absolutePosition) < 60;
     const order = [...this.witnessLabels, ...this.labels.filter((l) => !rank(l)), ...this.labels.filter(rank), ...(near ? this.markLabels : [])];
-    if (!near) for (const l of this.markLabels) this.hideLabel(l);
+    if (!near) for (const l of this.markLabels) this.hideLabel(this.shown(l));
     const taken: [number, number, number, number][] = [];
-    for (const l of order) {
-      const p = l.pos();
+    for (const o of order) {
+      const l = this.shown(o);
+      const p = o.pos();
       const sp = p && Vector3.Project(p, Matrix.IdentityReadOnly, tm, vp);
       if (!sp || sp.z < 0 || sp.z > 1) {
         this.hideLabel(l);
@@ -973,7 +1131,22 @@ export class PlazaScene {
     }
   }
 
-  private hideLabel(l: SceneLabel) {
+  /** L'elemento da muovere nel riquadro in corso: l'etichetta stessa o la sua copia nel secondo. */
+  private shown(l: SceneLabel): { el: HTMLDivElement; w?: number; key?: string } {
+    if (this.pane === 1) return l;
+    if (!l.twin) {
+      l.twin = { el: l.el.cloneNode(true) as HTMLDivElement };
+      this.split!.overlay.appendChild(l.twin.el);
+    }
+    return l.twin;
+  }
+
+  private dropLabel(l: SceneLabel) {
+    l.el.remove();
+    l.twin?.el.remove();
+  }
+
+  private hideLabel(l: { el: HTMLDivElement; key?: string }) {
     if (l.key === "") return;
     l.key = "";
     l.el.style.opacity = "0";
@@ -1753,12 +1926,13 @@ export class PlazaScene {
     for (const b of this.bullets) b.dispose(false, true);
     this.bullets = [];
     const scene = this.scene;
-    const mk = (name: string, pts: Vector3[], color: Color3, dashed: boolean): LinesMesh => {
+    const mk = (name: string, pts: Vector3[], color: Color3, dashed: boolean, side: "a" | "b"): LinesMesh => {
       const l = dashed
         ? MeshBuilder.CreateDashedLines(name, { points: pts, dashSize: 3, gapSize: 2, dashNb: Math.max(20, pts.length * 2) }, scene)
         : MeshBuilder.CreateLines(name, { points: pts }, scene);
       l.color = color;
       l.isPickable = false;
+      l.layerMask = ONLY[side];
       this.trajMeshes.push(l);
       return l;
     };
@@ -1768,28 +1942,30 @@ export class PlazaScene {
     const bulletMat = new StandardMaterial("proiettile", scene);
     bulletMat.emissiveColor = new Color3(1, 0.85, 0.5);
     bulletMat.disableLighting = true;
-    const addSet = (r: ThesisResult, color: Color3, dashed: boolean, tag: string) => {
+    const addSet = (r: ThesisResult, color: Color3, dashed: boolean, side: "a" | "b") => {
       for (const shot of r.shots) {
         const pts = shot.samples.map((x) => W(x.pos));
         pts.push(W(shot.target));
-        mk(`traiettoria ${tag} Z${shot.frame}`, pts, color, dashed);
+        mk(`traiettoria ${side.toUpperCase()} Z${shot.frame}`, pts, color, dashed, side);
         const hit = MeshBuilder.CreateTorus("impatto", { diameter: 1.2, thickness: 0.12, tessellation: 24 }, scene);
         hit.position = W(shot.target);
         const hm = new StandardMaterial("impattoMat", scene);
         hm.emissiveColor = color;
         hm.disableLighting = true;
         hit.material = hm;
+        hit.layerMask = ONLY[side];
         this.trajMeshes.push(hit);
         this.impacts.push(hit);
         const b = MeshBuilder.CreateSphere("proiettile", { diameter: 0.5, segments: 8 }, scene);
         b.material = bulletMat;
         b.setEnabled(false);
-        b.metadata = { shot, tag };
+        b.metadata = { shot };
+        b.layerMask = ONLY[side];
         this.bullets.push(b);
       }
     };
-    if (st.show !== "b") addSet(st.a, brass, false, "A");
-    if (st.show !== "a") addSet(st.b, pale, true, "B");
+    if (st.show !== "b") addSet(st.a, brass, false, "a");
+    if (st.show !== "a") addSet(st.b, pale, true, "b");
     for (const w of this.woundNodes) w.node.dispose(false, true);
     this.woundNodes = [];
     const entryMat = new StandardMaterial("entrata", scene);
@@ -1798,7 +1974,7 @@ export class PlazaScene {
     const exitMat = new StandardMaterial("uscita", scene);
     exitMat.emissiveColor = Color3.FromHexString("#58e07a");
     exitMat.disableLighting = true;
-    const addWounds = (traces: BodyTrace[], color: Color3) => {
+    const addWounds = (traces: BodyTrace[], color: Color3, side: "a" | "b") => {
       for (const tr of traces) {
         const node = new TransformNode(`ferite Z${tr.frame}`, scene);
         node.parent = this.carFrame;
@@ -1860,14 +2036,15 @@ export class PlazaScene {
           cone.material = cm;
           cone.parent = node;
         }
+        for (const m of node.getChildMeshes()) m.layerMask = ONLY[side];
         this.woundNodes.push({ node, frame: tr.frame });
       }
     };
-    if (st.show !== "b") addWounds(st.bodiesA, brass);
-    if (st.show !== "a") addWounds(st.bodiesB, pale);
+    if (st.show !== "b") addWounds(st.bodiesA, brass, "a");
+    if (st.show !== "a") addWounds(st.bodiesB, pale, "b");
     if (st.show2004) {
-      const sets = st.show === "b" ? [st.b2004] : st.show === "a" ? [st.a2004] : [st.a2004, st.b2004];
-      for (const set of sets) for (const c of set) mk(`2004 Z${c.frame}`, c.path2004.map(W), oxide, true);
+      if (st.show !== "b") for (const c of st.a2004) mk(`2004 Z${c.frame}`, c.path2004.map(W), oxide, true, "a");
+      if (st.show !== "a") for (const c of st.b2004) mk(`2004 Z${c.frame}`, c.path2004.map(W), oxide, true, "b");
     }
   }
 
@@ -1945,6 +2122,7 @@ export class PlazaScene {
         end.material = m;
         end.parent = node;
       }
+      for (const m of node.getChildMeshes()) m.layerMask = ONLY[f.side];
       this.fragNodes.push({ node, frame: f.frame });
     }
   }
@@ -2001,7 +2179,7 @@ export class PlazaScene {
 
   private buildMarks(tp: TerminalParams) {
     this.marksNode?.dispose(false, true);
-    for (const l of this.markLabels) l.el.remove();
+    for (const l of this.markLabels) this.dropLabel(l);
     this.markLabels = [];
     const node = new TransformNode("reperti", this.scene);
     node.parent = this.car;
@@ -2048,7 +2226,7 @@ export class PlazaScene {
 
   private buildWitnesses(st: SceneState) {
     this.witnessNode?.dispose(false, true);
-    for (const l of this.witnessLabels) l.el.remove();
+    for (const l of this.witnessLabels) this.dropLabel(l);
     this.witnessLabels = [];
     const node = new TransformNode("testimoni", this.scene);
     this.witnessNode = node;

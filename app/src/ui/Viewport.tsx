@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CameraMode, LensState, PlazaScene, Quality, SceneState } from "@/scene/plaza3d";
 import { EVENT_CAMERAS } from "@/forense/cameras";
 import { Group, Joystick, Slider, Toggle } from "@/ui/controls";
 import { FilmPanel, FilmScreen, useFilm } from "@/ui/Film";
+import type { SplitView, TourStop } from "@/forense/tour";
 
 const QUALITY_KEY = "elm-forense-qualita";
 /** livello scelto dall'automatico in questa visita: si riparte da lì invece di rallentare di nuovo */
@@ -41,7 +42,20 @@ const VIEWS: { group: string; items: { id: CameraMode; label: string; hint: stri
     ],
   },
 ];
+/** Inquadrature del secondo riquadro. */
+const SPLIT_VIEWS: { group: string; items: { id: SplitView; label: string }[] }[] = [
+  { group: "Confronto", items: [{ id: "uguale", label: "Stessa vista" }, { id: "insieme", label: "Dall'alto" }] },
+  { group: "Postazioni", items: [{ id: "finestra", label: "Finestra" }, { id: "mirino", label: "Mirino 4×" }, { id: "staccionata", label: "Staccionata" }] },
+  { group: "In movimento", items: [{ id: "auto", label: "Dietro l'auto" }] },
+  { group: "Chi c'era", items: [{ id: "zapruder", label: "Zapruder" }, ...EVENT_CAMERAS.map((c) => ({ id: `ev:${c.id}` as const, label: c.label }))] },
+];
+
 const VIEW = new Map(VIEWS.flatMap((g) => g.items).map((v) => [v.id, v]));
+
+/** Nome della tesi mostrata in un riquadro. */
+function PaneTag({ text }: { text: string }) {
+  return <div className="pointer-events-none absolute top-2 right-2 bg-black/70 px-2 py-1 text-sm text-white">{text}</div>;
+}
 
 export function Viewport({
   state,
@@ -54,6 +68,10 @@ export function Viewport({
   timeline,
   thesisOptions,
   sceneOptions,
+  tour,
+  tourStrip,
+  onTour,
+  onReady,
 }: {
   state: SceneState;
   initialMode?: CameraMode;
@@ -67,6 +85,12 @@ export function Viewport({
   /** primi gruppi del pannello delle opzioni, dallo stato della pagina */
   thesisOptions: ReactNode;
   sceneOptions: ReactNode;
+  /** tappa della visita guidata in corso: decide inquadrature e secondo riquadro */
+  tour: TourStop | null;
+  /** riceve il comando che toglie lo schermo intero */
+  tourStrip: (leaveFull: () => void) => ReactNode;
+  onTour: () => void;
+  onReady: () => void;
 }) {
   const film = useFilm();
   const showFilm = film.open && film.url !== null;
@@ -78,6 +102,10 @@ export function Viewport({
     setCamId(id);
     scene.current.lookFromCamera(c.at(state.plaza.overpassS), c.focalMm);
   };
+  const [split, setSplit] = useState<{ view: SplitView; theses: boolean } | null>(null);
+  // con una tesi per parte servono i segni di entrambe
+  const both = split?.theses ?? false;
+  const sceneState = useMemo(() => (both && state.show !== "entrambi" ? { ...state, show: "entrambi" as const } : state), [state, both]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<PlazaScene | null>(null);
@@ -96,6 +124,13 @@ export function Viewport({
   });
   const [level, setLevel] = useState<Quality>("alta");
   const [options, setOptions] = useState(false);
+  const canvas2 = useRef<HTMLCanvasElement>(null);
+  const overlay2 = useRef<HTMLDivElement>(null);
+  const openSplit = (on: boolean) => {
+    // un confronto alla volta: secondo riquadro o filmato
+    if (on) film.setOpen(false);
+    setSplit(on ? { view: "uguale", theses: true } : null);
+  };
   const stage = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
 
@@ -171,12 +206,41 @@ export function Viewport({
 
   useEffect(() => {
     if (!engineUp) return;
-    scene.current?.setState(state);
+    scene.current?.setState(sceneState);
     if (!started.current && scene.current) {
       started.current = true;
       scene.current.setMode(initialMode ?? "orbita");
     }
-  }, [state, initialMode, engineUp]);
+  }, [sceneState, initialMode, engineUp]);
+
+  useEffect(() => {
+    if (!engineUp) return;
+    scene.current?.setSplit(split && canvas2.current && overlay2.current ? { canvas: canvas2.current, overlay: overlay2.current, ...split } : null);
+  }, [split, engineUp]);
+
+  const done = load.done >= 1;
+  useEffect(() => {
+    if (done) onReady();
+  }, [done, onReady]);
+
+  // La tappa della visita sceglie inquadratura e secondo riquadro; all'uscita il riquadro si chiude.
+  const touring = useRef(false);
+  useEffect(() => {
+    if (!tour) {
+      if (touring.current) setSplit(null);
+      touring.current = false;
+      return;
+    }
+    touring.current = true;
+    film.setOpen(false);
+    setOptions(false);
+    setSplit(tour.split ?? null);
+    const v = tour.view;
+    if (v === "insieme") scene.current?.overview();
+    else if (v.startsWith("ev:")) lookFrom(v.slice(3));
+    else scene.current?.setMode(v as CameraMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tour]);
 
   useEffect(() => {
     scene.current?.setLens(lens);
@@ -198,7 +262,7 @@ export function Viewport({
   const tool = (on: boolean) => `min-h-10 border px-2.5 text-sm whitespace-nowrap ${on ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`;
 
   return (
-    <section ref={stage} aria-label="Scena" className={`palco text-ink flex flex-col ${full ? "bg-paper fixed inset-0 z-50" : ""}`}>
+    <section ref={stage} aria-label="Scena" className={`palco ${tour ? "palco-visita" : ""} text-ink flex flex-col ${full ? "bg-paper fixed inset-0 z-50" : ""}`}>
       <div className={`flex flex-wrap items-center gap-1.5 pb-2 ${full ? "px-2 pt-2" : ""}`}>
         <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1.5 min-[86rem]:flex">
           {VIEWS.map((g) => (
@@ -225,16 +289,24 @@ export function Viewport({
             ))}
           </select>
         </label>
-        <div className="ml-auto flex gap-1.5">
-          <button type="button" aria-expanded={film.open} className={tool(film.open)} onClick={() => film.setOpen(!film.open)}>
-            <span className="max-sm:hidden">Filmato originale</span>
-            <span className="sm:hidden">Filmato</span>
+        <div className="ml-auto flex gap-1.5 max-sm:w-full max-sm:*:flex-1 max-sm:*:px-1">
+          <button type="button" aria-pressed={!!tour} disabled={!done} title="Visita guidata dell'evento" className={`${tool(!!tour)} disabled:opacity-50`} onClick={onTour}>
+            Visita
+          </button>
+          <button type="button" aria-pressed={!!split} title="Due inquadrature o due tesi una accanto all'altra" className={tool(!!split)} onClick={() => openSplit(!split)}>
+            Affianca
+          </button>
+          <button type="button" aria-expanded={film.open} className={tool(film.open)} title="Il filmato originale accanto alla scena" onClick={() => {
+              setSplit(null);
+              film.setOpen(!film.open);
+            }}>
+            Filmato
           </button>
           <button type="button" aria-expanded={options} className={tool(options)} onClick={() => setOptions(!options)}>
             Opzioni
           </button>
-          <button type="button" className={tool(full)} title="Tasto F" onClick={() => toggleFull(!full)}>
-            {full ? "Riduci" : <><span className="max-sm:hidden">Schermo intero</span><span className="sm:hidden">Intero</span></>}
+          <button type="button" className={tool(full)} title="Schermo intero (tasto F)" aria-label={full ? "Riduci" : "Schermo intero"} onClick={() => toggleFull(!full)}>
+            {full ? "Riduci" : <><span className="max-[100rem]:hidden">Schermo intero</span><span className="min-[100rem]:hidden">Intero</span></>}
           </button>
         </div>
       </div>
@@ -242,14 +314,15 @@ export function Viewport({
       {film.open && !film.url && <div className="pb-2">{filmPanel}</div>}
 
       <div className={`relative flex min-h-0 flex-col ${full ? "flex-1" : ""}`}>
-        <div className={`min-h-0 ${full ? "flex-1" : ""} ${showFilm && film.layout === "accanto" ? "palco-doppio grid gap-2" : "relative"}`}>
+        <div className={`min-h-0 ${full ? "flex-1" : ""} ${(showFilm && film.layout === "accanto") || split ? "palco-doppio grid gap-2" : "relative"}`}>
           <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
             <canvas ref={canvas} className="block h-full w-full outline-none" tabIndex={0} />
             <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" />
             <div className="pointer-events-none absolute top-2 left-2 bg-black/55 px-2 py-1 font-mono text-xs text-white/90">
               Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
             </div>
-            <div className={`pointer-events-none absolute bottom-2 left-2 bg-black/55 px-2 py-1 text-xs text-white/85 ${TOUCH && mode === "libera" ? "max-w-[55%]" : "max-w-[80%]"}`}>{hint}</div>
+            {split?.theses && <PaneTag text="Tesi A" />}
+            <div hidden={!!tour} className={`pointer-events-none absolute bottom-2 left-2 bg-black/55 px-2 py-1 text-xs text-white/85 ${TOUCH && mode === "libera" ? "max-w-[55%]" : "max-w-[80%]"}`}>{hint}</div>
             {TOUCH && mode === "libera" && <Joystick onMove={(f, r) => scene.current?.setMove(f, r)} />}
             {!error && load.done < 1 && (
               <div className="absolute inset-0 grid place-items-center bg-[#1b1914] p-6 text-center text-sm text-white" role="status">
@@ -264,6 +337,41 @@ export function Viewport({
             )}
             {error && <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center text-sm text-white">WebGL non disponibile: {error}</div>}
           </div>
+          {split && (
+            <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
+              <canvas ref={canvas2} className="block h-full w-full" role="img" aria-label="Seconda inquadratura" />
+              <div ref={overlay2} className="pointer-events-none absolute inset-0 overflow-hidden" />
+              {tour && <div className="pointer-events-none absolute top-2 left-2 bg-black/70 px-2 py-1 text-sm text-white">{SPLIT_VIEWS.flatMap((g) => g.items).find((v) => v.id === split.view)?.label}</div>}
+              <div hidden={!!tour} className={`absolute top-2 left-2 max-w-[70%] flex-wrap items-center gap-x-3 bg-black/70 px-2 text-sm text-white ${tour ? "" : "flex"}`}>
+                <label className="flex min-w-0 items-center gap-2">
+                  <span className="sr-only">Vista del secondo riquadro</span>
+                  <select
+                    className="min-h-9 w-40 bg-transparent *:text-black"
+                    value={split.view}
+                    onChange={(e) => {
+                      const view = e.target.value as SplitView;
+                      setSplit({ view, theses: view === "uguale" });
+                    }}
+                  >
+                    {SPLIT_VIEWS.map((g) => (
+                      <optgroup key={g.group} label={g.group}>
+                        {g.items.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-h-9 items-center gap-1.5">
+                  <input type="checkbox" className="size-4 accent-[#e0b04f]" checked={split.theses} onChange={(e) => setSplit({ ...split, theses: e.target.checked })} />
+                  Una tesi per parte
+                </label>
+              </div>
+              {split.theses && <PaneTag text="Tesi B" />}
+            </div>
+          )}
           {showFilm && <FilmScreen f={film} frame={state.frame} playing={playing} speed={speed} envFps={state.env.fps} />}
         </div>
 
@@ -337,10 +445,11 @@ export function Viewport({
         </aside>
       </div>
 
+      {tourStrip(() => toggleFull(false))}
       {timeline}
 
       {showFilm && <div className={full ? "max-h-[35svh] shrink-0 overflow-y-auto" : "pt-2"}>{filmPanel}</div>}
-      {mode === "fotografo" && (
+      {mode === "fotografo" && !tour && (
         <div className="border-rule bg-sheet mt-2 flex shrink-0 flex-col gap-2 border p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex min-w-0 items-center gap-2">
