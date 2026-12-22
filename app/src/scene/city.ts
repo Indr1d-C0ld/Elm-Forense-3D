@@ -5,7 +5,7 @@
  *
  * Serve solo alla scena: il calcolo usa ancora le ostruzioni e le quote del banco.
  */
-import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Texture, Vector3, VertexData, type Scene } from "./babylon";
+import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, RawTexture, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import type { Vec } from "@/forense/model";
 import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
 
@@ -24,7 +24,7 @@ const TEX = {
   mattoneGiallo: { dir: "yellow_bricks", ft: 6.56 },
   pietra: { dir: "sandstone_blocks_05", ft: 9.84 },
   marciapiede: { dir: "concrete_pavement", ft: 5.9 },
-  prato: { dir: "leafy_grass", ft: 6.56 },
+  prato: { dir: "leafy_grass", ft: 11 },
   sterrato: { dir: "grass_path_2", ft: 3.28 },
   tetto: { dir: "tarred_gravel", ft: 7.2 },
   cemento: { dir: "concrete_wall_008", ft: 8.9 },
@@ -83,8 +83,47 @@ export class CityMaterials {
     this.maps(m, k, 1 / TEX[k].ft, 1 / TEX[k].ft, true);
     m.albedoColor = Color3.FromHexString(tint);
     m.backFaceCulling = false;
+    // Variazione ampia (chiazze di 20–150 ft) sopra la texture: da lontano le piastrelle non si riconoscono più.
+    m.detailMap.texture = this.patches(k === "prato" ? 170 : 260);
+    m.detailMap.isEnabled = true;
+    m.detailMap.diffuseBlendLevel = k === "prato" ? 0.4 : 0.26;
+    m.detailMap.bumpLevel = 0;
+    m.detailMap.roughnessBlendLevel = 0;
     this.cache.set(key, m);
     return m;
+  }
+
+  private patchTex: RawTexture | null = null;
+
+  /** Rumore a più ottave, ripetibile ai bordi (canale rosso della mappa di dettaglio), lato in piedi. */
+  private patches(ft: number): Texture {
+    const n = 256;
+    if (!this.patchTex) {
+      let seed = 5;
+      const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const acc = new Float32Array(n * n);
+      for (const [cells, amp] of [[4, 1], [9, 0.7], [23, 0.45], [64, 0.3]] as const) {
+        const g = Float32Array.from({ length: cells * cells }, r);
+        for (let y = 0; y < n; y++)
+          for (let x = 0; x < n; x++) {
+            const [u, v] = [(x / n) * cells, (y / n) * cells];
+            const [i, j] = [Math.floor(u), Math.floor(v)];
+            const f = (t: number) => t * t * (3 - 2 * t);
+            const [a, b] = [f(u - i), f(v - j)];
+            const at = (p: number, q: number) => g[(q % cells) * cells + (p % cells)]!;
+            acc[y * n + x]! += amp * ((at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b);
+          }
+      }
+      const data = new Uint8Array(n * n * 4);
+      let mean = 0;
+      for (const v of acc) mean += v / acc.length;
+      acc.forEach((v, i) => data.set([Math.max(0, Math.min(255, 128 + (v - mean) * 190)), 128, 128, 128], i * 4));
+      this.patchTex = RawTexture.CreateRGBATexture(data, n, n, this.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE);
+    }
+    const t = this.patchTex.clone() as Texture;
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    t.uScale = t.vScale = 1 / ft;
+    return t;
   }
 
   /** Facciata: campata e piano per unità di texture, mattone o pietra con finestre disegnate sopra. */
@@ -314,22 +353,42 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
     const all: number[] = [];
     const parts: Record<"prato" | "piazzale" | "suolo", number[]> = { prato: [], piazzale: [], suolo: [] };
     const kind = (s: number, y: number) => (inPolygon(s, y, D.park) ? "prato" : D.parking.some((p) => inPolygon(s, y, p)) ? "piazzale" : "suolo");
+    // Le celle a cavallo di un confine si dividono in quadretti di mezzo piede: bordi netti, senza scalette.
+    const FINE = 10;
+    const at = (s: number, y: number) => {
+      const w = c.W({ s, y, z: c.z(s, y) - 0.05 });
+      pos.push(w.x, w.y, w.z);
+      uv.push(s, y);
+      return pos.length / 3 - 1;
+    };
     for (let j = 0; j < ny; j++)
       for (let i = 0; i < ns; i++) {
         const a = j * (ns + 1) + i;
         const b = a + 1;
         const d = a + ns + 1;
         const e = d + 1;
-        const s = G.s0 + (i + 0.5) * G.step;
-        const y = G.y0 + (j + 0.5) * G.step;
-        const k = kind(s, y);
-        parts[k].push(a, b, e, a, e, d);
-        all.push(a, b, e, a, e, d);
+        const s = G.s0 + i * G.step;
+        const y = G.y0 + j * G.step;
+        const probes = [0.02, 0.5, 0.98].flatMap((u) => [0.02, 0.5, 0.98].map((v) => kind(s + u * G.step, y + v * G.step)));
+        if (probes.every((k) => k === probes[0])) {
+          parts[probes[0]!].push(a, b, e, a, e, d);
+          all.push(a, b, e, a, e, d);
+          continue;
+        }
+        const h = G.step / FINE;
+        const grid = Array.from({ length: (FINE + 1) ** 2 }, (_, k) => at(s + (k % (FINE + 1)) * h, y + Math.floor(k / (FINE + 1)) * h));
+        for (let v = 0; v < FINE; v++)
+          for (let u = 0; u < FINE; u++) {
+            const q = v * (FINE + 1) + u;
+            const [p0, p1, p2, p3] = [grid[q]!, grid[q + 1]!, grid[q + FINE + 2]!, grid[q + FINE + 1]!];
+            parts[kind(s + (u + 0.5) * h, y + (v + 0.5) * h)].push(p0, p1, p2, p0, p2, p3);
+            all.push(p0, p1, p2, p0, p2, p3);
+          }
       }
     const nrm: number[] = [];
     VertexData.ComputeNormals(pos, all, nrm);
     if ((nrm[1] ?? 0) < 0) for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i]!;
-    const matOf = { prato: mats.surface("prato"), piazzale: mats.surface("sterrato"), suolo: mats.surface("marciapiede") };
+    const matOf = { prato: mats.surface("prato", "#c9e08f"), piazzale: mats.surface("sterrato"), suolo: mats.surface("marciapiede") };
     for (const k of ["prato", "piazzale", "suolo"] as const) {
       if (!parts[k].length) continue;
       const m = new Mesh("terreno", scene);

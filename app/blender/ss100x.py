@@ -40,10 +40,14 @@ TRACK_HALF = 2.62
 # ------------------------------------------------------------------ materiali
 
 MATS = {
-    "vernice": {"color": (0.035, 0.05, 0.11), "rough": 0.25, "metal": 0.55, "clearcoat": 1.0},
+    "vernice": {"color": (0.018, 0.028, 0.07), "rough": 0.32, "metal": 0.25, "clearcoat": 1.0},
     "cromo": {"color": (0.86, 0.87, 0.9), "rough": 0.12, "metal": 1.0},
     "gomma": {"color": (0.02, 0.02, 0.02), "rough": 0.9, "metal": 0.0},
-    "interni": {"color": (0.05, 0.07, 0.14), "rough": 0.7, "metal": 0.0},
+    "interni": {"color": (0.035, 0.055, 0.12), "rough": 0.6, "metal": 0.0},
+    "interni chiari": {"color": (0.2, 0.31, 0.46), "rough": 0.55, "metal": 0.0},
+    "moquette": {"color": (0.05, 0.075, 0.13), "rough": 1.0, "metal": 0.0},
+    "fascia bianca": {"color": (0.78, 0.77, 0.73), "rough": 0.8, "metal": 0.0},
+    "targa": {"color": (0.75, 0.74, 0.68), "rough": 0.6, "metal": 0.0},
     "nero": {"color": (0.015, 0.015, 0.018), "rough": 0.6, "metal": 0.2},
     "faro": {"color": (0.95, 0.94, 0.88), "rough": 0.1, "metal": 0.0, "emissive": (0.9, 0.88, 0.8)},
     "fanale": {"color": (0.6, 0.04, 0.03), "rough": 0.2, "metal": 0.0, "emissive": (0.25, 0.01, 0.0)},
@@ -232,21 +236,28 @@ parts = [scocca]
 parts.append(box("cruscotto", 3.35, CAB_FRONT + 0.05, -3.1, 3.1, 2.85, BELT - 0.02, "interni", bevel=0.08))
 parts.append(box("palpebra del cruscotto", 3.25, 3.6, -3.1, 3.1, BELT - 0.18, BELT + 0.02, "nero", bevel=0.05))
 
-# sedili
-def seat(x_back0, x_back1, x_c0, x_c1, z_c, z_b, name):
-    out = [
-        box(f"{name} seduta", x_c0, x_c1, -2.95, 2.95, FLOOR, z_c, "interni", bevel=0.12),
-        box(f"{name} schienale", x_back0, x_back1, -2.95, 2.95, FLOOR, z_b, "interni", bevel=0.12),
-    ]
-    # cuciture verticali sullo schienale
-    for y in (-1.5, 0.0, 1.5):
-        out.append(box(f"{name} cucitura", x_back1 - 0.01, x_back1 + 0.012, y - 0.015, y + 0.015, z_c + 0.1, z_b - 0.12, "nero"))
-    return out
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import parti  # noqa: E402
 
 
-parts += seat(0.4, 0.85, 0.72, 2.72, 2.35, 3.6, "sedile anteriore")
-# sedile posteriore: schienale dietro il dorso del Presidente (x −3,5), seduta profonda 18 in, rialzata
-parts += seat(-4.3, -3.75, -3.75, -2.25, 2.45, 3.75, "sedile posteriore")
+def mk(name, bm, mat):
+    o = mesh_obj(name, bm)
+    assign(o, mat)
+    smooth(o, 45)
+    parts.append(o)
+    return o
+
+
+# sedili trapuntati: anteriore come in carGlass; posteriore con lo schienale dietro il dorso del Presidente (x −3,5)
+parti.bench_seat(mk, 0.4, 0.85, 0.72, 2.72, FLOOR, 2.35, 3.6, 2.95)
+parti.bench_seat(mk, -4.3, -3.75, -3.75, -2.25, FLOOR, 2.45, 3.75, 2.95)
+# moquette, pannelli interni delle portiere con fregio e bracciolo
+parts.append(box("moquette", CAB_REAR + 0.1, CAB_FRONT - 0.6, -3.05, 3.05, FLOOR, FLOOR + 0.03, "moquette"))
+for s in (1, -1):
+    for x0, x1 in ((-2.9, 0.2), (0.35, 3.2)):
+        parts.append(box("pannello della portiera", x0, x1, *sorted((s * 3.06, s * 3.12)), 1.85, 3.3, "interni chiari", bevel=0.02))
+        parts.append(box("bracciolo", x0 + 0.9, x1 - 0.5, *sorted((s * 2.88, s * 3.08)), 2.72, 2.86, "interni", bevel=0.05))
+        parts.append(tube("fregio della portiera", [(x0 + 0.1, s * 3.045, 2.5), (x1 - 0.1, s * 3.045, 2.5)], 0.018, "cromo"))
 
 # volante e piantone (autista a sinistra, y +1,45)
 wheel = bpy.data.meshes.new("volante")
@@ -267,6 +278,13 @@ bpy.ops.object.modifier_apply(modifier="spessore")
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 assign(vo, "nero")
 parts.append(vo)
+vb = bmesh.new()
+for a in (0.0, 2.2, -2.2):
+    c, q = Vector((2.75, 1.45, 3.35)), __import__("mathutils").Matrix.Rotation(math.radians(60), 3, "Y")
+    parti.bar(vb, c, c + q @ Vector((0.6 * math.cos(a), 0.6 * math.sin(a), 0)), 0.022, 6)
+mk("razze del volante", vb, "cromo")
+parts.append(box("quadro degli strumenti", 3.3, 3.42, 0.7, 2.3, 2.98, 3.24, "nero", bevel=0.03))
+parts.append(tube("cornice del quadro", [(3.29, 0.7, 2.97), (3.29, 2.3, 2.97), (3.29, 2.3, 3.25), (3.29, 0.7, 3.25), (3.29, 0.7, 2.97)], 0.014, "cromo"))
 parts.append(tube("piantone", [(2.8, 1.45, 3.3), (3.6, 1.45, 2.95)], 0.05, "nero"))
 
 # modanature cromate: binari delle portiere (CABIN.railHalfW 3,2, raggio 0,06) e linea laterale
@@ -282,46 +300,59 @@ for sx, sign in ((10.45, 1), (-10.45, -1)):
     parts.append(tube("paraurti", pts, 0.2, "cromo"))
     parts.append(tube("paraurti basso", [(p[0], p[1], 1.05) for p in pts[1:-1]], 0.1, "cromo"))
 
-# calandra: fondo nero e barre orizzontali, cornice
-parts.append(box("calandra fondo", 10.25, 10.36, -2.45, 2.45, 1.5, 2.45, "nero"))
-for i in range(7):
-    z = 1.58 + i * 0.13
-    parts.append(tube("barra della calandra", [(10.38, -2.4, z), (10.38, 2.4, z)], 0.018, "cromo"))
-parts.append(tube("cornice della calandra", [(10.37, -2.5, 1.48), (10.37, 2.5, 1.48), (10.37, 2.5, 2.48), (10.37, -2.5, 2.48), (10.37, -2.5, 1.48)], 0.03, "cromo"))
+# calandra a tutta larghezza, a griglia fitta, con i fari doppi incassati
+parts.append(box("calandra fondo", 10.3, 10.45, -2.98, 2.98, 1.62, 2.72, "nero"))
+parti.grille(mk, 10.48, -1.95, 1.95, 1.64, 2.7, 9, 26)
+parts.append(tube("cornice della calandra", [(10.46, -3.0, 1.6), (10.46, 3.0, 1.6), (10.46, 3.0, 2.74), (10.46, -3.0, 2.74), (10.46, -3.0, 1.6)], 0.045, "cromo"))
+for y in (2.74, 2.25, -2.25, -2.74):
+    mk("ghiera del faro", parti.lathe([(0.27, 0), (0.27, 0.1), (0.235, 0.13), (0.2, 0.05)], 32, (0, 0, 0)), "cromo")
+    g = parts[-1]
+    mk("faro", parti.lathe([(0.21, 0.04), (0.16, 0.085), (0.08, 0.105), (0.005, 0.11)], 32, (0, 0, 0)), "faro")
+    for o in (g, parts[-1]):
+        o.data.transform(__import__("mathutils").Matrix.Translation((10.44, y, 2.17)) @ __import__("mathutils").Matrix.Rotation(-math.pi / 2, 4, "Z"))
+# coda: pannello a griglia fra i fanali, targa
+parts.append(box("pannello di coda", -10.45, -10.34, -2.2, 2.2, 2.05, 2.75, "nero"))
+parti.grille(mk, -10.48, -2.15, 2.15, 2.08, 2.72, 6, 28, 0.011)
+for y in (2.72, -2.72):
+    parts.append(box("fanale", -10.47, -10.34, y - 0.38, y + 0.38, 2.12, 2.68, "fanale", bevel=0.05))
+    parts.append(tube("cornice del fanale", [(-10.47, y - 0.41, 2.08), (-10.47, y + 0.41, 2.08), (-10.47, y + 0.41, 2.72), (-10.47, y - 0.41, 2.72), (-10.47, y - 0.41, 2.08)], 0.025, "cromo"))
+for x, z in ((10.62, 1.36), (-10.62, 1.36)):
+    parts.append(box("targa", x - 0.015, x + 0.015, -0.5, 0.5, z - 0.22, z + 0.22, "targa", bevel=0.01))
 
-# fari doppi e fanali posteriori
-for y in (2.85, 2.3, -2.3, -2.85):
-    parts.append(cylinder("ghiera del faro", (10.33, y, 2.62), 0.25, 0.12, "x", "cromo"))
-    parts.append(cylinder("faro", (10.4, y, 2.62), 0.2, 0.04, "x", "faro"))
-for y in (2.75, -2.75):
-    parts.append(box("fanale", -10.43, -10.36, y - 0.35, y + 0.35, 2.25, 2.55, "fanale", bevel=0.02))
-    parts.append(tube("cornice del fanale", [(-10.44, y - 0.37, 2.23), (-10.44, y + 0.37, 2.23), (-10.44, y + 0.37, 2.57), (-10.44, y - 0.37, 2.57), (-10.44, y - 0.37, 2.23)], 0.015, "cromo"))
+# portiere: giunture, maniglie, fascia cromata bassa, bordo dei passaruota
+for s in (1, -1):
+    side = lambda x, z: (x, s * (HW + 0.012 + 0.012 * math.sin(math.pi * (z - 0.9) / 2.5)), z)
+    for x in (3.55, 0.28, -2.95):
+        parti.seam(mk, [side(x, z) for z in (1.12, 1.6, 2.2, 2.7, 3.1, 3.36)])
+    parti.seam(mk, [side(3.55, 1.12), side(0.28, 1.12), side(-2.95, 1.12)])
+    for x in (0.75, -0.2):
+        parti.handle(mk, x, s * (HW + 0.09), 2.86, s)
+    parts.append(tube("fascia sottoporta", [(-4.9, s * (HW - 0.03), 0.98), (4.95, s * (HW - 0.03), 0.98)], 0.05, "cromo"))
+    for sx in (WB / 2, -WB / 2):
+        arc = [(sx + 1.46 * math.cos(math.radians(a)), s * (HW + 0.005), AXLE_Z + 1.46 * math.sin(math.radians(a))) for a in range(-8, 189, 7)]
+        parts.append(tube("bordo del passaruota", arc, 0.022, "cromo"))
+    parts.append(tube("antenna", [(-9.4, s * 2.9, 3.4), (-9.55, s * 2.9, 6.2)], 0.012, "cromo"))
+# cofano e baule: giunture, nervatura e fregio
+for s in (1, -1):
+    parti.seam(mk, [(4.45, s * 2.62, 3.47), (7.0, s * 2.62, 3.43), (9.4, s * 2.62, 3.375)])
+    parti.seam(mk, [(-6.35, s * 2.62, 3.525), (-9.75, s * 2.62, 3.52)])
+parti.seam(mk, [(4.45, -2.62, 3.47), (4.45, 0, 3.495), (4.45, 2.62, 3.47)])
+parti.seam(mk, [(-6.35, -2.62, 3.525), (-6.35, 0, 3.55), (-6.35, 2.62, 3.525)])
+parts.append(tube("nervatura del cofano", [(4.5, 0, 3.495), (7.0, 0, 3.46), (9.6, 0, 3.4)], 0.028, "cromo"))
+parts.append(box("fregio del cofano", 9.45, 9.75, -0.03, 0.03, 3.4, 3.62, "cromo", bevel=0.015))
 
 # maniglie e predellini posteriori per gli agenti
 for y in (2.4, -2.4):
     parts.append(tube("maniglia del baule", [(-9.7, y, 3.5), (-9.7, y, 3.85), (-8.7, y, 3.85), (-8.7, y, 3.5)], 0.035, "cromo"))
     parts.append(box("predellino", -11.0, -10.55, y - 0.45, y + 0.45, 1.1, 1.18, "cromo", bevel=0.02))
 
-# ruote: pneumatico, coppa
+# ruote con fascia bianca e coppe nervate
 for sx in (WB / 2, -WB / 2):
     for s in (1, -1):
-        bm = bmesh.new()
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=48, radius1=WHEEL_R, radius2=WHEEL_R, depth=0.62)
-        bmesh.ops.bevel(bm, geom=[e for e in bm.edges if abs(e.verts[0].co.z) > 0.3 and abs(e.verts[1].co.z) > 0.3], offset=0.12, segments=4, affect="EDGES")
-        from mathutils import Euler
-
-        bmesh.ops.transform(bm, matrix=Euler((math.pi / 2, 0, 0)).to_matrix().to_4x4(), verts=bm.verts)
-        bmesh.ops.translate(bm, vec=Vector((sx, s * TRACK_HALF, AXLE_Z)), verts=bm.verts)
-        tire = mesh_obj("pneumatico", bm)
-        assign(tire, "gomma")
-        smooth(tire, 50)
-        parts.append(tire)
-        parts.append(cylinder("coppa", (sx, s * (TRACK_HALF + 0.3), AXLE_Z), 0.68, 0.06, "y", "cromo", segs=40))
-        parts.append(cylinder("mozzo", (sx, s * (TRACK_HALF + 0.34), AXLE_Z), 0.22, 0.06, "y", "cromo", segs=24))
+        parti.car_wheel(mk, sx, s * TRACK_HALF, AXLE_Z, WHEEL_R, 0.66)
 
 # ------------------------------------------------------------------ esportazione
 
-sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from esporta import export_scene  # noqa: E402
 
 export_scene(OUT, MATS, {"frame": "x avanti dal centro dell'auto, y in alto dal piano stradale, z verso sinistra", "source": "app/blender/ss100x.py"})

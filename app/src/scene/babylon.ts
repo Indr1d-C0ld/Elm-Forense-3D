@@ -14,6 +14,7 @@ export { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 export { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 export { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 export { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+export { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 export { Texture } from "@babylonjs/core/Materials/Textures/texture";
 export { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 export { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";

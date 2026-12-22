@@ -1,7 +1,6 @@
 /**
- * Persone costruite in Blender (app/blender/persone.py): figure in piedi per pubblico e agenti, e le parti che
- * vestono gli occupanti senza toccare i volumi del calcolo (teste, polpacci con scarpe, mani).
- * Ogni asset è diviso per materiale (abiti, pelle, capelli, scarpe, cappello, camicia): la scena sceglie i colori.
+ * Veicoli e arredi costruiti in Blender (app/blender/veicoli.py, arredi.py): ogni asset è diviso per materiale e la
+ * scena ne sceglie i colori e ne ripete le istanze. Le persone stanno in humans.ts.
  */
 import { Color3, Matrix, Mesh, PBRMaterial, Quaternion, TransformNode, Vector3, VertexData, type CascadedShadowGenerator, type Scene } from "./babylon";
 import { chunkData, fetchModel, type MatDef } from "./carmodel";
@@ -49,6 +48,10 @@ function matFor(scene: Scene, cache: Map<string, PBRMaterial>, key: string, colo
     m.clearCoat.isEnabled = true;
     m.clearCoat.intensity = def.clearcoat;
     m.clearCoat.roughness = 0.05;
+  }
+  if (def?.alpha) {
+    m.alpha = def.alpha;
+    m.backFaceCulling = false;
   }
   if (def?.emissive) m.emissiveColor = new Color3(...def.emissive);
   cache.set(key, m);

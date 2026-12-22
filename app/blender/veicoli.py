@@ -1,49 +1,44 @@
 """
-Auto di scorta, moto della polizia e alberi per Elm Forense 3D, costruiti da zero in Blender.
+Auto di scorta e moto della polizia per Elm Forense 3D, costruiti da zero in Blender.
 
 Uso (headless):  blender -b -P app/blender/veicoli.py -- app/public/models/veicoli
 
 - «scorta»: decappottabile del 1956 dei Servizi Segreti con pedane laterali per gli agenti in piedi (proporzioni
   generiche: ~20 ft, passo ~12,4 ft, pinne posteriori, paraurti a proiettile). Origine al centro, z dal piano stradale,
   x avanti, y a sinistra. Nessun rilievo del veicolo reale.
-- «moto»: motocicletta della polizia con agente in sella e casco bianco (proporzioni generiche), ruote a ±2,6 ft.
-- «albero A», «albero B»: alberi a chioma larga alti 30 ft, base del tronco nell'origine; la scena li scala.
+- «moto»: motocicletta della polizia (proporzioni generiche), ruote a ±2,6 ft; l'agente in sella viene da umani.py.
 """
 import math
 import os
-import random
 import sys
 
 import bmesh
 import bpy
-from mathutils import Euler, Vector, noise
+from mathutils import Euler, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import parti  # noqa: E402
 from esporta import export_scene  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "veicoli"
 
 MATS = {
-    "vernice nera": {"color": (0.012, 0.013, 0.016), "rough": 0.22, "metal": 0.5, "clearcoat": 1.0},
+    "vernice nera": {"color": (0.008, 0.009, 0.011), "rough": 0.3, "metal": 0.2, "clearcoat": 1.0},
     "cromo": {"color": (0.86, 0.87, 0.9), "rough": 0.12, "metal": 1.0},
     "gomma": {"color": (0.02, 0.02, 0.02), "rough": 0.9, "metal": 0.0},
     "interni": {"color": (0.08, 0.07, 0.07), "rough": 0.7, "metal": 0.0},
-    "vetro": {"color": (0.55, 0.62, 0.66), "rough": 0.05, "metal": 0.0},
+    "vetro": {"color": (0.6, 0.68, 0.72), "rough": 0.03, "metal": 0.1, "alpha": 0.2},
+    "fascia bianca": {"color": (0.78, 0.77, 0.73), "rough": 0.8, "metal": 0.0},
+    "nero": {"color": (0.015, 0.015, 0.018), "rough": 0.6, "metal": 0.2},
+    "pelle chiara": {"color": (0.32, 0.27, 0.22), "rough": 0.55, "metal": 0.0},
     "faro": {"color": (0.95, 0.94, 0.88), "rough": 0.1, "metal": 0.0, "emissive": (0.9, 0.88, 0.8)},
     "fanale": {"color": (0.6, 0.04, 0.03), "rough": 0.2, "metal": 0.0, "emissive": (0.25, 0.01, 0.0)},
     "bianco moto": {"color": (0.86, 0.85, 0.82), "rough": 0.3, "metal": 0.1, "clearcoat": 0.6},
     "metallo scuro": {"color": (0.06, 0.06, 0.065), "rough": 0.35, "metal": 0.8},
-    "divisa": {"color": (0.08, 0.1, 0.16), "rough": 0.85, "metal": 0.0},
-    "pelle": {"color": (0.72, 0.52, 0.4), "rough": 0.6, "metal": 0.0},
-    "corteccia": {"color": (0.17, 0.13, 0.1), "rough": 0.95, "metal": 0.0},
-    "foglie A": {"color": (0.13, 0.2, 0.08), "rough": 0.9, "metal": 0.0},
-    "foglie B": {"color": (0.17, 0.24, 0.09), "rough": 0.9, "metal": 0.0},
-    "foglie C": {"color": (0.24, 0.24, 0.1), "rough": 0.9, "metal": 0.0},
 }
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 coll = bpy.context.scene.collection
-random.seed(1963)
 
 
 def mat(name):
@@ -158,15 +153,8 @@ def skin(name, asset, nodes, edges, material, subsurf=2):
     return smooth(o, 60)
 
 
-def wheel(asset, x, y, r, width, hub_mat="cromo"):
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=40, radius1=r, radius2=r, depth=width)
-    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if abs(e.verts[0].co.z) > width * 0.4 and abs(e.verts[1].co.z) > width * 0.4], offset=width * 0.2, segments=4, affect="EDGES")
-    bmesh.ops.transform(bm, matrix=Euler((math.pi / 2, 0, 0)).to_matrix().to_4x4(), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=Vector((x, y, r)), verts=bm.verts)
-    smooth(mesh_obj("pneumatico", bm, asset, "gomma"), 50)
-    side = 1 if y >= 0 else -1
-    cylinder("coppa", asset, (x, y + side * width * 0.5, r), r * 0.55, r * 0.5, 0.05, "y", hub_mat, segs=32)
+def maker(asset):
+    return lambda name, bm, material: smooth(mesh_obj(name, bm, asset, material), 45)
 
 
 # ------------------------------------------------------------------ auto di scorta
@@ -227,16 +215,25 @@ def escort():
     wbm.faces.new(v)
     mesh_obj("parabrezza", wbm, A, "vetro")
     # sedili
+    mk = maker(A)
     for xb, xc0, xc1 in ((0.2, 0.55, 2.5), (-4.6, -4.25, -2.3)):
-        box("seduta", A, xc0, xc1, -2.9, 2.9, 1.55, 2.35, "interni", bevel=0.12)
-        box("schienale", A, xb - 0.15, xb + 0.35, -2.9, 2.9, 1.55, 3.6, "interni", bevel=0.12)
+        parti.bench_seat(mk, xb - 0.15, xb + 0.35, xc0, xc1, 1.55, 2.35, 3.6, 2.9, "pelle chiara", "interni")
+    # portiere, maniglie, cruscotto, volante
+    for s in (1, -1):
+        for x in (3.1, 0.05, -2.9):
+            parti.seam(mk, [(x, s * (HW + 0.025), z) for z in (1.35, 1.9, 2.4, 2.9, 3.3)])
+        for x in (0.55, -0.45):
+            parti.handle(mk, x, s * (HW + 0.09), 2.85, s)
+    box("cruscotto", A, 2.75, 3.4, -2.95, 2.95, 2.8, 3.4, "interni", bevel=0.1)
+    ring = [(2.35 + 0.3 * math.cos(a), 1.4 + 0.6 * math.sin(a), 3.3 + 0.52 * math.cos(a)) for a in [2 * math.pi * k / 28 for k in range(29)]]
+    tube("volante", A, ring, 0.035, "interni")
+    tube("piantone", A, [(2.35, 1.4, 3.3), (3.1, 1.4, 2.9)], 0.05, "cromo")
     # paraurti con «proiettili», calandra, fari, fanali
     tube("paraurti", A, [(9.7, -3.2, 1.35), (10.2, -2.6, 1.35), (10.3, 0, 1.35), (10.2, 2.6, 1.35), (9.7, 3.2, 1.35)], 0.22, "cromo")
     for y in (1.4, -1.4):
         ellipsoid("proiettile del paraurti", A, (10.45, y, 1.75), (0.3, 0.2, 0.2), "cromo")
-    box("calandra", A, 9.95, 10.08, -2.2, 2.2, 1.7, 2.4, "metallo scuro")
-    for i in range(5):
-        tube("barra della calandra", A, [(10.1, -2.15, 1.78 + i * 0.14), (10.1, 2.15, 1.78 + i * 0.14)], 0.02, "cromo")
+    box("calandra", A, 9.95, 10.08, -2.2, 2.2, 1.7, 2.5, "metallo scuro")
+    parti.grille(mk, 10.12, -2.18, 2.18, 1.72, 2.48, 6, 24, 0.014)
     for y in (2.55, -2.55):
         cylinder("ghiera del faro", A, (9.92, y, 2.55), 0.3, 0.3, 0.15, "x", "cromo")
         cylinder("faro", A, (10.0, y, 2.55), 0.24, 0.24, 0.04, "x", "faro")
@@ -250,7 +247,7 @@ def escort():
         tube("modanatura", A, [(-9.8, s * (HW + 0.025), 2.35), (9.6, s * (HW + 0.025), 2.35)], 0.025, "cromo")
     for sx in (6.2, -6.2):
         for s in (1, -1):
-            wheel(A, sx, s * 2.62, 1.25, 0.65)
+            parti.car_wheel(mk, sx, s * 2.62, 1.25, 1.25, 0.66)
 
 
 # ------------------------------------------------------------------ moto della polizia
@@ -258,7 +255,7 @@ def escort():
 def motorcycle():
     A = "moto"
     for x in (2.6, -2.6):
-        wheel(A, x, 0, 1.05, 0.38, hub_mat="metallo scuro")
+        parti.spoke_wheel(maker(A), x, 1.05, 1.05, 0.4)
         # parafango bianco sopra la ruota
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, cap_ends=False, segments=32, radius1=1.22, radius2=1.22, depth=0.42)
@@ -288,70 +285,9 @@ def motorcycle():
     mesh_obj("parabrezza", wbm, A, "vetro")
     cylinder("faro", A, (2.35, 0, 2.95), 0.3, 0.3, 0.2, "x", "faro")
     tube("manubrio", A, [(1.6, -1.1, 3.35), (1.85, -0.5, 3.15), (1.85, 0.5, 3.15), (1.6, 1.1, 3.35)], 0.04, "cromo")
-    # agente in sella: busto, braccia al manubrio, gambe, capo e casco bianco
-    nodes = [(-0.55, 0, 2.75, 0.42, 0.5), (-0.45, 0, 3.55, 0.45, 0.55), (-0.35, 0, 4.25, 0.45, 0.6), (-0.3, 0.6, 4.45, 0.17, 0.17), (-0.3, -0.6, 4.45, 0.17, 0.17), (0.6, 0.85, 3.85, 0.14, 0.14), (0.6, -0.85, 3.85, 0.14, 0.14), (1.55, 1.05, 3.4, 0.11, 0.11), (1.55, -1.05, 3.4, 0.11, 0.11), (-0.3, 0, 4.65, 0.17, 0.17)]
-    edges = [(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 6), (5, 7), (6, 8), (2, 9)]
-    skin("agente", A, nodes, edges, "divisa")
-    legs = [(-0.5, 0.35, 2.7, 0.27, 0.27), (0.7, 0.55, 2.55, 0.22, 0.22), (1.0, 0.65, 1.3, 0.17, 0.17), (-0.5, -0.35, 2.7, 0.27, 0.27), (0.7, -0.55, 2.55, 0.22, 0.22), (1.0, -0.65, 1.3, 0.17, 0.17)]
-    skin("gambe", A, legs, [(0, 1), (1, 2), (3, 4), (4, 5)], "divisa")
-    for s in (1, -1):
-        box("stivale", A, 0.85, 1.45, s * 0.65 - 0.13, s * 0.65 + 0.13, 1.0, 1.3, "metallo scuro", bevel=0.06)
-    ellipsoid("capo", A, (-0.25, 0, 5.0), (0.28, 0.25, 0.32), "pelle")
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=0.36)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.02], context="VERTS")
-    bmesh.ops.translate(bm, vec=Vector((-0.28, 0, 5.08)), verts=bm.verts)
-    h = mesh_obj("casco", bm, A, "bianco moto")
-    h.modifiers.new("spessore", "SOLIDIFY").thickness = 0.03
-    apply_mods(h)
-    smooth(h, 60)
-    cylinder("visiera", A, (0.03, 0, 5.08), 0.2, 0.2, 0.03, "z", "metallo scuro", segs=16)
-
-
-# ------------------------------------------------------------------ alberi
-
-def tree(asset, seed, spread):
-    rnd = random.Random(seed)
-    H = 30.0
-    nodes = [(0, 0, 0, 1.3, 1.3), (0, 0, H * 0.35, 0.95, 0.95)]
-    edges = [(0, 1)]
-    tips = []
-    for i in range(6):
-        a = i / 6 * 2 * math.pi + rnd.random() * 0.6
-        r1 = spread * (0.35 + 0.2 * rnd.random())
-        z1 = H * (0.5 + 0.1 * rnd.random())
-        mid = (math.cos(a) * r1 * 0.5, math.sin(a) * r1 * 0.5, H * 0.43)
-        end = (math.cos(a) * r1, math.sin(a) * r1, z1)
-        nodes.append((*mid, 0.55, 0.55))
-        edges.append((1, len(nodes) - 1))
-        nodes.append((*end, 0.28, 0.28))
-        edges.append((len(nodes) - 2, len(nodes) - 1))
-        tips.append(end)
-    skin(f"{asset}:tronco", asset, nodes, edges, "corteccia", subsurf=1)
-    # chioma: grappoli di foglie a superficie mossa attorno alle punte dei rami e sopra
-    centers = []
-    for e in tips:
-        for _ in range(4):
-            centers.append((e[0] + rnd.uniform(-4, 4), e[1] + rnd.uniform(-4, 4), e[2] + rnd.uniform(0, 5)))
-    for _ in range(10):
-        a = rnd.random() * 2 * math.pi
-        r = spread * 0.3 * rnd.random()
-        centers.append((math.cos(a) * r, math.sin(a) * r, H * 0.72 + rnd.uniform(-2, 3)))
-    for i, c in enumerate(centers):
-        bm = bmesh.new()
-        rad = rnd.uniform(3.2, 5.2)
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=rad)
-        for v in bm.verts:
-            n = noise.noise(Vector((v.co.x + c[0], v.co.y + c[1], v.co.z + c[2])) * 0.45)
-            v.co *= 1 + 0.28 * n + rnd.uniform(-0.06, 0.06)
-            v.co.z *= 0.78
-            v.co += Vector(c)
-        mesh_obj(f"{asset}:chioma", bm, asset, rnd.choice(["foglie A", "foglie B", "foglie A", "foglie C"]))
 
 
 escort()
 motorcycle()
-tree("albero A", 7, 15.0)
-tree("albero B", 23, 12.0)
 
 export_scene(OUT, MATS, {"source": "app/blender/veicoli.py", "frame": "x avanti, y su, z sinistra; origini nel commento dello script"})

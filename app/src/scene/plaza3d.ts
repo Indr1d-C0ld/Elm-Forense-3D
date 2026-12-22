@@ -24,6 +24,7 @@ import {
   Quaternion,
   Mesh,
   MeshBuilder,
+  RawTexture,
   PBRMaterial,
   ReflectionProbe,
   RenderTargetTexture,
@@ -41,7 +42,6 @@ import {
   type InstancedMesh,
   type LinesMesh,
 } from "./babylon";
-import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import { ENGINE_2004 } from "@/forense/engine2004";
 import {
   ANCHORS,
@@ -69,7 +69,8 @@ import { loadCarModel } from "./carmodel";
 import { eventPose, eventStation, routeAt } from "@/forense/route";
 import { EVENT_CAMERAS } from "@/forense/cameras";
 import { People, loadPeople } from "./people";
-import { headAxes as headAxesOf } from "@/forense/head";
+import { Humans, loadHumans } from "./humans";
+import type { Axes, Fit, V3 } from "./fit";
 import { buildCrowd, buildMotorcycle, buildOpenCar, buildRoadSign, buildTree, figureMesh, type PropCtx } from "./props";
 
 export type CameraMode =
@@ -136,19 +137,32 @@ interface SceneLabel {
   key?: string;
 }
 
-/** Colori di riconoscimento dei volumi (raggi X) e abiti indicativi degli occupanti (figure generiche). */
+/** Colori di riconoscimento dei volumi del calcolo. */
 const idColor = (occ: { highlight?: boolean; anchor: string }) => (occ.highlight ? "#e0b45a" : occ.anchor === "anteriore" ? "#9fb6d6" : "#cdbfa8");
-const OUTFIT: Record<string, { suit: string; legs?: string; skin: string; hair: string; woman?: boolean }> = {
-  "post-dx": { suit: "#2f3747", skin: "#e2bb9b", hair: "#5a3b24" },
-  "post-sx": { suit: "#d88aa5", skin: "#e8c4a6", hair: "#2a1c14", woman: true },
-  "strap-dx": { suit: "#5f5546", skin: "#dcb193", hair: "#8a7d70" },
-  "strap-sx": { suit: "#d4c07c", skin: "#e8c4a6", hair: "#6b4d32", woman: true },
-  autista: { suit: "#2a2d33", skin: "#d9ad8c", hair: "#2e2118" },
-  agente: { suit: "#2a2d33", skin: "#d9ad8c", hair: "#3a2a1c" },
-};
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
 import { CityMaterials, buildCity, buildUnderpass, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
+
+/** Guadagno della pellicola: con esposizione 1 il sole di mezzogiorno illumina l'asfalto come nelle foto a colori. */
+const GAIN = 1.2;
+
+/** Sfumatura verticale del cielo; un filo di rumore evita le bande. */
+function skyGradient(scene: Scene): RawTexture {
+  const stops: [number, number[]][] = [[0, [214, 224, 230]], [0.5, [214, 224, 230]], [0.54, [184, 207, 226]], [0.64, [126, 171, 215]], [0.8, [72, 126, 190]], [1, [44, 92, 160]]];
+  const [w, h] = [16, 512];
+  const d = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const v = y / (h - 1);
+    const k = Math.max(1, stops.findIndex((q) => q[0] >= v));
+    const [a, b] = [stops[k - 1]!, stops[k]!];
+    const t = (v - a[0]) / (b[0] - a[0] || 1);
+    for (let x = 0; x < w; x++)
+      for (let c = 0; c < 4; c++) d[(y * w + x) * 4 + c] = c === 3 ? 255 : a[1][c]! + (b[1][c]! - a[1][c]!) * t + (((x * 7 + y * 13 + c * 5) % 16) / 16 - 0.5);
+  }
+  const tex = RawTexture.CreateRGBATexture(d, w, h, scene, false, false, 2);
+  tex.wrapV = 0;
+  return tex;
+}
 
 export class PlazaScene {
   readonly engine: Engine;
@@ -159,7 +173,7 @@ export class PlazaScene {
   private sun: DirectionalLight;
   private hemi: HemisphericLight;
   private shadows: CascadedShadowGenerator;
-  private skyMat: SkyMaterial;
+  private skyMat: PBRMaterial;
   private dynamic: TransformNode;
   private car: TransformNode;
   /** sistema dell'auto: i figli stanno nelle coordinate dell'auto (body.ts), il nodo li posa sulla curva di Elm */
@@ -257,17 +271,17 @@ export class PlazaScene {
     this.shadows.usePercentageCloserFiltering = true;
     this.shadows.bias = 0.002;
 
-    this.skyMat = new SkyMaterial("cielo", scene);
+    // Volta celeste: sereno di fine novembre, dal blu dello zenit alla foschia chiara dell'orizzonte.
+    this.skyMat = new PBRMaterial("cielo", scene);
+    this.skyMat.unlit = true;
     this.skyMat.backFaceCulling = false;
-    this.skyMat.useSunPosition = true;
-    this.skyMat.turbidity = 4;
-    this.skyMat.rayleigh = 1.6;
-    this.skyMat.luminance = 1;
-    this.skyMat.mieCoefficient = 0.004;
-    const sky = MeshBuilder.CreateBox("volta", { size: 9000 }, scene);
+    this.skyMat.albedoTexture = skyGradient(scene);
+    const sky = MeshBuilder.CreateSphere("volta", { diameter: 9000, segments: 24 }, scene);
     sky.material = this.skyMat;
     sky.infiniteDistance = true;
     sky.isPickable = false;
+    // la nebbia di profondità non deve coprire il cielo
+    sky.applyFog = false;
     this.sky = sky;
 
     this.pipeline = new DefaultRenderingPipeline("lente", true, scene, [this.free, this.orbit]);
@@ -283,9 +297,14 @@ export class PlazaScene {
     this.pipeline.depthOfFieldBlurLevel = DepthOfFieldEffectBlurLevel.Medium;
 
     // Luce ambientale dal cielo: una sonda cubica rende la volta e illumina i materiali PBR.
-    this.probe = new ReflectionProbe("sonda cielo", 128, scene);
+    this.probe = new ReflectionProbe("sonda cielo", 128, scene, true, true, true);
     this.probe.renderList!.push(sky);
     this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+    // Nei riflessi serve anche il suolo, con una fascia scura all'orizzonte: senza, il cromo sembra vernice grigia.
+    const below = [this.probeBand("suolo riflesso", 0, -40, 900, "#6f6a58"), this.probeBand("orizzonte riflesso", 46, -2, 900, "#3b4336")];
+    for (const m of below) this.probe.renderList!.push(m);
+    this.probe.cubeTexture.onBeforeBindObservable.add(() => below.forEach((m) => m.setEnabled(true)));
+    this.probe.cubeTexture.onAfterUnbindObservable.add(() => below.forEach((m) => m.setEnabled(false)));
     scene.environmentTexture = this.probe.cubeTexture;
     scene.environmentIntensity = 0.9;
     // Occlusione ambientale in spazio schermo.
@@ -388,15 +407,16 @@ export class PlazaScene {
         })
         .then((r) => {
           n++;
-          if (!this.disposed) this.onProgress?.(0.1 + 0.15 * n, `Caricato: ${what}`);
+          if (!this.disposed) this.onProgress?.(0.1 + 0.13 * n, `Caricato: ${what}`);
           return r;
         });
     this.onProgress?.(0.1, "Scarico i modelli");
-    const [car, people, vehicles, kit] = await Promise.all([
+    const [car, people, vehicles, kit, trees] = await Promise.all([
       step("auto presidenziale", loadCarModel(this.scene, this.car, `${base}ss100x`)),
-      step("persone", loadPeople(`${base}persone`)),
-      step("veicoli e alberi", loadPeople(`${base}veicoli`)),
+      step("persone", loadHumans(`${base}umani`)),
+      step("veicoli", loadPeople(`${base}veicoli`)),
       step("dettagli degli edifici", loadPeople(`${base}arredi`)),
+      step("alberi", loadHumans(`${base}alberi`)),
     ]);
     if (this.disposed) return;
     if (car) {
@@ -407,7 +427,7 @@ export class PlazaScene {
       this.dropProcedural(this.carBody);
     }
     if (people) {
-      this.people = new People(this.scene, this.shadows, people);
+      this.people = new Humans(this.scene, this.shadows, people);
       this.dressPeople();
       this.xrayApplied = null;
     }
@@ -416,6 +436,7 @@ export class PlazaScene {
       this.dressVehicles();
     }
     if (kit) this.kit = new People(this.scene, this.shadows, kit);
+    if (trees) this.trees = new Humans(this.scene, this.shadows, trees);
     this.loaded = true;
     this.onProgress?.(0.8, "Monto la piazza");
     // un giro di pagina, così l'avanzamento si vede prima del lavoro pesante
@@ -605,7 +626,7 @@ export class PlazaScene {
     this.pipeline.depthOfFieldEnabled = L.dof;
     this.pipeline.depthOfField.fStop = L.fStop;
     this.pipeline.depthOfField.focalLength = L.focalMm;
-    this.pipeline.imageProcessing.exposure = L.exposure;
+    this.pipeline.imageProcessing.exposure = L.exposure * GAIN;
     this.pipeline.grainEnabled = L.film1963;
     this.pipeline.grain.intensity = 14;
     this.pipeline.grain.animated = true;
@@ -742,6 +763,19 @@ export class PlazaScene {
     }
   }
 
+  /** Fascia vista solo dalla sonda dei riflessi: un cilindro aperto (orizzonte) o un disco (suolo). */
+  private probeBand(name: string, height: number, y: number, radius: number, color: string): Mesh {
+    const m = MeshBuilder.CreateCylinder(name, { height: height || 1, diameter: radius * 2, tessellation: 24, cap: height ? Mesh.NO_CAP : Mesh.CAP_ALL, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
+    m.position.y = y;
+    const mat = new PBRMaterial(name, this.scene);
+    mat.unlit = true;
+    mat.albedoColor = Color3.FromHexString(color).toLinearSpace();
+    m.material = mat;
+    m.isPickable = false;
+    m.setEnabled(false);
+    return m;
+  }
+
   // -------------------------------------------------------------- sole
 
   private placeSun(st: SceneState) {
@@ -749,10 +783,10 @@ export class PlazaScene {
     const toSun = new Vector3(s.s, s.z, -s.y).normalize();
     this.sun.direction = toSun.scale(-1);
     this.sun.position = toSun.scale(800).add(new Vector3(150, 0, -20));
-    this.skyMat.sunPosition = toSun.scale(100);
     const day = Math.max(0, Math.sin((s.elevationDeg * Math.PI) / 180));
     this.sun.intensity = 3.4 * Math.min(1, day * 2.2);
     this.hemi.intensity = 0.15 + 0.3 * Math.min(1, day * 2);
+    this.skyMat.albedoColor = new Color3(1, 1, 1).scale(0.06 + 0.94 * Math.min(1, day * 2.2));
     this.probe?.cubeTexture.resetRefreshCounter();
   }
 
@@ -764,15 +798,17 @@ export class PlazaScene {
 
   private matCache = new Map<string, PBRMaterial>();
   private cityMats: CityMaterials | null = null;
-  /** persone da Blender (public/models/persone): null finché non sono caricate */
-  private people: People | null = null;
+  /** persone (public/models/umani): null finché non sono caricate */
+  private people: Humans | null = null;
   /** auto di scorta, moto e alberi da Blender (public/models/veicoli) */
   private vehicles: People | null = null;
+  /** alberi con fogliame (public/models/alberi) */
+  private trees: Humans | null = null;
   /** dettagli di facciata, scala antincendio e lampioni da Blender (public/models/arredi) */
   private kit: People | null = null;
   private followBody: TransformNode | null = null;
   private agentNodes: AbstractMesh[] = [];
-  private dress = new Map<string, { head: TransformNode; legs: TransformNode[]; hands: TransformNode[] }>();
+  private dress = new Map<string, { mesh: Mesh; key: string }>();
 
   private mat(name: string, color: string, rough = 0.9, metal = 0): PBRMaterial {
     const key = `${name}|${color}|${rough}|${metal}`;
@@ -837,7 +873,7 @@ export class PlazaScene {
   // -------------------------------------------------------------- statico
 
   private clearStatic() {
-    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? []), ...(this.vehicles?.materials() ?? []), ...(this.kit?.materials() ?? [])]);
+    const cached = new Set<unknown>([...this.matCache.values(), ...(this.cityMats?.all() ?? []), ...(this.people?.materials() ?? []), ...(this.vehicles?.materials() ?? []), ...(this.kit?.materials() ?? []), ...(this.trees?.materials() ?? [])]);
     const mats = new Set<NonNullable<AbstractMesh["material"]>>();
     for (const child of this.static_.getChildMeshes()) {
       this.shadows.removeShadowCaster(child);
@@ -1024,9 +1060,12 @@ export class PlazaScene {
     const tS = crown.center.s + 3;
     const tY = STREET_HALF + 9;
     const tZ = terrainZ(tS, tY, over);
-    const trunk = MeshBuilder.CreateCylinder("tronco", { diameterTop: 1.2, diameterBottom: 2.4, height: crown.center.z - tZ }, scene);
-    trunk.position = W({ s: tS, y: tY, z: (crown.center.z + tZ) / 2 });
-    trunk.rotation.x = Math.atan2(tY - crown.center.y, crown.center.z - tZ) * -1;
+    const cc = crown.center;
+    const trunk = MeshBuilder.CreateTube(
+      "tronco",
+      { path: [W({ s: tS, y: tY, z: tZ - 0.5 }), W({ s: tS, y: tY, z: tZ + 1 }), W({ s: tS - 0.6, y: (tY * 2 + cc.y) / 3, z: tZ + (cc.z - tZ) * 0.55 }), W({ s: cc.s, y: cc.y, z: cc.z + 2 })], radiusFunction: (i) => [1.7, 1.15, 0.85, 0.35][i]!, tessellation: 12 },
+      scene,
+    );
     trunk.material = trunkMat;
     this.add(trunk, { collide: true });
     const leafMat = this.mat("fogliame", "#3f5a2a", 1);
@@ -1034,7 +1073,9 @@ export class PlazaScene {
     leafMat.albedoColor = Color3.White();
     let seed = 11;
     const r01 = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 26; i++) {
+    // chioma con fogliame: sta nella sfera di calcolo (alberi.py, «chioma»)
+    this.trees?.scatter("chioma", this.static_, [Matrix.Compose(new Vector3(crown.r, crown.r, crown.r), Quaternion.Identity(), W(crown.center))]);
+    for (let i = 0; i < (this.trees ? 0 : 26); i++) {
       const u = r01() * 2 - 1;
       const th = r01() * Math.PI * 2;
       const rr = crown.r * (0.45 + 0.4 * r01());
@@ -1098,16 +1139,16 @@ export class PlazaScene {
     for (let s0 = 10; s0 <= 330; s0 += 40) treeSpots.push([s0 + tr() * 14, -62 - tr() * 40]);
     for (let s0 = 30; s0 <= 300; s0 += 70) treeSpots.push([s0 + tr() * 20, -40 - tr() * 6]);
     treeSpots.push([70, 95], [88, 120], [-10, 135]);
-    const forest: Record<string, Matrix[]> = { "albero A": [], "albero B": [] };
+    const forest: Record<string, Matrix[]> = { "quercia A": [], "quercia B": [], "quercia C": [] };
     treeSpots.filter(([ss, yy]) => !city.inside(ss, yy)).forEach(([ss, yy], i) => {
       const at = W({ s: ss, y: yy, z: terrainZ(ss, yy, over) });
       const h = 26 + tr() * 12;
-      if (this.vehicles) {
+      if (this.trees) {
         const k = h / 30;
-        forest[i % 2 ? "albero B" : "albero A"]!.push(Matrix.Compose(new Vector3(k, k, k), Quaternion.RotationAxis(Vector3.Up(), tr() * Math.PI * 2), at));
+        forest[["quercia A", "quercia B", "quercia C"][i % 3]!]!.push(Matrix.Compose(new Vector3(k, k, k), Quaternion.RotationAxis(Vector3.Up(), tr() * Math.PI * 2), at));
       } else buildTree(this.ctx, this.static_, at, h, 31 + i * 7);
     });
-    if (this.vehicles) for (const [kind, ms] of Object.entries(forest)) this.vehicles.thin(kind, this.static_, ms);
+    if (this.trees) for (const [kind, ms] of Object.entries(forest)) this.trees.scatter(kind, this.static_, ms);
 
     // Pubblico lungo i marciapiedi (posizioni schematiche, nessuna figura nominata).
     const crowd: { p: Vector3; face: Vector3 }[] = [];
@@ -1152,18 +1193,18 @@ export class PlazaScene {
       this.addLabel(c.label.replace(/ \(.*\)$/, ""), () => W(at).add(new Vector3(0, 2.2, 0)), "mute");
       if (!this.people || c.id === "dorman") continue;
       const woman = c.id === "moorman" || c.id === "muchmore" || c.id === "towner";
-      const posed = `${woman ? "fotografa" : "fotografo"} ${c.kind === "filmato" ? "cinepresa" : "macchina"}`;
-      const asset = this.people.assets.parts.has(posed) ? posed : woman ? "in piedi donna" : "in piedi uomo";
-      const node = this.people.instance(asset, this.static_, { abiti: woman ? "#7b4f63" : "#4a4f58", pelle: "#e0b799", capelli: "#4a3423" }, `fotografo ${c.id}`);
-      const eyeH = 5.3;
-      const g = at.z - (c.id === "bronson" ? 8.5 : eyeH);
+      const asset = `${woman ? "fotografa" : "fotografo"}-${c.kind === "filmato" ? "cinepresa" : "macchina"}`;
+      const node = this.people.instance(asset, this.static_, `fotografo ${c.id}`);
+      const eyes = this.people.assets.figures.get(asset)?.punti.occhi ?? [0.4, 5.3, 0];
+      const small = c.id === "towner" ? 0.9 : 1;
+      const g = at.z - (c.id === "bronson" ? 8.5 : eyes[1] * small);
       const target = eventPose(c.syncs[0]!.frame, env, over).world;
       const yaw = Math.atan2(target.y - at.y, target.s - at.s);
-      // l'obiettivo dell'apparecchio cade sul punto della camera: la figura arretra di ~1 ft
-      const back = asset.startsWith("fotograf") ? 1.0 : 0.8;
+      // gli occhi stanno ~0,7 ft dietro il punto della camera: la vista parte dall'obiettivo, non dalla testa
+      const back = eyes[0] * small + 0.72;
       node.position = W({ s: at.s - Math.cos(yaw) * back, y: at.y - Math.sin(yaw) * back, z: g });
       node.rotation.y = yaw;
-      node.scaling.setAll(c.id === "towner" ? 0.85 : 1);
+      node.scaling.setAll(small);
       if (c.id === "bronson") {
         const ped = MeshBuilder.CreateBox("piedistallo di Bronson", { width: 3, depth: 3, height: 3.2 }, scene);
         ped.position = W({ s: at.s, y: at.y, z: g - 1.6 });
@@ -1263,7 +1304,7 @@ export class PlazaScene {
     const groups = new Map<string, Mesh[]>();
     for (const m of this.static_.getChildMeshes() as Mesh[]) {
       m.computeWorldMatrix(true);
-      if (m === this.crownCalc || m.thinInstanceCount || !m.material || !m.getTotalVertices()) continue;
+      if (m === this.crownCalc || m.getClassName() === "InstancedMesh" || m.thinInstanceCount || !m.material || !m.getTotalVertices()) continue;
       const kinds = (m.getVerticesDataKinds() ?? []).slice().sort().join(",");
       const key = [m.material.uniqueId, casters.has(m), m.receiveShadows, m.checkCollisions, m.isPickable, kinds, named.has(m.name) ? m.name : ""].join("|");
       const g = groups.get(key);
@@ -1414,20 +1455,19 @@ export class PlazaScene {
     }
     if (this.xrayApplied !== st.xray) {
       this.xrayApplied = st.xray;
-      // Con le persone caricate i volumi del calcolo vestono gli abiti; ai raggi X tornano trasparenti con i colori
-      // di riconoscimento, la testa modellata sparisce e resta la sfera del calcolo.
+      // Con le persone caricate i volumi del calcolo non si vedono; con i corpi trasparenti tornano loro, coi colori di
+      // riconoscimento, e le persone spariscono.
       const dressed = !!this.people && !st.xray;
       this.bodyMats.forEach((m, i) => {
         m.alpha = st.xray ? 0.28 : 1;
         m.transparencyMode = st.xray ? PBRMaterial.MATERIAL_ALPHABLEND : PBRMaterial.MATERIAL_OPAQUE;
-        const occ = OCCUPANTS[i]!;
-        m.albedoColor = Color3.FromHexString(dressed ? OUTFIT[occ.id]!.suit : idColor(occ)).toLinearSpace();
+        m.albedoColor = Color3.FromHexString(idColor(OCCUPANTS[i]!)).toLinearSpace();
       });
       for (const b of this.bodyMeshes) {
-        const head = b.meshes[0];
-        head?.setEnabled(!dressed);
+        const human = this.dress.has(b.occ.id);
+        for (const x of b.meshes) x.setEnabled(!(dressed && human));
       }
-      for (const d of this.dress.values()) for (const n of [d.head, ...d.legs, ...d.hands]) n.setEnabled(dressed || n !== d.head);
+      for (const d of this.dress.values()) d.mesh.setEnabled(dressed);
       if (this.headMarks) this.headMarks.nose.isVisible = !dressed;
     }
   }
@@ -1546,71 +1586,68 @@ export class PlazaScene {
       for (const m of b.getChildMeshes()) this.shadows.removeShadowCaster(m);
       for (const c of b.getChildren()) c.dispose(false, false);
       V.instance("moto", b, {}, "moto della scorta", true);
+      // l'agente in sella: le anche della figura sulla sella (veicoli.py)
+      this.people?.instance("poliziotto-moto", b, "agente in moto").position.set(-0.55, 2.72, 0);
     }
   }
 
-  /** Teste, polpacci con scarpe e mani sugli occupanti; agenti in piedi sull'auto di scorta. */
+  /** Persone sull'auto presidenziale, sulle pedane della scorta e sulle moto. */
   private dressPeople() {
     const P = this.people;
     if (!P) return;
     for (const occ of OCCUPANTS) {
-      const o = OUTFIT[occ.id]!;
-      const head = P.instance(o.woman ? "capo donna" : "capo uomo", this.carFrame, { pelle: o.skin, capelli: o.hair }, `${occ.label} · testa`, true);
-      const legs = [0, 1].map((i) => P.instance("gamba seduta", this.carFrame, { abiti: o.legs ?? o.suit, pelle: o.skin }, `${occ.label} · gamba ${i}`, true));
-      const hands = [0, 1].map((i) => P.instance("mano", this.carFrame, { pelle: o.skin }, `${occ.label} · mano ${i}`, true));
-      this.dress.set(occ.id, { head, legs, hands });
+      const mesh = P.occupant(occ.id, this.carFrame, `${occ.label} · persona`);
+      if (mesh) this.dress.set(occ.id, { mesh, key: "" });
     }
     for (const a of this.agentNodes) {
       const at = a.position.clone();
       this.shadows.removeShadowCaster(a);
       a.dispose();
-      const n = P.instance("agente in piedi", this.followCar, { abiti: "#2f3238", pelle: "#d9ad8c", capelli: "#2e2118" }, "agente in piedi", true);
-      n.position = at;
+      // chi sta sul lato destro dell'auto (z negativa) la tiene con la mano sinistra
+      P.instance(at.z < 0 ? "agente-pedana-dx" : "agente-pedana-sx", this.followCar, "agente in piedi").position = at;
     }
     this.agentNodes = [];
   }
 
+  /** Adatta la persona ai volumi del calcolo; si rifà solo quando la postura cambia, non a ogni fotogramma. */
   private placeDress(occ: (typeof OCCUPANTS)[number], parts: ReturnType<typeof partsOf>, st: SceneState) {
     const d = this.dress.get(occ.id);
     if (!d) return;
     const env = st.env;
-    const wd = (v: Vec) => new Vector3(v.s, v.z, -v.y);
-    const capo = parts.find((p) => p.part === "capo")?.shape;
-    if (capo?.kind === "sfera") {
-      let F: Vec = { s: 1, y: 0, z: 0 };
-      let U: Vec = { s: 0, y: 0, z: 1 };
-      let Rt: Vec = { s: 0, y: 1, z: 0 };
-      if (occ.anchor === "dorso") {
-        const tp = st.terminal;
-        ({ F, U, Rt } = headAxesOf({ yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg }));
-      } else if (occ.anchor === "anteriore") {
-        const yaw = ((env.connallyYawDeg ?? 0) * Math.PI) / 180;
-        F = { s: Math.cos(yaw), y: Math.sin(yaw), z: 0 };
-        Rt = { s: -Math.sin(yaw), y: Math.cos(yaw), z: 0 };
-      }
-      d.head.position = W(capo.c);
-      d.head.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(wd(F), wd(U), wd({ s: -Rt.s, y: -Rt.y, z: -Rt.z }));
-      d.head.scaling.setAll(capo.r / 0.31);
+    const shape = (name: string) => parts.find((p) => p.part === name)?.shape;
+    const [capo, td, ts] = [shape("capo"), shape("coscia destra"), shape("coscia sinistra")];
+    if (capo?.kind !== "sfera" || td?.kind !== "capsula" || ts?.kind !== "capsula") return;
+    const hip = W(td.a).add(W(ts.a)).scale(0.5);
+    // i volumi del calcolo siedono molto bassi: le anche della figura affondano un poco nella seduta, così il busto non si schiaccia
+    hip.y -= 0.1;
+    d.mesh.position = hip;
+    const wd = (v: Vec): V3 => [v.s, v.z, -v.y];
+    const axes = (F: Vec, U: Vec, R: Vec): Axes => [wd(F), wd(U), wd({ s: -R.s, y: -R.y, z: -R.z })];
+    const straight = axes({ s: 1, y: 0, z: 0 }, { s: 0, y: 0, z: 1 }, { s: 0, y: 1, z: 0 });
+    let torso = straight;
+    let skull = straight;
+    if (occ.anchor === "dorso") {
+      const tp = st.terminal;
+      const h = headAxes({ yawDeg: tp.headYawDeg, pitchDeg: tp.headPitchDeg, rollDeg: tp.headRollDeg });
+      skull = axes(h.F, h.U, h.Rt);
+    } else if (occ.anchor === "anteriore") {
+      const yaw = ((env.connallyYawDeg ?? 0) * Math.PI) / 180;
+      torso = axes({ s: Math.cos(yaw), y: Math.sin(yaw), z: 0 }, { s: 0, y: 0, z: 1 }, { s: -Math.sin(yaw), y: Math.cos(yaw), z: 0 });
+      skull = torso;
     }
-    const thighs = parts.filter((p) => p.part.startsWith("coscia"));
-    thighs.forEach((t, i) => {
-      const leg = d.legs[i];
-      if (!leg || t.shape.kind !== "capsula") return;
-      const k = t.shape.b;
-      const dir = { s: t.shape.b.s - t.shape.a.s, y: t.shape.b.y - t.shape.a.y };
-      const floor = -k.s * ANCHORS.tanGrade + 1.62;
-      leg.position = W(k);
-      leg.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), Math.atan2(dir.y, dir.s));
-      leg.scaling = new Vector3(1, Math.max(0.45, Math.min(1.3, (k.z - floor) / 1.46)), 1);
-    });
-    const arms = parts.filter((p) => p.part.startsWith("braccio"));
-    arms.forEach((a, i) => {
-      const hand = d.hands[i];
-      if (!hand || a.shape.kind !== "capsula") return;
-      const dir = { s: a.shape.b.s - a.shape.a.s, y: a.shape.b.y - a.shape.a.y };
-      hand.position = W(a.shape.b);
-      hand.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), Math.atan2(dir.y, dir.s));
-    });
+    const knee = W(td.b).add(W(ts.b)).scale(0.5).subtract(hip);
+    const head = W(capo.c).subtract(hip);
+    const fit: Fit = {
+      head: [head.x, head.y, head.z],
+      torso,
+      skull,
+      floor: -((td.a.s + ts.a.s) / 2) * ANCHORS.tanGrade + 1.62 - hip.y,
+      legYaw: Math.atan2(knee.z, knee.x),
+    };
+    const key = JSON.stringify(fit, (_, v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v));
+    if (key === d.key) return;
+    d.key = key;
+    this.people!.fitOccupant(d.mesh, fit);
   }
 
   private defaultEnvForBuild() {

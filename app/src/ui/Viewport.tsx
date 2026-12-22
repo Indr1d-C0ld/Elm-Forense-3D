@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CameraMode, LensState, PlazaScene, Quality, SceneState } from "@/scene/plaza3d";
 import { EVENT_CAMERAS } from "@/forense/cameras";
+import { FilmPanel, FilmScreen, useFilm } from "@/ui/Film";
 
 const QUALITY_KEY = "elm-forense-qualita";
 
@@ -23,13 +24,19 @@ export function Viewport({
   activeShot,
   onPlace,
   onJump,
+  playing,
+  speed,
 }: {
   state: SceneState;
   initialMode?: CameraMode;
   activeShot?: string;
   onPlace?: (p: { s: number; y: number; z: number }) => void;
   onJump?: (frame: number) => void;
+  playing: boolean;
+  speed: number;
 }) {
+  const film = useFilm();
+  const showFilm = film.open && film.url !== null;
   const [camId, setCamId] = useState(EVENT_CAMERAS[0]!.id);
   const cam = EVENT_CAMERAS.find((c) => c.id === camId) ?? EVENT_CAMERAS[0]!;
   const lookFrom = (id: string) => {
@@ -112,6 +119,16 @@ export function Viewport({
   const patch = (p: Partial<LensState>) => setLens((l) => ({ ...l, ...p }));
   const hint = MODES.find((m) => m.id === mode)?.hint ?? "";
 
+  // senza file il pannello spiega da dove si comincia; col file aperto sta sotto le immagini, che restano in vista
+  const filmPanel = (
+    <FilmPanel
+      f={film}
+      frame={state.frame}
+      onJump={onJump}
+      onCamera={() => ("mode" in film.film.camera ? scene.current?.setMode(film.film.camera.mode) : lookFrom(film.film.camera.event))}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5">
@@ -125,7 +142,11 @@ export function Viewport({
             {m.label}
           </button>
         ))}
+        <button type="button" aria-expanded={film.open} className={`min-h-9 border px-2.5 text-sm ${film.open ? "border-brass text-brass" : "border-rule bg-sheet"}`} onClick={() => film.setOpen(!film.open)}>
+          Filmato originale
+        </button>
       </div>
+      {film.open && !film.url && filmPanel}
       {mode === "fotografo" && (
         <div className="border-rule bg-sheet flex flex-col gap-2 border p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -158,6 +179,7 @@ export function Viewport({
           </p>
         </div>
       )}
+      <div className={showFilm && film.layout === "accanto" ? "grid gap-2 lg:grid-cols-2" : "relative"}>
       <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
         <canvas ref={canvas} className="block h-full w-full outline-none" tabIndex={0} />
         <div ref={overlay} className="pointer-events-none absolute inset-0" />
@@ -182,6 +204,9 @@ export function Viewport({
           </div>
         )}
       </div>
+      {showFilm && <FilmScreen f={film} frame={state.frame} playing={playing} speed={speed} envFps={state.env.fps} />}
+      </div>
+      {showFilm && filmPanel}
       <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
           <span className="text-mute">Focale, equivalente 35 mm: {lens.focalMm} mm</span>

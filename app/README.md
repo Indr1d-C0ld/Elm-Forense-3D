@@ -88,30 +88,31 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 ## Resa grafica
 
 - **Luce**: sole calcolato per l'ora scelta, ombre a cascata, luce ambientale ricavata dal cielo (sonda cubica che illumina i materiali PBR), occlusione ambientale (SSAO2), tone mapping ACES.
-- **Auto presidenziale da Blender**: la carrozzeria della SS-100-X è costruita da zero con uno script Python per Blender (`blender/ss100x.py`, eseguito senza interfaccia: `blender -b -P app/blender/ss100x.py -- app/public/models/ss100x`). Usa le misure del registro (21 ft, passo 156 in, larghezza 80 in) e quelle del calcolo: linea di cintura 3,45 ft, pianale 1,6 ft, apertura dell'abitacolo da x −6,0 alla base del parabrezza, binari delle portiere a ±3,2 ft, sedile anteriore come in `carGlass`, schienale posteriore subito dietro il dorso del Presidente. Così quello che si vede coincide con i volumi del calcolo. Muso, calandra con barre orizzontali, fari doppi, paraurti, fanali, maniglie e predellini degli agenti sono una ricostruzione dalle proporzioni del modello 1961, non un rilievo. Lo script scrive un JSON (parti e materiali) e un binario (posizioni, normali, indici) in `public/models`, che la scena carica senza loader esterni (`scene/carmodel.ts`). Fino al 22 dicembre 2026 l'esportatore scriveva i triangoli con il verso opposto e i modelli mostravano le facce interne: corretto, con un test che lo controlla. Parabrezza, cornice cromata, specchietto, strapuntini e bandierine restano costruiti dalla scena. Finché il file non è arrivato, o se manca, resta l'auto procedurale.
+- **Auto presidenziale da Blender**: la carrozzeria della SS-100-X è costruita da zero con uno script Python per Blender (`blender/ss100x.py`, eseguito senza interfaccia: `blender -b -P app/blender/ss100x.py -- app/public/models/ss100x`). Usa le misure del registro (21 ft, passo 156 in, larghezza 80 in) e quelle del calcolo: linea di cintura 3,45 ft, pianale 1,6 ft, apertura dell'abitacolo da x −6,0 alla base del parabrezza, binari delle portiere a ±3,2 ft, sedile anteriore come in `carGlass`, schienale posteriore subito dietro il dorso del Presidente. Così quello che si vede coincide con i volumi del calcolo. Muso, calandra a griglia, fari doppi, paraurti, fanali, giunture e maniglie delle portiere, sedili trapuntati, ruote con fascia bianca e predellini degli agenti sono una ricostruzione dalle proporzioni del modello 1961, non un rilievo. Lo script scrive un JSON (parti e materiali) e un binario (posizioni, normali, indici) in `public/models`, che la scena carica senza loader esterni (`scene/carmodel.ts`). Fino al 22 dicembre 2026 l'esportatore scriveva i triangoli con il verso opposto e i modelli mostravano le facce interne: corretto, con un test che lo controlla. Parabrezza, cornice cromata, specchietto, strapuntini e bandierine restano costruiti dalla scena. Finché il file non è arrivato, o se manca, resta l'auto procedurale.
 
   ![La SS-100-X nella scena, Z200](docs/ss100x-scena.png)
 
-- **Persone da Blender**: `blender/persone.py` costruisce da zero figure generiche (nessuna persona reale è ritratta) da uno scheletro con il modificatore Skin più suddivisione. Ci sono tre figure in piedi (uomo, donna, uomo col cappello), due teste e le parti che vestono gli occupanti: polpacci con scarpe e mani. Abiti, pelle, capelli, scarpe e cappello sono parti separate, così la scena varia i colori per istanza.
-  - **Pubblico**: figure in piedi rivolte verso la carreggiata, con abiti, carnagione e capelli variati (istanze sottili, una mesh per variante e materiale).
-  - **Agenti** sulle pedane dell'auto di scorta: figure in piedi in abito scuro.
-  - **Occupanti**: i volumi del calcolo restano quelli e vestono gli abiti, con colori indicativi. La testa modellata prende il posto della sfera: è centrata sul capo del calcolo e orientata con la postura dei parametri terminali (Presidente) o con la rotazione del busto (Governatore). Polpacci e scarpe partono dal ginocchio di ogni coscia e scendono fino al pianale; le mani stanno in fondo alle braccia. Polpacci, scarpe e mani non entrano nel calcolo. Ai raggi X tornano i volumi trasparenti con i colori di riconoscimento e la sfera del capo.
+- **Persone da MakeHuman**: 23 figure generate senza interfaccia con Blender e l'estensione MPFB (`blender/umani.py`, descrizioni in `blender/umani_figure.py`): dieci per il pubblico (tre tinte d'abito ciascuna, statura e rotta variate), quattro fotografi, due agenti sulle pedane, il poliziotto in moto e i sei occupanti dell'auto. Corpi, pelli, capelli e abiti sono le risorse di sistema CC0 di MakeHuman; i volti sono generici, nessuna persona reale è ritratta. `blender/umani_atlante.py` riunisce le texture in un atlante per figura e scrive `public/models/umani.*`. Per rigenerare tutto: `bash app/blender/umani.sh <risorse MakeHuman> <cartella di lavoro>`.
+  - **Visi**: la testa si semplifica a parte e molto meno del vestito, risparmiando i lineamenti (circa 2.900 triangoli anche nel pubblico): con una sola riduzione per tutto il corpo occhi e bocca si spostavano e i volti venivano storti.
+  - **Occupanti**: ogni figura si adatta ai volumi del calcolo (`scene/fit.ts`). La testa si muove rigida e sta sulla sfera del capo, con la sua rotazione; la differenza d'altezza la assorbe il busto. `test/persone.test.ts` controlla che nessun punto del viso si sposti rispetto al cranio di più di un ottavo di pollice, in tre posture. I volumi del calcolo non cambiano e si vedono con «Corpi trasparenti».
 
-  ![Persone costruite in Blender (anteprima Workbench)](docs/persone-blender.png)
+  ![Gli occupanti dell'auto, Z200](docs/persone-blender.png)
 
   ![Pubblico, moto, auto di scorta e alberi dal piedistallo di Zapruder, Z200](docs/pubblico-zapruder.png)
 
   ![Gli occupanti vestiti, da dietro l'auto, Z150](docs/occupanti-dietro.png)
 
-- **Auto di scorta, moto e alberi da Blender**: `blender/veicoli.py` costruisce da zero l'auto di scorta (decappottabile del 1956 dei Servizi Segreti: pinne posteriori, paraurti a proiettile, parabrezza, sedili, pedane e maniglie per gli agenti in piedi), la moto della polizia con l'agente in sella e il casco bianco, e due alberi a chioma larga (tronco e rami con il modificatore Skin, chioma a grappoli con superficie mossa da rumore, tre verdi). Sono proporzioni generiche, non rilievi dei veicoli reali. Gli alberi sono istanze sottili scalate sull'altezza di ogni posto; la quercia davanti al deposito resta quella tarata sulla sfera di calcolo della chioma. Finché i file non arrivano restano i modelli procedurali.
+- **Auto di scorta e moto da Blender**: `blender/veicoli.py` costruisce l'auto di scorta (decappottabile del 1956 dei Servizi Segreti: pinne, paraurti a proiettile, parabrezza, sedili trapuntati, pedane e maniglie per gli agenti) e la moto della polizia (ruote a raggi, parabrezza, borse). Le parti comuni con la SS-100-X, cioè ruote con fascia bianca e coppe nervate, sedili, giunture, maniglie e griglie, stanno in `blender/parti.py`. Sono proporzioni generiche, non rilievi dei veicoli reali.
+- **Alberi**: `blender/alberi.py` (solo Python) genera querce con rami e fogliame a piani sagomati. La quercia davanti al deposito ha la chioma dentro la sfera di calcolo tarata sui frame 166–210.
+- **Cielo e riflessi**: la volta è una sfumatura disegnata dalla scena, che illumina i materiali attraverso una sonda; nella sonda ci sono anche suolo e orizzonte, così il cromo riflette qualcosa.
 
-  ![Auto di scorta, moto e alberi costruiti in Blender (anteprima Workbench)](docs/veicoli-blender.png)
+  ![Moto della polizia e auto di scorta, Z200](docs/veicoli-blender.png)
 
 - **Dettagli da Blender** (`blender/arredi.py`): pezzi modulari che la scena ripete sulle facciate OSM.
   - **Deposito e Dal-Tex**: lesene in mattoni ogni due campate (20 ft) dagli spigoli; marcapiani in pietra sopra il piano terra e sotto l'ultimo piano; sul deposito, archivolti in pietra con chiave sulle finestre dell'ultimo piano. Sono forme dell'architettura commerciale di inizio Novecento, non i serramenti veri.
   - **Scala antincendio del Dal-Tex**: ballatoio con ringhiera e rampa per ogni piano, al centro della facciata ovest. La posizione è uno schema.
   - **Lampioni** lungo Elm: palo con base sagomata, braccio curvo verso la strada e lanterna.
-  - **Fotografi**: figure con la cinepresa (filmati) o la macchina fotografica (foto) davanti al viso, nel punto di ogni camera (`blender/persone.py`).
+  - **Fotografi**: figure con la cinepresa (filmati) o la macchina fotografica (foto) davanti al viso, nel punto di ogni camera (`blender/umani.py`).
 
   ![Lesene, marcapiani e scala antincendio sul deposito e sul Dal-Tex](docs/facciate-blender.png)
 
@@ -160,7 +161,7 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 ### Controlli
 
-`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, e il verso delle facce nei modelli esportati da Blender. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
+`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
 
 Verifica visiva: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader (lento). Con una GPU: `chromium --headless=new --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist`.
 
@@ -189,6 +190,16 @@ La barra del tempo copre tutto il passaggio del corteo, dal tratto di Main prima
 Mark Bell, Wilma Bond e Jim Towner non hanno una posizione documentata o immagini sincronizzate con gli spari, e restano fuori. Il filmato Zapruder ha la sua camera, «Zapruder». Altgens dichiarò ~15 ft dall'auto al colpo al capo; il punto del cordolo che rispetta anche i ~30 ft della foto 6 ne dà 30, perché la corsia dell'auto è a ~25 ft dal cordolo sud.
 
 ![Vista ricostruita dalla posizione di Altgens a Z255](docs/camera-altgens.png)
+
+**Filmato originale** (`forense/films.ts`, `ui/Film.tsx`). I filmati sono protetti da diritti e non sono nel sito né nel repository. Il pulsante «Filmato originale» apre la copia che ognuno si è procurato, per esempio il filmato Zapruder [dagli Archivi Nazionali](https://www.archives.gov/research/jfk/faqs#zapruder-film): il browser la legge dal disco, nessun dato viene inviato. Poi:
+
+1. si cerca nel video un istante noto (per Zapruder: Z313, Z133, Z225, Z486; per Nix il fotogramma 24, per Muchmore il 42) e lo si segna;
+2. con un solo riferimento vale la cadenza della copia (velocità reale o 16, 18, 24, 29,97 fotogrammi di pellicola al secondo); con due o più la cadenza si ricava dai riferimenti, tratto per tratto;
+3. «Segui la scena» aggancia il video a riproduzione, velocità e barra del tempo. Può stare accanto alla scena, in un riquadro o sovrapposto con opacità regolabile; «Stessa vista nella scena» porta la camera dove stava chi filmava.
+
+Una cinepresa si ferma e riparte: ogni filmato è diviso in riprese e un riferimento vale solo per la sua. Fuori dalle riprese il riquadro lo dice, senza inventare immagini. I riferimenti si salvano nel browser. Provato con un video sintetico numerato: da fermo il fotogramma coincide, in riproduzione lo scarto resta sotto un fotogramma. Con una copia ufficiale vera non è ancora stato provato. Se il browser non legge il formato, va convertito in MP4 (H.264).
+
+![Il lettore accanto alla scena, con un video di prova numerato](docs/filmato-sincronizzato.png)
 
 ## Camere
 

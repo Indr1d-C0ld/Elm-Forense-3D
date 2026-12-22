@@ -22,6 +22,7 @@ export interface MatDef {
   metal: number;
   clearcoat?: number;
   emissive?: [number, number, number];
+  alpha?: number;
 }
 
 export interface CarFile {

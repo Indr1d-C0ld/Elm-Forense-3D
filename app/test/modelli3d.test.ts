@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-for (const name of ["ss100x", "persone", "veicoli", "arredi"]) {
+for (const name of ["ss100x", "veicoli", "arredi"]) {
   test(`${name}: geometria e verso delle facce`, () => {
     const base = new URL(`../public/models/${name}`, import.meta.url);
     const meta = JSON.parse(readFileSync(`${base.pathname}.json`, "utf8"));

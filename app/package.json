@@ -1,7 +1,7 @@
 {
   "name": "elm-forense-3d",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Piattaforma forense 3D su Dealey Plaza (22 novembre 1963): traiettorie, balistica sui corpi, frammenti, acustica e rating delle ricostruzioni",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@babylonjs/core": "^8.0.0",
-    "@babylonjs/materials": "^8.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

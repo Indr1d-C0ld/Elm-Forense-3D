@@ -413,6 +413,8 @@ export function App() {
             setFrame(f);
           }}
           state={sceneState}
+          playing={playing}
+          speed={speed}
           initialMode={URL_CAM}
           activeShot={(() => {
             const t = side === "a" ? thesisA : thesisB;
