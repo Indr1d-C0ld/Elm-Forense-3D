@@ -43,9 +43,11 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 | `src/forense/montecarlo.ts`, `mc.worker.ts` | robustezza delle tesi su varianti dell'ambiente, calcolata in un Web Worker |
 | `src/scene/plaza3d.ts` | scena Babylon: terreno, edifici, quercia, corteo, traiettorie, camere |
 | `src/scene/sun.ts` | posizione del sole (algoritmo NOAA) il 22/11/1963 a Dallas |
-| `src/ui/Viewport.tsx` | vista 3D e comandi di inquadratura |
+| `src/ui/Viewport.tsx` | palco: viste, scena, pannello «Opzioni», schermo intero |
+| `src/ui/Timeline.tsx` | barra del tempo sotto la scena, con spari e momenti segnati |
+| `src/ui/controls.tsx` | gruppi, interruttori, cursori e leva per camminare col dito |
 | `src/ui/RatingPanel.tsx` | schede di valutazione |
-| `src/App.tsx` | pagina: timeline, schede, banco originale |
+| `src/App.tsx` | pagina: stato, schede, banco originale |
 
 ### Coordinate
 
@@ -154,14 +156,15 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 ### Prestazioni e caricamento
 
 - **Pagina prima, motore 3D dopo.** Babylon.js sta in un file a parte (1,7 MB, con importazioni mirate in `scene/babylon.ts`; prima era un unico file da 6,5 MB) e si scarica in sottofondo con una barra di avanzamento. La scena si monta una volta sola, quando i quattro modelli sono arrivati; se uno manca restano le forme semplici.
+- **Montaggio più rapido.** I contorni di prato e parcheggi si provano a fasce (`scene/polygon.ts`, stesso esito della prova completa: `test/contorni.test.ts`), dietro la schermata di caricamento non si disegna e la valutazione si calcola dopo il primo disegno della pagina. I modelli si scaricano compressi (`.binz`, creati dalla build e aperti nel browser): 10,9 MB in tutto invece di 14,1. Due misure alternate per versione, stesso computer sotto carico, file in locale: la pagina compare in ~0,75 s invece di ~2,9 e la scena è pronta in ~11 s invece di ~16.
 - **Meno chiamate di disegno.** Le mesh statiche con lo stesso materiale si uniscono (`mergeStatic`), auto e veicoli hanno una mesh per materiale, occupanti, agenti e moto sono istanze di campioni comuni, il pubblico usa figure alleggerite. Nella vista d'insieme si passa da ~2.770 a ~500 chiamate per fotogramma, e il tempo di processore da ~93 a ~30 ms, misurati sullo stesso computer, sotto carico.
 - **Si disegna solo quando serve.** A scena ferma non si disegna nulla; camera, comandi e riproduzione la tengono sveglia.
-- **Grafica**: alta, media, bassa o automatica (scende di un livello se per due finestre di 3 s resta sotto 30 fotogrammi al secondo). Cambiano ombre, occlusione ambientale, risoluzione e bagliore; il calcolo mai.
+- **Grafica**: alta, media, bassa o automatica (scende di un livello se per due finestre di 3 s resta sotto 30 fotogrammi al secondo; nella stessa scheda del browser riparte dal livello trovato). Cambiano ombre, occlusione ambientale, risoluzione e bagliore; il calcolo mai.
 - **Etichette**: l'interruttore vale per tutte, quelle sovrapposte si nascondono in ordine d'importanza. Ferite, percorsi e coni di un colpo si vedono attorno al suo istante, o sempre con i corpi trasparenti.
 
 ### Controlli
 
-`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
+`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati, i contorni del terreno. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
 
 Verifica visiva: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader (lento). Con una GPU: `chromium --headless=new --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist`.
 
@@ -171,7 +174,7 @@ La barra del tempo copre tutto il passaggio del corteo, dal tratto di Main prima
 
 **Percorso** (`forense/route.ts`). Su Elm, dalla stazione 0 in poi, vale la posa del banco. Prima l'auto segue le mezzerie di Main e Houston in OpenStreetMap, con le svolte raccordate. Il tempo è tarato su due istanti dei filmati ricavati da D. Myers (*Secrets of a Homicide*): la svolta da Main su Houston ~31 s prima di Z313 (Dorman D045, Hughes, Muchmore) e l'inizio della svolta su Elm ~17,7 s prima (Towner T006). Fra questi istanti la velocità è costante a tratti: ne risultano ~14 mph su Houston e ~7 mph dalla svolta su Elm fino alla stazione 0. Nella svolta Myers misura 6,8–7,9 mph sul filmato Towner; Clint Hill stimò ~9–10 mph (Rapporto Warren, cap. II). Auto di scorta, moto e camere seguono lo stesso percorso; il calcolo degli spari resta sul banco.
 
-**Camere** (`forense/cameras.ts`). Il pulsante «Filmato o foto» mette la camera nella posizione di chi filmava o fotografava, con la focale equivalente del suo obiettivo. I pulsanti «Vai a» portano agli istanti sincronizzati con il filmato Zapruder. Ogni camera dice da dove viene la posizione (documentata, ricercatore, stima) e cita la fonte. Le immagini originali non sono incluse: è la vista ricostruita da quel punto. Nella scena ogni fotografo è una figura col suo nome.
+**Camere** (`forense/cameras.ts`). La vista «Filmati e foto» mette la camera nella posizione di chi filmava o fotografava, con la focale equivalente del suo obiettivo. I pulsanti «Vai a» portano agli istanti sincronizzati con il filmato Zapruder. Ogni camera dice da dove viene la posizione (documentata, ricercatore, stima) e cita la fonte. Le immagini originali non sono incluse: è la vista ricostruita da quel punto. Nella scena ogni fotografo è una figura col suo nome.
 
 | Camera | Posizione | Sincronia |
 |---|---|---|
@@ -201,16 +204,30 @@ Una cinepresa si ferma e riparte: ogni filmato è diviso in riprese e un riferim
 
 ![Il lettore accanto alla scena, con un video di prova numerato](docs/filmato-sincronizzato.png)
 
+## Interfaccia
+
+La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una riga con le viste.
+
+- **Barra del tempo**: riproduzione, un fotogramma avanti o indietro (anche con le frecce), velocità, «Vai a…» per momenti e spari. Le tacche sopra il cursore sono gli spari delle due tesi e si possono cliccare.
+- **Opzioni**: tesi mostrate e colpo attivo, postazione, cosa mostrare (etichette, corpi trasparenti, motore 2004, chioma, ora del sole), obiettivo, movimento, grafica e «Salva fotogramma».
+- **Schermo intero**: pulsante o tasto F, Esc per uscire. Dove il browser non concede lo schermo intero vero, la scena riempie comunque la pagina.
+- **Telefono e tablet**: un dito ruota o guarda intorno, due dita ingrandiscono e spostano; in prima persona la leva in basso a destra fa camminare.
+- **Schede**: in vista restano i criteri fuori fascia o sul bordo; quelli nella fascia, i reperti con le fonti e i parametri si aprono a richiesta.
+
+![La pagina con le opzioni aperte](docs/interfaccia.png)
+
+<img src="docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260">
+
 ## Camere
 
 - **Orbita**: per ruotare attorno alla scena.
-- **Prima persona**: WASD, Q/E, mouse catturato; si cammina con la gravità oppure si vola.
-- **Finestra 6° piano** e **Mirino 4×**: dalla volata.
+- **Prima persona**: WASD, Q/E, mouse catturato; col dito, leva e trascinamento; si cammina con la gravità oppure si vola.
+- **Finestra** (sesto piano) e **Mirino 4×**: dalla volata.
 - **Zapruder**: dal piedistallo, in telefoto.
 - **Staccionata**: dal punto acustico dell'HSCA sulla staccionata (l'occhio ad almeno 5 ft dal suolo).
 - **Dietro l'auto**: camera solidale all'auto.
-- **Segui il proiettile**: da usare al rallentatore 1/20× o 1/100×.
-- **Filmato o foto**: dalla posizione di chi filmava o fotografava (vedi sopra).
+- **Proiettile**: da usare al rallentatore 1/20× o 1/100×.
+- **Filmati e foto**: dalla posizione di chi filmava o fotografava (vedi sopra).
 
 Per l'inquadratura si regolano focale (in mm equivalenti 35 mm), diaframma e profondità di campo con fuoco automatico sull'auto, esposizione e un look "pellicola 1963". Il pulsante "Salva fotogramma" esporta un PNG a 1920×1080.
 

@@ -16,7 +16,9 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **L'evento intero**: la barra del tempo segue il corteo da Main, lungo Houston e su Elm fino al sottopasso, tarata sugli istanti dei filmati (svolta su Houston ~31 s e su Elm ~17,7 s prima del colpo al capo).
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
 - **Il filmato originale accanto alla scena**: apri la tua copia ufficiale del filmato Zapruder (gli Archivi Nazionali lasciano scaricarla per studio) o di Nix, Muchmore, Bronson, Hughes, Towner e Dorman, segna uno o due istanti e il video segue riproduzione, rallentatore e barra del tempo, accanto o sovrapposto alla scena. Il file resta sul tuo computer: il sito non lo riceve e non lo distribuisce.
-- **Leggera e adattabile**: si apre subito e scarica il motore 3D in sottofondo, disegna solo quando qualcosa cambia, ha tre livelli di grafica con scelta automatica e funziona anche sul telefono.
+- **Scena in primo piano**: riempie lo schermo appena si apre e passa a schermo intero con un tasto (F). La barra del tempo sta sotto la scena, con gli spari e i momenti dell'evento segnati; tutto il resto è raccolto nel pannello «Opzioni». Le schede di valutazione mostrano subito ciò che non torna e aprono il resto a richiesta.
+- **Anche dal telefono**: un dito ruota o guarda intorno, due dita ingrandiscono, una leva sullo schermo fa camminare in prima persona.
+- **Leggera e adattabile**: si apre subito e scarica il motore 3D in sottofondo, disegna solo quando qualcosa cambia, ha tre livelli di grafica con scelta automatica.
 - **Modelli costruiti in Blender** da script Python (`app/blender/`): l'auto presidenziale SS-100-X sulle misure del banco (calandra, fasce bianche, portiere, sedili trapuntati), l'auto di scorta, le moto della polizia, gli alberi con il fogliame, i lampioni e le facciate. Pubblico, agenti, occupanti e fotografi sono figure umane generate con [MakeHuman/MPFB](https://static.makehumancommunity.org/mpfb.html) (risorse CC0): volti generici, nessuna persona reale è ritratta.
 - **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
@@ -35,6 +37,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 | ![Moto della polizia e auto di scorta](app/docs/veicoli-blender.png) | ![Occupanti visti da dietro](app/docs/occupanti-dietro.png) |
 | ![Balistica sui corpi](app/docs/balistica-terminale.png) | ![Frammenti](app/docs/frammenti.png) |
 | ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
+| ![La pagina con il pannello delle opzioni aperto](app/docs/interfaccia.png) | <img src="app/docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260"> |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
 
 ## Cosa dice oggi il banco
@@ -53,7 +56,7 @@ Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti Typ
 cd app
 npm install
 npm run dev        # http://127.0.0.1:5317
-npm test           # controlli con asserzioni: rilievo, indici, piazza, modelli 3D, visi, filmati
+npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati
 npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
 ```

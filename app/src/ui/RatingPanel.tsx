@@ -23,7 +23,7 @@ function tone(index: number) {
 function DevBar({ c }: { c: Criterion }) {
   const x = Math.min(3, c.dev) / 3;
   return (
-    <div className="relative h-2.5 w-28 shrink-0" title={`scarto ${n(c.dev, 2)} tolleranze`}>
+    <div className="relative h-2.5 w-16 shrink-0 sm:w-28" title={`scarto ${n(c.dev, 2)} tolleranze`}>
       <div className="absolute inset-y-0 left-0 w-1/3 bg-ink/15" />
       <div className="absolute inset-y-0 left-1/3 w-1/3 bg-brass/30" />
       <div className="absolute inset-y-0 left-2/3 w-1/3 bg-oxide/30" />
@@ -35,6 +35,25 @@ function DevBar({ c }: { c: Criterion }) {
   );
 }
 
+function CriterionRow({ c }: { c: Criterion }) {
+  return (
+    <li className="border-rule flex items-center gap-3 border-t py-1.5 text-sm">
+      <DevBar c={c} />
+      <div className="min-w-0 flex-1">
+        <p>
+          <span className={c.status === "fuori" ? "text-oxide" : c.status === "bordo" ? "text-brass" : ""}>{c.label}</span>
+          {c.hard && <span className="text-mute"> · netto</span>}
+        </p>
+        <p className="text-mute text-xs text-pretty">
+          {c.value} — {c.reference}
+          {c.note ? ` · ${c.note}` : ""}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+/** Subito in vista solo ciò che esce dalla fascia o sta sul bordo; il resto si apre gruppo per gruppo. */
 function CriteriaList({ rating }: { rating: Rating }) {
   const groups = useMemo(() => {
     const m = new Map<string, Criterion[]>();
@@ -43,28 +62,34 @@ function CriteriaList({ rating }: { rating: Rating }) {
   }, [rating]);
   return (
     <div className="mt-3 flex flex-col gap-3">
-      {groups.map(([g, list]) => (
-        <div key={g}>
-          <p className="text-mute text-xs tracking-widest uppercase">{g}</p>
-          <ul className="mt-1 flex flex-col">
-            {list.map((c, i) => (
-              <li key={`${c.label}-${i}`} className="border-rule flex items-center gap-3 border-t py-1.5 text-sm">
-                <DevBar c={c} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate">
-                    <span className={c.status === "fuori" ? "text-oxide" : c.status === "bordo" ? "text-brass" : ""}>{c.label}</span>
-                    {c.hard && <span className="text-mute"> · netto</span>}
-                  </p>
-                  <p className="text-mute truncate text-xs">
-                    {c.value} — {c.reference}
-                    {c.note ? ` · ${c.note}` : ""}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      {groups.map(([g, list]) => {
+        const off = list.filter((c) => c.status !== "dentro");
+        const ok = list.filter((c) => c.status === "dentro");
+        return (
+          <div key={g}>
+            <p className="font-medium">{g}</p>
+            {off.length > 0 && (
+              <ul className="mt-1 flex flex-col">
+                {off.map((c, i) => (
+                  <CriterionRow key={`${c.label}-${i}`} c={c} />
+                ))}
+              </ul>
+            )}
+            {ok.length > 0 && (
+              <details className="border-rule border-t">
+                <summary className="text-mute cursor-pointer py-1.5 text-sm pointer-coarse:py-3">
+                  {ok.length === 1 ? "1 criterio nella fascia" : `${ok.length} criteri nella fascia`}
+                </summary>
+                <ul className="flex flex-col">
+                  {ok.map((c, i) => (
+                    <CriterionRow key={`${c.label}-${i}`} c={c} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -110,18 +135,18 @@ function ThesisCard({
   const fresh = st && st.key === key;
   return (
     <article className="border-rule bg-sheet border p-4">
-      <header className="flex flex-wrap items-baseline justify-between gap-3">
+      <header className="flex items-baseline justify-between gap-3">
         <div>
           <p className="text-mute text-xs tracking-widest uppercase">{title}</p>
           <h3 className="font-serif text-xl">{thesis.name}</h3>
         </div>
         <div className="text-right">
           <p className={`font-serif text-4xl tabular-nums ${tone(rating.index)}`}>{rating.index}</p>
-          <p className="text-mute text-xs">indice di aderenza / 100</p>
+          <p className="text-mute text-xs">aderenza / 100</p>
         </div>
       </header>
       <p className={`mt-2 text-sm ${rating.hardOutside ? "text-oxide" : ""}`}>
-        {rating.hardOutside === 0 ? "Nessun vincolo netto fuori fascia." : `${rating.hardOutside} vincoli netti fuori fascia: la tesi così non chiude.`}
+        {rating.hardOutside === 0 ? "Nessun vincolo netto fuori fascia." : `${rating.hardOutside === 1 ? "1 vincolo netto" : `${rating.hardOutside} vincoli netti`} fuori fascia: la tesi così non chiude.`}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <button
@@ -543,7 +568,7 @@ function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalPara
 
 function EvidenceCard() {
   return (
-    <details className="border-rule bg-sheet border p-4" open>
+    <details className="border-rule bg-sheet border p-4">
       <summary className="min-h-9 cursor-pointer font-serif text-xl">Reperti e misure usate, con la fonte</summary>
       <ul className="mt-2 flex flex-col">
         {EVIDENCE.map((e) => (

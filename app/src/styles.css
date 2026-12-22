@@ -66,13 +66,38 @@
   }
 }
 
+/* La scena riempie lo schermo lasciando posto a testata, viste e barra del tempo. */
 .viewport {
-  aspect-ratio: 16 / 9;
-  max-height: 78vh;
+  height: clamp(18rem, calc(100svh - 15.5rem), 70rem);
+}
+@media (max-width: 86rem) {
+  .viewport {
+    height: clamp(18rem, calc(100svh - 18rem), 70rem);
+  }
 }
 @media (max-width: 40rem) {
   .viewport {
-    aspect-ratio: 4 / 3;
+    height: clamp(15rem, 48svh, 32rem);
+  }
+}
+.palco.fixed .viewport {
+  height: 100%;
+}
+.palco-intero {
+  overflow: hidden;
+}
+/* scena e filmato: affiancati se c'è larghezza, altrimenti uno sopra l'altro */
+@media (min-width: 64rem) {
+  .palco-doppio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 63.99rem) {
+  .palco.fixed .palco-doppio {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .palco:not(.fixed) .palco-doppio .viewport {
+    height: clamp(12rem, 34svh, 30rem);
   }
 }
 .scene-label {

@@ -2,6 +2,8 @@ import { EVENT_FRAMES } from "./forense/route";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SurveyMap, SurveySection } from "@/ui/survey";
 import { Viewport } from "@/ui/Viewport";
+import { Timeline } from "@/ui/Timeline";
+import { Group, Slider, Toggle } from "@/ui/controls";
 import { RatingPanel } from "@/ui/RatingPanel";
 import { compareWith2004 } from "@/forense/rating";
 import { TERMINAL_DEFAULTS, deduceWrist, fragmentStats, traceBodies, type FragmentRun, type TerminalParams } from "@/forense/body";
@@ -255,12 +257,22 @@ export function App() {
     () => (showMap && acShot ? acousticMap(acShot.shot, plaza, env, (s, y) => terrainZ(s, y, plaza.overpassS)) : null),
     [showMap, acShot, plaza, env],
   );
+  // La valutazione rifà centinaia di voli: si calcola dopo il primo disegno, così la pagina compare subito.
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setPainted(true), 60);
+    return () => window.clearTimeout(t);
+  }, []);
   const showWitnesses = tab === "testimoni";
   const sceneState: SceneState = useMemo(
     () => ({ env: envBodies, plaza, a: resultA, b: resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, witnesses: showWitnesses ? witnessList : [], selectedWitness, acoustic: tab === "postazioni" ? exploreMap : acMap, terminal, fragments: fragViz, gapLine }),
     [envBodies, plaza, resultA, resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, showWitnesses, witnessList, selectedWitness, acMap, terminal, fragViz, tab, exploreMap, gapLine],
   );
   const iframe = Math.round(frame);
+  const shotMarks = useMemo(() => {
+    const [a, b] = [new Set(thesisA.shots.map((x) => x.frame)), new Set(thesisB.shots.map((x) => x.frame))];
+    return [...new Set([...a, ...b])].sort((x, y) => x - y).map((f) => ({ frame: f, side: a.has(f) && b.has(f) ? ("ab" as const) : a.has(f) ? ("a" as const) : ("b" as const) }));
+  }, [thesisA.shots, thesisB.shots]);
   useEffect(() => {
     if (URLP.get("retta") !== "1") return;
     const shot = resultA.shots.find((x) => x.aim === "capo");
@@ -339,74 +351,19 @@ export function App() {
   };
 
   return (
-    <main className="text-ink mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-4">
-        <div>
-          <p className="text-mute text-xs tracking-widest uppercase">Sala di ricostruzione · banco di traiettoria</p>
-          <h1 className="font-serif text-4xl font-medium tracking-tight">Elm Forense 3D</h1>
-          <p className="text-mute mt-1 max-w-xl text-sm text-pretty">
-            Dealey Plaza, 22 novembre 1963. Due tesi, gli stessi vincoli pubblicati. Il numero che non chiude
-            resta fuori fascia: il banco non dichiara un colpevole.
-          </p>
+    <main className="text-ink mx-auto flex w-full flex-col gap-4 px-3 py-3 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-4">
+          <h1 className="font-serif text-3xl font-medium tracking-tight">Elm Forense 3D</h1>
+          <p className="text-mute text-sm text-pretty">Dealey Plaza, 22 novembre 1963. Due tesi, gli stessi vincoli pubblicati: il banco misura, non dichiara un colpevole.</p>
         </div>
-        <div className="min-w-36">
-          <p className="text-mute text-xs tracking-widest uppercase">Frame</p>
-          <p className="font-serif text-5xl tabular-nums">Z{iframe}</p>
-          <p className="text-mute text-sm tabular-nums">
-            {tRel >= 0 ? "+" : "−"}
-            {n(Math.abs(tRel), 2)} s da Z313 · {formatFt(station(frame))}
-          </p>
-          <p className="text-mute text-sm tabular-nums">
-            {n(segMph, 1)} mph fra Z{seg.from} e Z{seg.to}
-            {seg.extrapolated ? " · estrapolata" : ""}
-          </p>
-        </div>
+        <p className="text-mute text-sm tabular-nums max-lg:hidden">
+          <span className="text-ink font-serif text-2xl">Z{iframe}</span> · {tRel >= 0 ? "+" : "−"}
+          {n(Math.abs(tRel), 2)} s · {formatFt(station(frame))} · {n(segMph, 1)} mph{seg.extrapolated ? " (estrapolata)" : ""}
+        </p>
       </header>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ["entrambi", "A e B"],
-              ["a", "Solo A, ottone"],
-              ["b", "Solo B, tratteggio chiaro"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`min-h-9 border px-3 text-sm ${show === id ? "border-ink bg-ink text-paper" : "border-rule bg-sheet text-ink"}`}
-              onClick={() => setShow(id)}
-            >
-              {label}
-            </button>
-          ))}
-          <label className="ml-auto flex max-w-full min-w-0 items-center gap-2 text-sm">
-            <span className="text-mute">Colpo attivo</span>
-            <select
-              className="border-rule bg-sheet min-h-9 min-w-0 flex-1 border px-2"
-              value={`${side}:${shotId}`}
-              onChange={(e) => {
-                const [sd, id] = e.target.value.split(":") as ["a" | "b", string];
-                setSide(sd);
-                setShotId(id);
-              }}
-            >
-              {(
-                [
-                  ["a", thesisA],
-                  ["b", thesisB],
-                ] as const
-              ).flatMap(([sd, t]) =>
-                t.shots.map((x) => (
-                  <option key={`${sd}:${x.id}`} value={`${sd}:${x.id}`}>
-                    {sd.toUpperCase()} · {t.name} · Z{x.frame} · {x.shooter === "libero" ? `libera (${n(x.libero.s, 0)}, ${n(x.libero.y, 0)}, ${n(x.libero.z, 0)})` : x.shooter}
-                  </option>
-                )),
-              )}
-            </select>
-          </label>
-        </div>
+      <div>
         <Viewport
           onJump={(f) => {
             setPlaying(false);
@@ -416,6 +373,83 @@ export function App() {
           playing={playing}
           speed={speed}
           initialMode={URL_CAM}
+          timeline={
+            <Timeline
+              frame={frame}
+              fps={env.fps}
+              playing={playing}
+              onPlay={() => {
+                if (!playing && frame >= EVENT_FRAMES.end) setFrame(EVENT_FRAMES.start);
+                setPlaying((p) => !p);
+              }}
+              speed={speed}
+              speeds={SPEEDS}
+              onSpeed={setSpeed}
+              onSeek={(f) => {
+                setPlaying(false);
+                setFrame(f);
+              }}
+              marks={EVENT_MARKS}
+              shots={shotMarks}
+            />
+          }
+          thesisOptions={
+            <Group title="Tesi e colpo">
+              <div className="flex" role="group" aria-label="Tesi mostrate">
+                {(
+                  [
+                    ["entrambi", "A e B"],
+                    ["a", "Solo A"],
+                    ["b", "Solo B"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={show === id} className={`-ml-px min-h-10 flex-1 border first:ml-0 ${show === id ? "border-ink bg-ink text-paper" : "border-rule"}`} onClick={() => setShow(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-mute">Nella scena: A in ottone, B a tratteggio chiaro.</p>
+              <label className="flex flex-col gap-1">
+                <span className="text-mute">Colpo attivo</span>
+                <select
+                  className="border-rule bg-paper min-h-10 w-full border px-2"
+                  value={`${side}:${shotId}`}
+                  onChange={(e) => {
+                    const [sd, id] = e.target.value.split(":") as ["a" | "b", string];
+                    setSide(sd);
+                    setShotId(id);
+                  }}
+                >
+                  {(
+                    [
+                      ["a", thesisA],
+                      ["b", thesisB],
+                    ] as const
+                  ).flatMap(([sd, t]) =>
+                    t.shots.map((x) => (
+                      <option key={`${sd}:${x.id}`} value={`${sd}:${x.id}`}>
+                        {sd.toUpperCase()} · {t.name} · Z{x.frame} · {x.shooter === "libero" ? `libera (${n(x.libero.s, 0)}, ${n(x.libero.y, 0)}, ${n(x.libero.z, 0)})` : x.shooter}
+                      </option>
+                    )),
+                  )}
+                </select>
+              </label>
+            </Group>
+          }
+          sceneOptions={
+            <Group title="Cosa mostrare">
+              <Toggle label="Etichette" on={showLabels} set={setShowLabels} />
+              <Toggle label="Corpi trasparenti (percorsi interni)" on={xray} set={setXray} />
+              <Toggle label="Traiettorie col motore 2004 (ossido)" on={show2004} set={setShow2004} />
+              <Toggle label="Sfera di calcolo della chioma" on={showCrown} set={setShowCrown} />
+              <Slider label={`Ora del sole: ${Math.floor(hourCST)}:${String(Math.floor((hourCST % 1) * 60 + 0.01)).padStart(2, "0")} CST`} value={hourCST} min={7} max={17.5} step={0.05} set={setHourCST} />
+              {hourCST !== 12.5 && (
+                <button type="button" className="text-mute min-h-8 self-start underline" onClick={() => setHourCST(12.5)}>
+                  Torna alle 12:30
+                </button>
+              )}
+            </Group>
+          }
           activeShot={(() => {
             const t = side === "a" ? thesisA : thesisB;
             const sh = t.shots.find((x) => x.id === shotId) ?? t.shots[0];
@@ -428,73 +462,10 @@ export function App() {
             patchShot(sh.id, { shooter: "libero", libero: { s: Math.round(pos.s * 10) / 10, y: Math.round(pos.y * 10) / 10, z: Math.round(pos.z * 10) / 10 } });
           }}
         />
-        <div className="border-rule bg-sheet flex flex-col gap-2 border p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className="border-ink bg-ink text-paper min-h-9 min-w-24 border px-3 text-sm"
-              onClick={() => {
-                if (!playing && frame >= EVENT_FRAMES.end) setFrame(EVENT_FRAMES.start);
-                setPlaying((p) => !p);
-              }}
-            >
-              {playing ? "Pausa" : "Riproduci"}
-            </button>
-            {SPEEDS.map((sp) => (
-              <button
-                key={sp.v}
-                type="button"
-                className={`min-h-9 border px-2.5 text-sm ${speed === sp.v ? "border-ink" : "border-rule text-mute"}`}
-                onClick={() => setSpeed(sp.v)}
-              >
-                {sp.label}
-              </button>
-            ))}
-            <span className="text-mute mx-1 text-sm">Evento</span>
-            {EVENT_MARKS.map((m) => (
-              <button key={m.label} type="button" title={m.note} className="border-rule min-h-9 border px-2.5 text-sm" onClick={() => { setPlaying(false); setFrame(m.frame); }}>
-                {m.label}
-              </button>
-            ))}
-            <span className="text-mute mx-1 text-sm">Spari</span>
-            {[...new Set([...thesisA.shots, ...thesisB.shots].map((s) => s.frame))].sort((x, y) => x - y).map((f) => (
-              <button key={f} type="button" className="border-rule min-h-9 border px-2.5 text-sm tabular-nums" onClick={() => { setPlaying(false); setFrame(f - 2.5); }}>
-                Z{f}
-              </button>
-            ))}
-            <span className="text-mute ml-auto text-sm tabular-nums">
-              Z{n(frame, 2)} · {n((frame - 313) / env.fps, 2)} s da Z313 · {frame < EVENT_FRAMES.filmStart ? "prima del filmato Zapruder" : frame > EVENT_FRAMES.filmEnd ? "dopo il filmato Zapruder" : "nel filmato Zapruder"}{frame < 161 || frame > 313 ? " · posizione stimata" : ""}
-            </span>
-          </div>
-          <input
-            className="accent-ink h-9 w-full"
-            type="range"
-            min={EVENT_FRAMES.start}
-            max={EVENT_FRAMES.end}
-            step={0.01}
-            value={frame}
-            onChange={(event) => {
-              setPlaying(false);
-              setFrame(Number(event.target.value));
-            }}
-            aria-label="Orologio dell'evento (fotogrammi del filmato Zapruder, esteso prima e dopo)"
-          />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={show2004} onChange={(e) => setShow2004(e.target.checked)} /> Traiettorie col motore 2004 (ossido)</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={showCrown} onChange={(e) => setShowCrown(e.target.checked)} /> Sfera di calcolo della chioma</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={xray} onChange={(e) => setXray(e.target.checked)} /> Corpi trasparenti (percorsi interni)</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" className="accent-ink" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} /> Etichette</label>
-            <label className="flex items-center gap-2">
-              <span className="text-mute">Ora {Math.floor(hourCST)}:{String(Math.round((hourCST % 1) * 60)).padStart(2, "0")} CST</span>
-              <input type="range" className="accent-ink w-40" min={7} max={17.5} step={0.05} value={hourCST} onChange={(e) => setHourCST(Number(e.target.value))} />
-              <button type="button" className="text-mute underline" onClick={() => setHourCST(12.5)}>12:30</button>
-            </label>
-            <span className="text-mute">Frecce: un frame · Spazio: riproduci</span>
-          </div>
-        </div>
-      </section>
+      </div>
 
-      <nav className="border-rule flex gap-1 overflow-x-auto border-b">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <nav className="border-rule flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {(
           [
             ["valutazione", "Valutazione e confronto"],
@@ -514,7 +485,8 @@ export function App() {
         ))}
       </nav>
 
-      {tab === "valutazione" && (
+      {tab === "valutazione" && !painted && <p className="text-mute text-sm">Calcolo la valutazione…</p>}
+      {tab === "valutazione" && painted && (
         <RatingTab env={env} plaza={plaza} thesisA={thesisA} thesisB={thesisB} resultA={resultA} resultB={resultB} bodiesA={bodiesA} bodiesB={bodiesB} terminal={terminal}
           setTerminal={setTerminal}
           onLine={setGapLine}
@@ -906,6 +878,7 @@ export function App() {
           su Main sono schemi, spostabili, non rilievi. Non è una mappa catastale e non usa il filmato Zapruder.
         </p>
       </footer>
+      </div>
     </main>
   );
 }

@@ -1,9 +1,27 @@
-import { defineConfig } from "vite";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+/** Copia gzip dei modelli binari, che il server manderebbe interi: la apre scene/download.ts. */
+const packModels = (): Plugin => {
+  let dir = "";
+  return {
+    name: "modelli-compressi",
+    apply: "build",
+    configResolved: (c) => {
+      dir = `${resolve(c.root, c.build.outDir)}/models/`;
+    },
+    closeBundle() {
+      for (const f of readdirSync(dir)) if (f.endsWith(".bin")) writeFileSync(`${dir}${f}z`, gzipSync(readFileSync(dir + f), { level: 9 }));
+    },
+  };
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), packModels()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   worker: { format: "es" },
   build: {

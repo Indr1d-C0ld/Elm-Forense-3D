@@ -148,7 +148,7 @@ const GAIN = 1.2;
 
 /** Sfumatura verticale del cielo; un filo di rumore evita le bande. */
 function skyGradient(scene: Scene): RawTexture {
-  const stops: [number, number[]][] = [[0, [214, 224, 230]], [0.5, [214, 224, 230]], [0.54, [184, 207, 226]], [0.64, [126, 171, 215]], [0.8, [72, 126, 190]], [1, [44, 92, 160]]];
+  const stops: [number, number[]][] = [[0, [180, 207, 233]], [0.5, [180, 207, 233]], [0.525, [142, 186, 228]], [0.58, [98, 155, 215]], [0.72, [55, 113, 189]], [1, [28, 73, 148]]];
   const [w, h] = [16, 512];
   const d = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
@@ -329,9 +329,20 @@ export class PlazaScene {
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
-        if (document.pointerLockElement !== canvas) void canvas.requestPointerLock?.();
+        if (!this.touch && document.pointerLockElement !== canvas) void canvas.requestPointerLock?.();
       }
     });
+    // Col dito si guarda intorno trascinando: il doppio ingresso di Babylon (tocco e mouse insieme) farebbe anche avanzare.
+    this.free.inputs.removeByType("FreeCameraTouchInput");
+    (this.free.inputs.attached["mouse"] as unknown as { touchEnabled: boolean }).touchEnabled = true;
+    canvas.addEventListener(
+      "pointerdown",
+      (e) => {
+        this.touch = e.pointerType === "touch";
+        this.free.angularSensibility = this.touch ? 700 : 2500;
+      },
+      { capture: true, passive: true },
+    );
 
     scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERPICK || !this.pickCb) return;
@@ -352,7 +363,11 @@ export class PlazaScene {
       this.pickCb = null;
       cb(model);
     });
-    scene.onBeforeRenderObservable.add(() => this.tick());
+    scene.onBeforeRenderObservable.add(() => {
+      const { f, r } = this.move;
+      if ((f || r) && scene.activeCamera === this.free) this.free.cameraDirection.addInPlace(this.free.getDirection(new Vector3(r, 0, f)).scale(this.free._computeLocalCameraSpeed() * 0.6));
+      this.tick();
+    });
     scene.onAfterRenderObservable.add(() => {
       this.placeLabels();
       this.watchFps();
@@ -362,7 +377,9 @@ export class PlazaScene {
     const wake = () => this.wake();
     for (const ev of ["pointerdown", "pointermove", "wheel", "touchmove", "keydown"] as const) canvas.addEventListener(ev, wake, { passive: true });
     this.engine.runRenderLoop(() => {
-      const busy = this.lens.film1963 || !this.loaded || performance.now() < this.awakeUntil || this.held.size > 0;
+      // dietro la schermata di caricamento non si disegna: si compilerebbero materiali che poi non servono
+      if (!this.ready) return;
+      const busy = this.lens.film1963 || performance.now() < this.awakeUntil || this.held.size > 0;
       if (!busy) {
         this.fpsWindow = { t: performance.now() + 500, n: 0 };
         return;
@@ -379,6 +396,19 @@ export class PlazaScene {
     canvas.addEventListener("blur", () => this.held.clear());
   }
 
+  /** ultimo comando arrivato da un dito: niente cattura del mouse */
+  private touch = false;
+  private move = { f: 0, r: 0 };
+
+  /** Cammina con la leva sullo schermo: avanti e a destra fra −1 e 1. */
+  setMove(f: number, r: number) {
+    this.move = { f, r };
+    if (f || r) this.held.add("leva");
+    else this.held.delete("leva");
+    this.wake();
+  }
+
+  private ready = false;
   private awakeUntil = 0;
   /** tasti di movimento premuti: finché ce n'è uno la scena si disegna */
   private held = new Set<string>();
@@ -451,6 +481,7 @@ export class PlazaScene {
     this.onProgress?.(0.9, "Preparo luci e materiali");
     await this.scene.whenReadyAsync();
     if (this.disposed) return;
+    this.ready = true;
     this.fpsWindow = { t: performance.now() + 2500, n: 0 };
     // le texture delle facciate e del suolo finiscono di arrivare: si continua a disegnare ancora per poco
     this.wake(6000);
@@ -490,9 +521,9 @@ export class PlazaScene {
    * Livello grafico. In automatico si parte da «alta» e si scende di un gradino se la media resta sotto 30 fps:
    * il calcolo non cambia mai, cambiano solo ombre, occlusione ambientale e risoluzione.
    */
-  setQuality(q: Quality | "auto") {
+  setQuality(q: Quality | "auto", start: Quality = "alta") {
     this.autoQuality = q === "auto";
-    this.applyQuality(q === "auto" ? "alta" : q);
+    this.applyQuality(q === "auto" ? start : q);
   }
 
   private applyQuality(q: Quality) {

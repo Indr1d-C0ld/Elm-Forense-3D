@@ -4,6 +4,7 @@
  * Gli occupanti dell'auto si adattano ai volumi del calcolo (fit.ts): il capo sta sulla sfera del modello, con la
  * rotazione del busto e della testa; i volumi non cambiano.
  */
+import { fetchBin } from "./download";
 import { Color3, Matrix, Mesh, PBRMaterial, Quaternion, Texture, TransformNode, Vector3, VertexData, type CascadedShadowGenerator, type Scene } from "./babylon";
 import { fitFigure, type Fit } from "./fit";
 
@@ -28,7 +29,7 @@ export async function loadHumans(base: string): Promise<HumanAssets> {
     if (!r.ok) throw new Error(`${u}: ${r.status}`);
     return r;
   };
-  const [meta, bin] = await Promise.all([get(`${base}.json`).then((r) => r.json() as Promise<{ figure: HumanFigure[] }>), get(`${base}.bin`).then((r) => r.arrayBuffer())]);
+  const [meta, bin] = await Promise.all([get(`${base}.json`).then((r) => r.json() as Promise<{ figure: HumanFigure[] }>), fetchBin(base)]);
   return { figures: new Map(meta.figure.map((f) => [f.id, f])), bin, base };
 }
 

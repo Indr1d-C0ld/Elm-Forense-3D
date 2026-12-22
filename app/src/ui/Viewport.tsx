@@ -1,22 +1,47 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { CameraMode, LensState, PlazaScene, Quality, SceneState } from "@/scene/plaza3d";
 import { EVENT_CAMERAS } from "@/forense/cameras";
+import { Group, Joystick, Slider, Toggle } from "@/ui/controls";
 import { FilmPanel, FilmScreen, useFilm } from "@/ui/Film";
 
 const QUALITY_KEY = "elm-forense-qualita";
+/** livello scelto dall'automatico in questa visita: si riparte da lì invece di rallentare di nuovo */
+const AUTO_KEY = "elm-forense-qualita-auto";
+const TOUCH = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
-const MODES: { id: CameraMode; label: string; hint: string }[] = [
-  { id: "orbita", label: "Orbita", hint: "Trascina per ruotare, rotella per lo zoom, destro per spostare" },
-  { id: "libera", label: "Prima persona", hint: "Clicca per catturare il mouse · WASD muove · Q/E scende/sale · Esc libera" },
-  { id: "finestra", label: "Finestra 6° piano", hint: "Vista dalla volata · clicca e guarda col mouse" },
-  { id: "mirino", label: "Mirino 4×", hint: "Ottica 4× dalla finestra · clicca e guarda col mouse" },
-  { id: "zapruder", label: "Zapruder", hint: "Dal piedistallo della cinepresa, in telefoto" },
-  { id: "staccionata", label: "Staccionata", hint: "Dal punto della staccionata usato dalle tesi" },
-  { id: "auto", label: "Dietro l'auto", hint: "Camera solidale all'auto, dietro i sedili posteriori" },
-  { id: "testimone", label: "Testimone", hint: "Dalla posizione dell'ascoltatore scelto nella scheda Testimoni" },
-  { id: "proiettile", label: "Segui il proiettile", hint: "Si aggancia al primo proiettile in volo: avvia la riproduzione al rallentatore" },
-  { id: "fotografo", label: "Filmato o foto", hint: "Dalla posizione di chi filmava o fotografava: scegli la camera qui sotto" },
+const VIEWS: { group: string; items: { id: CameraMode; label: string; hint: string; touch?: string }[] }[] = [
+  {
+    group: "Esplora",
+    items: [
+      { id: "orbita", label: "Orbita", hint: "Trascina per ruotare, rotella per lo zoom, destro per spostare", touch: "Un dito ruota, due dita zoom e spostamento" },
+      { id: "libera", label: "Prima persona", hint: "Clicca per catturare il mouse · WASD muove · Q/E scende/sale · Esc libera", touch: "Un dito guarda intorno, la leva cammina" },
+    ],
+  },
+  {
+    group: "Postazioni",
+    items: [
+      { id: "finestra", label: "Finestra", hint: "Finestra del sesto piano, vista dalla volata · clicca e guarda col mouse", touch: "Vista dalla volata · un dito guarda intorno" },
+      { id: "mirino", label: "Mirino 4×", hint: "Ottica 4× dalla finestra · clicca e guarda col mouse", touch: "Ottica 4× dalla finestra · un dito guarda intorno" },
+      { id: "staccionata", label: "Staccionata", hint: "Dal punto della staccionata usato dalle tesi" },
+    ],
+  },
+  {
+    group: "Chi c'era",
+    items: [
+      { id: "zapruder", label: "Zapruder", hint: "Dal piedistallo della cinepresa, in telefoto" },
+      { id: "fotografo", label: "Filmati e foto", hint: "Dalla posizione di chi filmava o fotografava" },
+      { id: "testimone", label: "Testimone", hint: "Dalla posizione dell'ascoltatore scelto nella scheda Testimoni" },
+    ],
+  },
+  {
+    group: "In movimento",
+    items: [
+      { id: "auto", label: "Dietro l'auto", hint: "Camera solidale all'auto, dietro i sedili posteriori" },
+      { id: "proiettile", label: "Proiettile", hint: "Si aggancia al primo proiettile in volo: avvia la riproduzione al rallentatore" },
+    ],
+  },
 ];
+const VIEW = new Map(VIEWS.flatMap((g) => g.items).map((v) => [v.id, v]));
 
 export function Viewport({
   state,
@@ -26,6 +51,9 @@ export function Viewport({
   onJump,
   playing,
   speed,
+  timeline,
+  thesisOptions,
+  sceneOptions,
 }: {
   state: SceneState;
   initialMode?: CameraMode;
@@ -34,6 +62,11 @@ export function Viewport({
   onJump?: (frame: number) => void;
   playing: boolean;
   speed: number;
+  /** barra del tempo: sta sotto la scena anche a schermo intero */
+  timeline: ReactNode;
+  /** primi gruppi del pannello delle opzioni, dallo stato della pagina */
+  thesisOptions: ReactNode;
+  sceneOptions: ReactNode;
 }) {
   const film = useFilm();
   const showFilm = film.open && film.url !== null;
@@ -62,6 +95,35 @@ export function Viewport({
     return q === "alta" || q === "media" || q === "bassa" ? q : "auto";
   });
   const [level, setLevel] = useState<Quality>("alta");
+  const [options, setOptions] = useState(false);
+  const stage = useRef<HTMLElement>(null);
+  const [full, setFull] = useState(false);
+
+  // Schermo intero: la classe fa il lavoro anche dove il browser non lo concede (iPhone); il resto è una richiesta in più.
+  const toggleFull = useCallback((on: boolean) => {
+    setFull(on);
+    if (on) void stage.current?.requestFullscreen?.().catch(() => undefined);
+    else if (document.fullscreenElement) void document.exitFullscreen();
+  }, []);
+  useEffect(() => {
+    const change = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "f" || e.key === "F") toggleFull(!full);
+      else if (e.key === "Escape" && full && !document.pointerLockElement) toggleFull(false);
+    };
+    document.addEventListener("fullscreenchange", change);
+    window.addEventListener("keydown", key);
+    document.documentElement.classList.toggle("palco-intero", full);
+    return () => {
+      document.removeEventListener("fullscreenchange", change);
+      window.removeEventListener("keydown", key);
+      document.documentElement.classList.remove("palco-intero");
+    };
+  }, [full, toggleFull]);
 
   // Il motore 3D sta in un file a parte: la pagina si apre subito e lo scarica in sottofondo.
   useEffect(() => {
@@ -98,10 +160,14 @@ export function Viewport({
 
   useEffect(() => {
     if (!engineUp) return;
-    scene.current?.setQuality(quality);
+    const last = sessionStorage.getItem(AUTO_KEY);
+    scene.current?.setQuality(quality, last === "media" || last === "bassa" ? last : "alta");
     if (quality === "auto") localStorage.removeItem(QUALITY_KEY);
     else localStorage.setItem(QUALITY_KEY, quality);
   }, [quality, engineUp]);
+  useEffect(() => {
+    if (engineUp && quality === "auto") sessionStorage.setItem(AUTO_KEY, level);
+  }, [level, quality, engineUp]);
 
   useEffect(() => {
     if (!engineUp) return;
@@ -117,8 +183,9 @@ export function Viewport({
   }, [lens]);
 
   const patch = (p: Partial<LensState>) => setLens((l) => ({ ...l, ...p }));
-  const hint = MODES.find((m) => m.id === mode)?.hint ?? "";
-
+  const view = VIEW.get(mode);
+  const hint = (TOUCH && view?.touch) || view?.hint || "";
+  const pickView = (id: CameraMode) => (id === "fotografo" ? lookFrom(camId) : scene.current?.setMode(id));
   // senza file il pannello spiega da dove si comincia; col file aperto sta sotto le immagini, che restano in vista
   const filmPanel = (
     <FilmPanel
@@ -128,108 +195,90 @@ export function Viewport({
       onCamera={() => ("mode" in film.film.camera ? scene.current?.setMode(film.film.camera.mode) : lookFrom(film.film.camera.event))}
     />
   );
+  const tool = (on: boolean) => `min-h-10 border px-2.5 text-sm whitespace-nowrap ${on ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {MODES.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={`min-h-9 border px-2.5 text-sm ${mode === m.id ? "border-ink bg-ink text-paper" : "border-rule bg-sheet"}`}
-            onClick={() => (m.id === "fotografo" ? lookFrom(camId) : scene.current?.setMode(m.id))}
-          >
-            {m.label}
-          </button>
-        ))}
-        <button type="button" aria-expanded={film.open} className={`min-h-9 border px-2.5 text-sm ${film.open ? "border-brass text-brass" : "border-rule bg-sheet"}`} onClick={() => film.setOpen(!film.open)}>
-          Filmato originale
-        </button>
-      </div>
-      {film.open && !film.url && filmPanel}
-      {mode === "fotografo" && (
-        <div className="border-rule bg-sheet flex flex-col gap-2 border p-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2">
-              <span className="text-mute">Camera</span>
-              <select className="border-rule bg-paper min-h-9 border px-2" value={camId} onChange={(e) => lookFrom(e.target.value)}>
-                {EVENT_CAMERAS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
+    <section ref={stage} aria-label="Scena" className={`palco text-ink flex flex-col ${full ? "bg-paper fixed inset-0 z-50" : ""}`}>
+      <div className={`flex flex-wrap items-center gap-1.5 pb-2 ${full ? "px-2 pt-2" : ""}`}>
+        <div className="hidden flex-wrap items-center gap-x-2.5 gap-y-1.5 min-[86rem]:flex">
+          {VIEWS.map((g) => (
+            <div key={g.group} className="flex" role="group" aria-label={g.group}>
+              {g.items.map((m) => (
+                <button key={m.id} type="button" aria-pressed={mode === m.id} title={m.hint} className={`-ml-px first:ml-0 ${tool(mode === m.id)}`} onClick={() => pickView(m.id)}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm min-[86rem]:hidden">
+          <span className="text-mute max-sm:sr-only">Vista</span>
+          <select className="border-rule bg-sheet min-h-10 min-w-0 flex-1 border px-2 sm:max-w-64" value={mode} onChange={(e) => pickView(e.target.value as CameraMode)}>
+            {VIEWS.map((g) => (
+              <optgroup key={g.group} label={g.group}>
+                {g.items.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
                   </option>
                 ))}
-              </select>
-            </label>
-            <span className="text-mute">Vai a</span>
-            {cam.syncs.map((sy) => (
-              <button key={sy.label} type="button" className="border-rule min-h-9 border px-2.5" title={`sincronia: ${sy.status}`} onClick={() => onJump?.(sy.frame)}>
-                {sy.label}
-              </button>
+              </optgroup>
             ))}
-          </div>
-          <p className="text-pretty">
-            <span className="text-mute">Posizione ({cam.whereStatus}):</span> {cam.where}
-          </p>
-          <p className="text-mute text-pretty">
-            {cam.lens}; vista a {cam.focalMm} mm equivalenti. Fonte:{" "}
-            <a className="underline" href={cam.url} target="_blank" rel="noreferrer">
-              {cam.source}
-            </a>
-            . Le immagini originali non sono incluse: è la vista ricostruita da quel punto.
-          </p>
+          </select>
+        </label>
+        <div className="ml-auto flex gap-1.5">
+          <button type="button" aria-expanded={film.open} className={tool(film.open)} onClick={() => film.setOpen(!film.open)}>
+            <span className="max-sm:hidden">Filmato originale</span>
+            <span className="sm:hidden">Filmato</span>
+          </button>
+          <button type="button" aria-expanded={options} className={tool(options)} onClick={() => setOptions(!options)}>
+            Opzioni
+          </button>
+          <button type="button" className={tool(full)} title="Tasto F" onClick={() => toggleFull(!full)}>
+            {full ? "Riduci" : <><span className="max-sm:hidden">Schermo intero</span><span className="sm:hidden">Intero</span></>}
+          </button>
         </div>
-      )}
-      <div className={showFilm && film.layout === "accanto" ? "grid gap-2 lg:grid-cols-2" : "relative"}>
-      <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
-        <canvas ref={canvas} className="block h-full w-full outline-none" tabIndex={0} />
-        <div ref={overlay} className="pointer-events-none absolute inset-0" />
-        <div className="pointer-events-none absolute top-2 left-2 bg-black/55 px-2 py-1 font-mono text-xs text-white/90">
-          Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
-        </div>
-        <div className="pointer-events-none absolute bottom-2 left-2 max-w-[80%] bg-black/55 px-2 py-1 text-xs text-white/85">{hint}</div>
-        {!error && load.done < 1 && (
-          <div className="absolute inset-0 grid place-items-center bg-[#1b1914] p-6 text-center text-sm text-white" role="status">
-            <div className="w-full max-w-72">
-              <p className="font-serif text-lg">Dealey Plaza</p>
-              <div className="mt-3 h-1 w-full bg-white/20">
-                <div className="h-full bg-[#e0b04f] transition-[width] duration-300" style={{ width: `${Math.round(load.done * 100)}%` }} />
-              </div>
-              <p className="mt-2 text-white/75">{load.what}…</p>
+      </div>
+
+      {film.open && !film.url && <div className="pb-2">{filmPanel}</div>}
+
+      <div className={`relative flex min-h-0 flex-col ${full ? "flex-1" : ""}`}>
+        <div className={`min-h-0 ${full ? "flex-1" : ""} ${showFilm && film.layout === "accanto" ? "palco-doppio grid gap-2" : "relative"}`}>
+          <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
+            <canvas ref={canvas} className="block h-full w-full outline-none" tabIndex={0} />
+            <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" />
+            <div className="pointer-events-none absolute top-2 left-2 bg-black/55 px-2 py-1 font-mono text-xs text-white/90">
+              Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
             </div>
+            <div className={`pointer-events-none absolute bottom-2 left-2 bg-black/55 px-2 py-1 text-xs text-white/85 ${TOUCH && mode === "libera" ? "max-w-[55%]" : "max-w-[80%]"}`}>{hint}</div>
+            {TOUCH && mode === "libera" && <Joystick onMove={(f, r) => scene.current?.setMove(f, r)} />}
+            {!error && load.done < 1 && (
+              <div className="absolute inset-0 grid place-items-center bg-[#1b1914] p-6 text-center text-sm text-white" role="status">
+                <div className="w-full max-w-72">
+                  <p className="font-serif text-lg">Dealey Plaza</p>
+                  <div className="mt-3 h-1 w-full bg-white/20">
+                    <div className="h-full bg-[#e0b04f] transition-[width] duration-300" style={{ width: `${Math.round(load.done * 100)}%` }} />
+                  </div>
+                  <p className="mt-2 text-white/75">{load.what}…</p>
+                </div>
+              </div>
+            )}
+            {error && <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center text-sm text-white">WebGL non disponibile: {error}</div>}
           </div>
-        )}
-        {error && (
-          <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center text-sm text-white">
-            WebGL non disponibile: {error}
-          </div>
-        )}
-      </div>
-      {showFilm && <FilmScreen f={film} frame={state.frame} playing={playing} speed={speed} envFps={state.env.fps} />}
-      </div>
-      {showFilm && filmPanel}
-      <div className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-mute">Focale, equivalente 35 mm: {lens.focalMm} mm</span>
-          <input type="range" className="accent-ink" min={14} max={400} step={1} value={lens.focalMm} onChange={(e) => patch({ focalMm: Number(e.target.value) })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-mute">Esposizione: {lens.exposure.toFixed(2)}</span>
-          <input type="range" className="accent-ink" min={0.3} max={2.5} step={0.05} value={lens.exposure} onChange={(e) => patch({ exposure: Number(e.target.value) })} />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-mute">Diaframma f/{lens.fStop.toFixed(1)} {lens.dof ? "" : "(profondità di campo spenta)"}</span>
-          <input type="range" className="accent-ink" min={1.4} max={22} step={0.1} value={lens.fStop} onChange={(e) => patch({ fStop: Number(e.target.value) })} />
-        </label>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Toggle label="Profondità di campo" on={lens.dof} set={(dof) => patch({ dof })} />
-          <Toggle label="Pellicola 1963" on={lens.film1963} set={(film1963) => patch({ film1963 })} />
-          <Toggle label="Cammina (gravità)" on={lens.walk} set={(walk) => patch({ walk })} />
-          <Toggle label="Segui l'auto" on={lens.track} set={(track) => patch({ track })} />
+          {showFilm && <FilmScreen f={film} frame={state.frame} playing={playing} speed={speed} envFps={state.env.fps} />}
+        </div>
+
+        <aside
+          hidden={!options}
+          aria-label="Opzioni"
+          className={`border-ink bg-sheet flex-col gap-4 overflow-y-auto border p-4 text-sm sm:absolute sm:inset-y-0 sm:right-0 sm:w-88 ${options ? "flex" : ""} ${full ? "max-sm:max-h-[45svh]" : ""}`}
+        >
+          {thesisOptions}
           {onPlace && (
-            <>
+            <Group title="Postazione">
+              <p className="text-mute">Sposta la postazione del colpo attivo{activeShot ? ` (${activeShot})` : ""}.</p>
               <button
                 type="button"
-                className={`min-h-9 border px-2.5 ${picking ? "border-brass text-brass" : "border-rule"}`}
+                className={`min-h-10 border px-2.5 ${picking ? "border-brass text-brass" : "border-rule"}`}
                 onClick={() => {
                   if (picking) return;
                   setPicking(true);
@@ -239,49 +288,90 @@ export function Viewport({
                   });
                 }}
               >
-                {picking ? "Clicca un punto nella scena…" : `Posa la postazione con un clic${activeShot ? ` (${activeShot})` : ""}`}
+                {picking ? "Clicca un punto nella scena…" : "Posala con un clic nella scena"}
               </button>
-              <button type="button" className="border-rule min-h-9 border px-2.5" onClick={() => scene.current && onPlace(scene.current.cameraModelPos())}>
-                Postazione = camera
+              <button type="button" className="border-rule min-h-10 border px-2.5" onClick={() => scene.current && onPlace(scene.current.cameraModelPos())}>
+                Mettila dov'è la camera
               </button>
-            </>
+            </Group>
           )}
-          <button
-            type="button"
-            className="border-rule min-h-9 border px-2.5"
-            onClick={async () => {
-              const data = await scene.current?.screenshot(1920);
-              if (!data) return;
-              const a = document.createElement("a");
-              a.href = data;
-              a.download = `elm-forense-Z${state.frame.toFixed(1)}-${mode}.png`;
-              a.click();
-              setShot("Fotogramma salvato");
-              window.setTimeout(() => setShot(null), 1500);
-            }}
-          >
-            {shot ?? "Salva fotogramma"}
-          </button>
-          <label className="flex min-h-9 items-center gap-2">
-            <span className="text-mute">Grafica</span>
-            <select className="border-rule bg-sheet min-h-9 border px-2" value={quality} onChange={(e) => setQuality(e.target.value as Quality | "auto")}>
-              <option value="auto">Automatica ({level})</option>
-              <option value="alta">Alta</option>
-              <option value="media">Media</option>
-              <option value="bassa">Bassa</option>
-            </select>
-          </label>
-        </div>
+          {sceneOptions}
+          <Group title="Obiettivo">
+            <Slider label={`Focale, equivalente 35 mm: ${lens.focalMm} mm`} value={lens.focalMm} min={14} max={400} step={1} set={(focalMm) => patch({ focalMm })} />
+            <Slider label={`Esposizione: ${lens.exposure.toFixed(2).replace(".", ",")}`} value={lens.exposure} min={0.3} max={2.5} step={0.05} set={(exposure) => patch({ exposure })} />
+            <Toggle label="Profondità di campo" on={lens.dof} set={(dof) => patch({ dof })} />
+            {lens.dof && <Slider label={`Diaframma: f/${lens.fStop.toFixed(1).replace(".", ",")}`} value={lens.fStop} min={1.4} max={22} step={0.1} set={(fStop) => patch({ fStop })} />}
+            <Toggle label="Pellicola 1963" on={lens.film1963} set={(film1963) => patch({ film1963 })} />
+          </Group>
+          <Group title="Movimento">
+            <Toggle label="Cammina sul terreno (gravità)" on={lens.walk} set={(walk) => patch({ walk })} />
+            <Toggle label="Le viste fisse seguono l'auto" on={lens.track} set={(track) => patch({ track })} />
+          </Group>
+          <Group title="Immagine">
+            <label className="flex min-h-10 items-center gap-2">
+              <span className="text-mute">Grafica</span>
+              <select className="border-rule bg-paper min-h-10 flex-1 border px-2" value={quality} onChange={(e) => setQuality(e.target.value as Quality | "auto")}>
+                <option value="auto">Automatica ({level})</option>
+                <option value="alta">Alta</option>
+                <option value="media">Media</option>
+                <option value="bassa">Bassa</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="border-rule min-h-10 border px-2.5"
+              onClick={async () => {
+                const data = await scene.current?.screenshot(1920);
+                if (!data) return;
+                const a = document.createElement("a");
+                a.href = data;
+                a.download = `elm-forense-Z${state.frame.toFixed(1)}-${mode}.png`;
+                a.click();
+                setShot("Fotogramma salvato");
+                window.setTimeout(() => setShot(null), 1500);
+              }}
+            >
+              {shot ?? "Salva fotogramma"}
+            </button>
+          </Group>
+        </aside>
       </div>
-    </div>
-  );
-}
 
-function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
-  return (
-    <label className="flex min-h-9 items-center gap-1.5">
-      <input type="checkbox" className="accent-ink" checked={on} onChange={(e) => set(e.target.checked)} />
-      <span>{label}</span>
-    </label>
+      {timeline}
+
+      {showFilm && <div className={full ? "max-h-[35svh] shrink-0 overflow-y-auto" : "pt-2"}>{filmPanel}</div>}
+      {mode === "fotografo" && (
+        <div className="border-rule bg-sheet mt-2 flex shrink-0 flex-col gap-2 border p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex min-w-0 items-center gap-2">
+              <span className="text-mute">Camera</span>
+              <select className="border-rule bg-paper min-h-10 min-w-0 border px-2" value={camId} onChange={(e) => lookFrom(e.target.value)}>
+                {EVENT_CAMERAS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-mute">Vai a</span>
+            {cam.syncs.map((sy) => (
+              <button key={sy.label} type="button" className="border-rule min-h-10 border px-2.5 text-left" title={`sincronia: ${sy.status}`} onClick={() => onJump?.(sy.frame)}>
+                {sy.label}
+              </button>
+            ))}
+          </div>
+          <p className={full ? "hidden" : "text-pretty"}>
+            <span className="text-mute">Posizione ({cam.whereStatus}):</span> {cam.where}
+          </p>
+          <p className={full ? "hidden" : "text-mute text-pretty"}>
+            {cam.lens}; vista a {cam.focalMm} mm equivalenti. Fonte:{" "}
+            <a className="underline" href={cam.url} target="_blank" rel="noreferrer">
+              {cam.source}
+            </a>
+            . Le immagini originali non sono incluse: è la vista ricostruita da quel punto.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

@@ -5,6 +5,7 @@
  *
  * Serve solo alla scena: il calcolo usa ancora le ostruzioni e le quote del banco.
  */
+import { inPolygon, polygonTest } from "./polygon";
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, RawTexture, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import type { Vec } from "@/forense/model";
 import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
@@ -210,16 +211,6 @@ const area = (p: P2[]) => {
   return a / 2;
 };
 
-export function inPolygon(s: number, y: number, p: P2[]): boolean {
-  let inside = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [si, yi] = p[i]!;
-    const [sj, yj] = p[j]!;
-    if (yi > y !== yj > y && s < ((sj - si) * (y - yi)) / (yj - yi) + si) inside = !inside;
-  }
-  return inside;
-}
-
 export const centroid = (p: P2[]): P2 => {
   let s = 0;
   let y = 0;
@@ -352,7 +343,9 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
       }
     const all: number[] = [];
     const parts: Record<"prato" | "piazzale" | "suolo", number[]> = { prato: [], piazzale: [], suolo: [] };
-    const kind = (s: number, y: number) => (inPolygon(s, y, D.park) ? "prato" : D.parking.some((p) => inPolygon(s, y, p)) ? "piazzale" : "suolo");
+    const inPark = polygonTest(D.park);
+    const inParking = D.parking.map((p) => polygonTest(p));
+    const kind = (s: number, y: number) => (inPark(s, y) ? "prato" : inParking.some((f) => f(s, y)) ? "piazzale" : "suolo");
     // Le celle a cavallo di un confine si dividono in quadretti di mezzo piede: bordi netti, senza scalette.
     const FINE = 10;
     const at = (s: number, y: number) => {

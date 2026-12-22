@@ -3,6 +3,7 @@
  * semplice: un JSON con parti e materiali e un file binario con posizioni, normali e indici. Niente loader esterni.
  * Unità piedi, sistema dell'auto della scena: x avanti dal centro, y in alto dal piano stradale, z verso sinistra.
  */
+import { fetchBin } from "./download";
 import { Color3, Mesh, PBRMaterial, VertexData, type Scene, type TransformNode } from "./babylon";
 
 export interface Chunk {
@@ -37,10 +38,7 @@ export async function fetchModel(base: string): Promise<{ meta: CarFile; bin: Ar
       if (!r.ok) throw new Error(`${base}.json: ${r.status}`);
       return r.json() as Promise<CarFile>;
     }),
-    fetch(`${base}.bin`).then((r) => {
-      if (!r.ok) throw new Error(`${base}.bin: ${r.status}`);
-      return r.arrayBuffer();
-    }),
+    fetchBin(base),
   ]);
   return { meta, bin };
 }
