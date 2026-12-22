@@ -192,6 +192,7 @@ export class PlazaScene {
   private split: Split | null = null;
   private pane: 1 | 2 = 1;
   private posed = false;
+  private posedByLink = false;
   private soloQuality: Quality = "alta";
   private pipeline: DefaultRenderingPipeline;
   private sun: DirectionalLight;
@@ -505,7 +506,14 @@ export class PlazaScene {
     if (st) {
       this.state = null;
       this.setState(st);
+      // un'inquadratura arrivata con un link vince su quella predefinita della vista
+      const [pose, lens] = [this.getPose(), this.getLens()];
       this.setMode(this.mode);
+      if (this.posedByLink) {
+        this.setLens(lens);
+        this.setPose(pose);
+        this.onModeChange?.(this.mode);
+      }
     }
     this.onProgress?.(0.9, "Preparo luci e materiali");
     await this.scene.whenReadyAsync();
@@ -740,6 +748,26 @@ export class PlazaScene {
     return this.mode;
   }
 
+  /** Inquadratura in numeri. Orbita: alpha, beta, raggio e bersaglio; altre viste: posizione e rotazione. */
+  getPose(): number[] {
+    const { free: f, orbit: o } = this;
+    if (this.mode === "orbita") return [o.alpha, o.beta, o.radius, o.target.x, o.target.y, o.target.z];
+    return [f.position.x, f.position.y, f.position.z, f.rotation.x, f.rotation.y];
+  }
+
+  /** Rimette un'inquadratura presa con `getPose`, dopo aver scelto la stessa vista. */
+  setPose(p: number[]) {
+    this.posedByLink = true;
+    if (this.mode === "orbita" && p.length === 6) {
+      this.orbit.setTarget(new Vector3(p[3], p[4], p[5]));
+      this.aimOrbit(p[0]!, p[1]!, p[2]!);
+    } else if (this.mode !== "orbita" && p.length === 5) {
+      this.free.position.set(p[0]!, p[1]!, p[2]!);
+      this.free.rotation.set(p[3]!, p[4]!, 0);
+    }
+    this.wake(1500);
+  }
+
   // ----------------------------------------------------- secondo riquadro
 
   setSplit(split: Split | null) {
@@ -839,12 +867,18 @@ export class PlazaScene {
     return W({ ...f, z: Math.max(f.z + 0.2, terrainZ(f.s, f.y, p.overpassS) + 5) });
   }
 
+  /** La posizione si ricalcola subito: chi sposta il bersaglio prima del disegno rifà gli angoli da quella vecchia. */
+  private aimOrbit(alpha: number, beta: number, radius: number) {
+    this.orbit.alpha = alpha;
+    this.orbit.beta = beta;
+    this.orbit.radius = radius;
+    this.orbit.getViewMatrix(true);
+  }
+
   /** Orbita con l'inquadratura d'insieme di partenza. */
   overview() {
     this.setMode("orbita");
-    this.orbit.alpha = OVERVIEW.alpha;
-    this.orbit.beta = OVERVIEW.beta;
-    this.orbit.radius = OVERVIEW.radius;
+    this.aimOrbit(OVERVIEW.alpha, OVERVIEW.beta, OVERVIEW.radius);
     this.setLens({ focalMm: 35 });
     this.onModeChange?.("orbita");
   }

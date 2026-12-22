@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINE_2004 } from "@/forense/engine2004";
 import { n, type Environment, type Plaza, type Thesis, type ThesisResult } from "@/forense/model";
 import { EVIDENCE } from "@/forense/evidence";
+import { TERMINAL_FIELDS } from "@/forense/fields";
 import { GapAnalysis, TorsoAnalysis } from "@/ui/GapAnalysis";
 import type { Vec } from "@/forense/model";
 import type { McResult } from "@/forense/montecarlo";
@@ -11,7 +12,7 @@ import {
   compareWith2004,
   rateEngine2004,
   rateReconstruction,
-  rateThesis,
+  thesisRating,
   type Criterion,
   type Rating,
 } from "@/forense/rating";
@@ -128,7 +129,7 @@ function ThesisCard({
   env: Environment;
   tp: TerminalParams;
 }) {
-  const rating = useMemo(() => rateThesis(thesis, result, env, tp), [thesis, result, env, tp]);
+  const rating = useMemo(() => thesisRating(thesis, result, env, tp), [thesis, result, env, tp]);
   const mc = useMonteCarlo();
   const key = JSON.stringify([thesis, env]);
   const st = mc.state;
@@ -478,57 +479,6 @@ function BodyCard({ title, traces, result, env, tp, onFragments }: { title: stri
     </article>
   );
 }
-
-const TERMINAL_FIELDS: { key: keyof TerminalParams; label: string; unit: string; step: number }[] = [
-  { key: "grains", label: "Massa del proiettile", unit: "gr", step: 1 },
-  { key: "caliberMm", label: "Calibro", unit: "mm", step: 0.01 },
-  { key: "tissueRho", label: "Densità tessuti", unit: "g/cm³", step: 0.01 },
-  { key: "boneRho", label: "Densità osso", unit: "g/cm³", step: 0.05 },
-  { key: "cdStable", label: "Cd stabile", unit: "", step: 0.01 },
-  { key: "cdTumble", label: "Cd di traverso", unit: "", step: 0.05 },
-  { key: "neckIn", label: "Tessuto prima dell'imbardata", unit: "in", step: 0.5 },
-  { key: "yawRateDegIn", label: "Crescita dell'imbardata", unit: "°/in", step: 1 },
-  { key: "skullIn", label: "Spessore cranico", unit: "in", step: 0.01 },
-  { key: "sigmaTissueDeg", label: "Deviazione nel tessuto", unit: "°/√in", step: 0.1 },
-  { key: "sigmaBoneDeg", label: "Deviazione per strato d'osso", unit: "°", step: 0.5 },
-  { key: "skinEAJcm2", label: "Pelle: energia per area per perforarla (DiMaio e Copeland 1982: 19,1)", unit: "J/cm²", step: 1 },
-  { key: "vStop", label: "Arresto nel tessuto", unit: "ft/s", step: 10 },
-  { key: "vGlass", label: "Foratura del parabrezza, proiettile intero", unit: "ft/s", step: 25 },
-  { key: "crackFromLeftIn", label: "Piombo nel vetro: dal bordo sinistro", unit: "in", step: 0.5 },
-  { key: "crackFromTopIn", label: "Piombo nel vetro: dal bordo superiore", unit: "in", step: 0.5 },
-  { key: "dentRightIn", label: "Ammaccatura: a destra dello specchietto", unit: "in", step: 0.5 },
-  { key: "vFrag", label: "Rottura nell'osso sopra", unit: "ft/s", step: 50 },
-  { key: "fragCount", label: "Numero di frammenti", unit: "", step: 1 },
-  { key: "fragRetained", label: "Massa che esce dalla rottura", unit: "quota", step: 0.05 },
-  { key: "fragBigShare", label: "Quota nei due frammenti grandi", unit: "quota", step: 0.05 },
-  { key: "fragSpreadDeg", label: "Apertura della rosa (1σ)", unit: "°", step: 1 },
-  { key: "fragSpeedFactor", label: "Velocità dei frammenti", unit: "× proiettile", step: 0.05 },
-  { key: "fragCd", label: "Cd dei frammenti", unit: "", step: 0.05 },
-  { key: "fragShape", label: "Fattore di forma", unit: "", step: 0.05 },
-  { key: "glassCrackEA", label: "Incrinatura del vetro sopra", unit: "ft·lb/in²", step: 5 },
-  { key: "glassPierceEA", label: "Foratura del vetro sopra", unit: "ft·lb/in²", step: 25 },
-  { key: "chromeDentEA", label: "Ammaccatura della cornice sopra", unit: "ft·lb/in²", step: 5 },
-  { key: "headYawDeg", label: "Testa: rotazione (+ verso la sua sinistra)", unit: "°", step: 5 },
-  { key: "headPitchDeg", label: "Testa: flessione (+ mento in basso)", unit: "°", step: 5 },
-  { key: "headRollDeg", label: "Testa: inclinazione (+ verso la spalla sinistra)", unit: "°", step: 5 },
-  { key: "sprayWeight", label: "Rosa piegata dal percorso nel cranio", unit: "0–1", step: 0.1 },
-  { key: "entryHigh", label: "Ingresso nel capo: 0 = referto di Bethesda, 1 = HSCA (Humes 1978), 2 = Humes all'HSCA 1977, 3 = lettura di Parkland", unit: "", step: 1 },
-  { key: "fragAtExit", label: "Rottura all'uscita dal cranio (1 = sì)", unit: "", step: 1 },
-  { key: "wsWidthIn", label: "Larghezza del parabrezza (non documentata; grezzo 66 in)", unit: "in", step: 1 },
-  { key: "wsHeightIn", label: "Altezza del parabrezza lungo l'inclinazione (non documentata; grezzo 30 in)", unit: "in", step: 0.5 },
-  { key: "airYawDegFt", label: "Imbardata in aria dopo un corpo", unit: "°/ft", step: 1 },
-  { key: "boneDeformLoss", label: "Energia assorbita a ogni urto con l'osso (di traverso)", unit: "quota", step: 0.05 },
-  { key: "tissueStrengthMPa", label: "Resistenza propria del tessuto (Poncelet)", unit: "MPa", step: 0.25 },
-  { key: "boneStrengthFactor", label: "Resistenza dell'osso / tessuto", unit: "×", step: 1 },
-  { key: "cdBase", label: "Cd di base (base piatta avanti)", unit: "", step: 0.05 },
-  { key: "yawMaxDeg", label: "Imbardata massima (180 = può andare di base)", unit: "°", step: 15 },
-  { key: "boneYawDeflectGain", label: "Deviazione sull'osso: aumento con l'imbardata", unit: "×", step: 1 },
-  { key: "ricochet", label: "Rimbalzi su cornice, specchietto e vetro (1 = sì)", unit: "", step: 1 },
-  { key: "ricochetCritDeg", label: "Rimbalzo sul metallo: angolo radente critico", unit: "°", step: 5 },
-  { key: "ricochetRatio", label: "Rimbalzo: uscita / arrivo (angolo)", unit: "", step: 0.05 },
-  { key: "ricochetScatterDeg", label: "Rimbalzo: dispersione", unit: "°", step: 1 },
-  { key: "cabinSurfaces", label: "Abitacolo: bordi e montanti cromati, pannelli delle portiere (1 = sì)", unit: "", step: 1 },
-];
 
 function TerminalEditor({ tp, set }: { tp: TerminalParams; set: (t: TerminalParams) => void }) {
   return (

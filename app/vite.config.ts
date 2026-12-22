@@ -23,6 +23,7 @@ const packModels = (): Plugin => {
 export default defineConfig({
   plugins: [react(), tailwindcss(), packModels()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
+  define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version) },
   worker: { format: "es" },
   build: {
     chunkSizeWarningLimit: 2500,

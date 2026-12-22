@@ -17,6 +17,8 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
 - **Il filmato originale accanto alla scena**: apri la tua copia ufficiale del filmato Zapruder (gli Archivi Nazionali lasciano scaricarla per studio) o di Nix, Muchmore, Bronson, Hughes, Towner e Dorman, segna uno o due istanti e il video segue riproduzione, rallentatore e barra del tempo, accanto o sovrapposto alla scena. Il file resta sul tuo computer: il sito non lo riceve e non lo distribuisce.
 - **Visita guidata**: dieci tappe, dall'arrivo del corteo su Main al segno sul parabrezza, con l'inquadratura e il tratto di filmato giusti per ognuna. Alla fine tesi e impostazioni di prima tornano al loro posto.
+- **Link che riapre tutto**: «Copia il link» mette nell'indirizzo tesi, parametri, istante e inquadratura. Chi lo apre vede la stessa scena, e la sua ricostruzione salvata non si tocca finché non lo decide.
+- **Rapporto PDF**: valutazione delle due tesi, criteri uno per uno, balistica sui corpi, parametri cambiati e fonti cliccabili, con l'immagine della scena e il link per riaprirla.
 - **Vista affiancata**: due inquadrature dello stesso istante, per esempio la finestra e la cinepresa di Zapruder, oppure la stessa inquadratura con una tesi per parte.
 - **Scena in primo piano**: riempie lo schermo appena si apre e passa a schermo intero con un tasto (F). La barra del tempo sta sotto la scena, con gli spari e i momenti dell'evento segnati; tutto il resto è raccolto nel pannello «Opzioni». Le schede di valutazione mostrano subito ciò che non torna e aprono il resto a richiesta.
 - **Anche dal telefono**: un dito ruota o guarda intorno, due dita ingrandiscono, una leva sullo schermo fa camminare in prima persona.
@@ -41,6 +43,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 | ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
 | ![La pagina con il pannello delle opzioni aperto](app/docs/interfaccia.png) | <img src="app/docs/telefono.png" alt="Prima persona sul telefono, con la leva per camminare" width="260"> |
 | ![Z313 visto dalla finestra con la tesi A e dalla staccionata con la tesi B](app/docs/affiancata.png) | ![Una tappa della visita guidata](app/docs/visita.png) |
+| ![Le prime due pagine del rapporto PDF](app/docs/rapporto.png) | ![Una ricostruzione aperta da un link](app/docs/link.png) |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
 
 ## Cosa dice oggi il banco
@@ -64,7 +67,7 @@ npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
 ```
 
-I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1`, `?visita=1` (tutti i parametri nel [README tecnico](app/README.md)).
+Per condividere il proprio lavoro c'è «Copia il link», sotto la scena. Per aprire una vista precisa bastano i parametri nell'indirizzo: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1`, `?visita=1` (tutti i parametri nel [README tecnico](app/README.md)).
 
 ## Struttura
 

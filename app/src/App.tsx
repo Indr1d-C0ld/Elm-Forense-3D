@@ -1,10 +1,13 @@
 import { EVENT_FRAMES } from "./forense/route";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SurveyMap, SurveySection } from "@/ui/survey";
-import { Viewport } from "@/ui/Viewport";
+import { Viewport, type ViewApi } from "@/ui/Viewport";
+import { LinkNotice, ShareBar } from "@/ui/ShareBar";
+import { decodeShare, encodeShare, resultMarks, sameMarks, shareCode, shareUrl, type SavedPage } from "@/forense/share";
 import { Timeline } from "@/ui/Timeline";
 import { TourStrip } from "@/ui/Tour";
 import { TOUR } from "@/forense/tour";
+import { ENV_FIELDS } from "@/forense/fields";
 import { Group, Slider, Toggle } from "@/ui/controls";
 import { RatingPanel } from "@/ui/RatingPanel";
 import { compareWith2004 } from "@/forense/rating";
@@ -57,6 +60,10 @@ const EVENT_MARKS = [
 
 const STORE = "elm-forense-3d-v2";
 const URLP = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+/** Ricostruzione arrivata con un link: null se non c'è, "rovinato" se non si legge. */
+const LINK_CODE = typeof window !== "undefined" ? shareCode(window.location.hash) : null;
+const LINK = LINK_CODE === null ? null : (decodeShare(LINK_CODE) ?? ("rovinato" as const));
+const SHARED = LINK === "rovinato" ? null : LINK;
 const CAMS = ["orbita", "libera", "finestra", "mirino", "zapruder", "staccionata", "auto", "proiettile", "testimone"] as const;
 const URL_CAM = CAMS.find((c) => c === URLP.get("cam"));
 const URL_FRAME = URLP.has("frame") ? Number(URLP.get("frame")) : null;
@@ -120,6 +127,20 @@ function Field({
   );
 }
 
+/** Il PDF accetta i JPEG così come sono. */
+async function toJpeg(png: string): Promise<{ data: Uint8Array; w: number; h: number }> {
+  const img = new Image();
+  img.src = png;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  c.getContext("2d")!.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((done) => c.toBlob(done, "image/jpeg", 0.88));
+  if (!blob) throw new Error("immagine non convertita");
+  return { data: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height };
+}
+
 function statusClass(kind: "ok" | "bad" | "mid"): string {
   if (kind === "bad") return "text-oxide";
   if (kind === "mid") return "text-brass";
@@ -127,40 +148,45 @@ function statusClass(kind: "ok" | "bad" | "mid"): string {
 }
 
 export function App() {
-  const [env, setEnv] = useState<Environment>(DEFAULT_ENV);
-  const [thesisA, setThesisA] = useState<Thesis>(PRESET_COMMISSION);
-  const [thesisB, setThesisB] = useState<Thesis>(PRESET_FENCE);
-  const [frame, setFrame] = useState(313);
-  const [show, setShow] = useState<"a" | "b" | "entrambi">("entrambi");
-  const [side, setSide] = useState<"a" | "b">("a");
-  const [shotId, setShotId] = useState(PRESET_COMMISSION.shots[0]?.id ?? "c1");
+  const [env, setEnv] = useState<Environment>(SHARED?.env ?? DEFAULT_ENV);
+  const [thesisA, setThesisA] = useState<Thesis>(SHARED?.thesisA ?? PRESET_COMMISSION);
+  const [thesisB, setThesisB] = useState<Thesis>(SHARED?.thesisB ?? PRESET_FENCE);
+  const [frame, setFrame] = useState(SHARED?.frame ?? 313);
+  const [show, setShow] = useState<"a" | "b" | "entrambi">(SHARED?.page.show ?? "entrambi");
+  const [side, setSide] = useState<"a" | "b">(SHARED?.page.side ?? "a");
+  const [shotId, setShotId] = useState(SHARED?.page.shotId ?? PRESET_COMMISSION.shots[0]?.id ?? "c1");
   const [placing, setPlacing] = useState(false);
   const [ready, setReady] = useState(false);
   const [copied, setCopied] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(0.25);
+  const [speed, setSpeed] = useState(SHARED?.page.speed ?? 0.25);
   const [tab, setTab] = useState<"valutazione" | "testimoni" | "postazioni" | "banco">(
-    (["testimoni", "postazioni", "banco"] as const).find((t) => t === URLP.get("tab")) ?? "valutazione",
+    (["testimoni", "postazioni", "banco"] as const).find((t) => t === URLP.get("tab")) ?? SHARED?.page.tab ?? "valutazione",
   );
   const [exploreMap, setExploreMap] = useState<ExploreResult | null>(null);
-  const [acSel, setAcSel] = useState<ShotRef | null>(null);
-  const [selectedWitness, setSelectedWitness] = useState<string | null>(null);
-  const [showMap, setShowMap] = useState(URLP.get("mappa") === "1");
-  const [show2004, setShow2004] = useState(true);
-  const [showCrown, setShowCrown] = useState(URLP.get("chioma") === "1");
-  const [showLabels, setShowLabels] = useState(true);
-  const [hourCST, setHourCST] = useState(12.5);
+  const [acSel, setAcSel] = useState<ShotRef | null>(SHARED?.page.sound ?? null);
+  const [selectedWitness, setSelectedWitness] = useState<string | null>(SHARED?.page.witness ?? null);
+  const [showMap, setShowMap] = useState(SHARED?.page.soundMap ?? URLP.get("mappa") === "1");
+  const [show2004, setShow2004] = useState(SHARED?.page.motor2004 ?? true);
+  const [showCrown, setShowCrown] = useState(SHARED?.page.crown ?? URLP.get("chioma") === "1");
+  const [showLabels, setShowLabels] = useState(SHARED?.page.labels ?? true);
+  const [hourCST, setHourCST] = useState(SHARED?.page.hourCST ?? 12.5);
   const [terminal, setTerminal] = useState<TerminalParams>(() => {
+    if (SHARED) return SHARED.terminal;
     const t = URLP.get("testa")?.split(",").map(Number);
     return t && t.length >= 2 && t.every(Number.isFinite) ? { ...TERMINAL_DEFAULTS, headYawDeg: t[0]!, headPitchDeg: t[1]! } : TERMINAL_DEFAULTS;
   });
   const [gapLine, setGapLine] = useState<{ frame: number; pts: { s: number; y: number; z: number }[] } | null>(null);
   const [fragViz, setFragViz] = useState<{ side: "a" | "b"; frame: number; run: FragmentRun }[]>([]);
-  const [xray, setXray] = useState(URLP.get("xray") === "1");
+  const [xray, setXray] = useState(SHARED?.page.xray ?? URLP.get("xray") === "1");
   const raf = useRef(0);
   /** fotogramma a cui fermare da sola la riproduzione (tratti della visita) */
   const stopAt = useRef<number | null>(null);
   const [tour, setTour] = useState<number | null>(null);
+  /** ricostruzione aperta da un link: finché non si sceglie se tenerla, quella salvata qui non si tocca */
+  const [opened, setOpened] = useState<"link" | "cambiato" | "rovinato" | null>(LINK === "rovinato" ? "rovinato" : LINK ? "link" : null);
+  const guest = opened === "link" || opened === "cambiato";
+  const scene3d = useRef<ViewApi | null>(null);
 
   useEffect(() => {
     if (!playing) return;
@@ -186,7 +212,7 @@ export function App() {
     return () => cancelAnimationFrame(raf.current);
   }, [playing, speed, env.fps]);
 
-  useEffect(() => {
+  const loadSaved = () => {
     try {
       const raw = localStorage.getItem(STORE);
       if (raw) {
@@ -210,11 +236,13 @@ export function App() {
         if (saved.a?.shots?.length) setThesisA(saved.a);
         if (saved.b?.shots?.length) setThesisB(saved.b);
         if (typeof saved.frame === "number") setFrame(saved.frame);
-        if (URL_FRAME !== null && Number.isFinite(URL_FRAME)) setFrame(URL_FRAME);
       }
     } catch {
       /* il banco riparte dai preset */
     }
+  };
+  useEffect(() => {
+    if (!SHARED) loadSaved();
     if (URL_FRAME !== null && Number.isFinite(URL_FRAME)) setFrame(URL_FRAME);
     setReady(true);
   }, []);
@@ -222,10 +250,17 @@ export function App() {
   useEffect(() => {
     // si salva quando ci si ferma: in riproduzione il fotogramma cambia 60 volte al secondo
     // la visita usa le tesi predefinite: quelle dell'utente restano salvate com'erano
-    if (!ready || playing || tour !== null) return;
+    if (!ready || playing || tour !== null || guest) return;
     const t = window.setTimeout(() => localStorage.setItem(STORE, JSON.stringify({ env, a: thesisA, b: thesisB, frame })), 400);
     return () => window.clearTimeout(t);
-  }, [ready, playing, env, thesisA, thesisB, frame]);
+  }, [ready, playing, env, thesisA, thesisB, frame, guest]);
+
+  // un altro link incollato nella stessa scheda cambia solo la parte dopo #: si ricarica per aprirlo
+  useEffect(() => {
+    const change = () => shareCode(window.location.hash) !== null && window.location.reload();
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -369,6 +404,89 @@ export function App() {
     setFragViz(out);
   }, [resultA, resultB, env, terminal]);
 
+  // ------------------------------------------------------- link e rapporto
+  // segni che si ottengono da un calcolo: si rifanno una volta sola, con le tesi del link
+  const drawn = useRef(false);
+  useEffect(() => {
+    if (!SHARED || drawn.current) return;
+    drawn.current = true;
+    if (SHARED.marks.length && !sameMarks(SHARED.marks, resultMarks([resultA, resultB], [bodiesA, bodiesB]))) setOpened("cambiato");
+    const { fragments, gapFrame } = SHARED.page;
+    const runs = ([["a", resultA], ["b", resultB]] as const)
+      .filter(([sd]) => fragments.includes(sd))
+      .flatMap(([sd, r]) =>
+        r.shots.flatMap((shot) => {
+          const run = fragmentStats(shot, env, terminal, 80).representative;
+          return run ? [{ side: sd, frame: shot.frame, run }] : [];
+        }),
+      );
+    if (runs.length) setFragViz(runs);
+    const head = gapFrame === null ? undefined : [...resultA.shots, ...resultB.shots].find((x) => x.aim === "capo" && x.frame === gapFrame);
+    if (head) setGapLine({ frame: head.frame, pts: backProject(head, env, terminal).line });
+  }, [resultA, resultB, bodiesA, bodiesB, env, terminal]);
+
+  const getLink = () => {
+    const page: SavedPage = {
+      show, side, shotId, tab, speed, hourCST, xray,
+      labels: showLabels,
+      motor2004: show2004,
+      crown: showCrown,
+      soundMap: showMap,
+      sound: acSel,
+      witness: selectedWitness,
+      fragments: (["a", "b"] as const).filter((sd) => fragViz.some((x) => x.side === sd)),
+      gapFrame: gapLine?.frame ?? null,
+    };
+    const code = encodeShare({ thesisA, thesisB, env, terminal, frame, page, view: scene3d.current?.view() ?? null, marks: resultMarks([resultA, resultB], [bodiesA, bodiesB]) });
+    return shareUrl(window.location.href, code);
+  };
+  const makeReport = async () => {
+    const [{ buildReport }, shot] = await Promise.all([import("@/forense/report"), scene3d.current?.picture() ?? null]);
+    const date = new Date();
+    const data = buildReport({
+      a: { thesis: thesisA, result: resultA, bodies: bodiesA },
+      b: { thesis: thesisB, result: resultB, bodies: bodiesB },
+      env, terminal, plaza, frame, date,
+      link: getLink(),
+      site: window.location.origin + window.location.pathname,
+      version: __VERSION__,
+      picture: shot && { ...(await toJpeg(shot.png)), caption: shot.caption },
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+    a.download = `elm-forense-rapporto-${date.toLocaleDateString("sv-SE")}.pdf`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+  const dropLink = () => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    setOpened(null);
+  };
+  /** Chiude la ricostruzione del link e rimette quella salvata in questo browser. */
+  const backToMine = () => {
+    setPlaying(false);
+    setEnv(DEFAULT_ENV);
+    setThesisA(PRESET_COMMISSION);
+    setThesisB(PRESET_FENCE);
+    setFrame(313);
+    loadSaved();
+    setTerminal(TERMINAL_DEFAULTS);
+    setShow("entrambi");
+    setSide("a");
+    setShow2004(true);
+    setShowCrown(false);
+    setShowLabels(true);
+    setShowMap(false);
+    setHourCST(12.5);
+    setXray(false);
+    setFragViz([]);
+    setGapLine(null);
+    setAcSel(null);
+    setSelectedWitness(null);
+    scene3d.current?.apply(null);
+    dropLink();
+  };
+
   const active = side === "a" ? thesisA : thesisB;
   const setActive = side === "a" ? setThesisA : setThesisB;
   const mph = plaza.carSpeedFps / 1.466666;
@@ -443,7 +561,9 @@ export function App() {
         </p>
       </header>
 
-      <div>
+      {opened && tour === null && <LinkNotice opened={opened} onKeep={dropLink} onBack={backToMine} />}
+
+      <div className={opened && tour === null ? "con-avviso" : undefined}>
         <Viewport
           onJump={(f) => {
             setPlaying(false);
@@ -453,6 +573,8 @@ export function App() {
           playing={playing}
           speed={speed}
           initialMode={URL_CAM}
+          initialView={SHARED?.view}
+          api={scene3d}
           tour={tour === null ? null : TOUR[tour]!}
           onTour={() => (tour === null ? startTour() : endTour())}
           onReady={onSceneReady}
@@ -564,6 +686,8 @@ export function App() {
       </div>
 
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <ShareBar disabled={tour !== null} getLink={getLink} makeReport={makeReport} />
+
       <nav ref={tabs} className="border-rule flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {(
           [
@@ -900,45 +1024,21 @@ export function App() {
           <details className="border-rule bg-sheet border p-4">
             <summary className="min-h-11 cursor-pointer font-medium">Ambiente, arma, seduta</summary>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <Field label="Cadenza cinepresa" unit="fps" value={env.fps} step={0.1} min={16} max={20} onChange={(fps) => patchEnv({ fps })} />
-              <Field label="Velocità iniziale" unit="ft/s" value={env.v0} step={10} min={1000} max={3000} onChange={(v0) => patchEnv({ v0 })} />
-              <Field label="Temperatura" unit="°F" value={env.tempF} step={1} onChange={(tempF) => patchEnv({ tempF })} />
-              <Field label="Pressione" unit="inHg" value={env.pressureInHg} step={0.01} onChange={(pressureInHg) => patchEnv({ pressureInHg })} />
-              <Field label="Vento" unit="mph" value={env.windMph} step={1} min={0} max={40} onChange={(windMph) => patchEnv({ windMph })} />
-              <Field label="Vento da" unit="°" value={env.windFromDeg} step={5} onChange={(windFromDeg) => patchEnv({ windFromDeg })} />
-              <Field label="Azimut di Elm (corda Z225–Z313)" unit="°" value={env.elmAzimuthDeg} step={0.5} onChange={(elmAzimuthDeg) => patchEnv({ elmAzimuthDeg })} />
-              <Field label="Curva di Elm (1 = vera, 0 = retta)" unit="" value={env.elmCurve ?? 1} step={1} min={0} max={1} onChange={(elmCurve) => patchEnv({ elmCurve })} />
-              <Field label="Soglia otturatore" unit="s" value={env.boltMinS} step={0.1} min={0.5} max={6} onChange={(boltMinS) => patchEnv({ boltMinS })} />
-              <Field label="Quota del dorso" unit="ft" value={env.hRef} step={0.1} onChange={(hRef) => patchEnv({ hRef })} />
-              <Field label="Capo sopra il dorso" unit="ft" value={env.headUp} step={0.05} onChange={(headUp) => patchEnv({ headUp })} />
-              <Field label="Dorso, nord della mezzeria" unit="ft" value={env.yTrack} step={0.1} onChange={(yTrack) => patchEnv({ yTrack })} />
-              <Field label="Anteriore, avanti" unit="ft" value={env.connallyFwd} step={0.1} onChange={(connallyFwd) => patchEnv({ connallyFwd })} />
-              <Field label="Anteriore, verso nord" unit="ft" value={env.connallyLat} step={0.05} onChange={(connallyLat) => patchEnv({ connallyLat })} />
-              <Field label="Anteriore, più basso" unit="ft" value={env.connallyDn} step={0.05} onChange={(connallyDn) => patchEnv({ connallyDn })} />
-              <div className="col-span-full flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-mute">Posizione del Governatore:</span>
-                {GOVERNOR_POSTURES.map((p) => (
-                  <button key={p.id} type="button" className="border-rule min-h-9 border px-2.5" onClick={() => patchEnv(p.env)}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <Field label="Governatore: rotazione del busto (+ a destra)" unit="°" value={env.connallyYawDeg ?? 0} step={5} onChange={(connallyYawDeg) => patchEnv({ connallyYawDeg })} />
-              <Field label="Governatore: inclinazione (+ indietro)" unit="°" value={env.connallyLeanDeg ?? 0} step={5} onChange={(connallyLeanDeg) => patchEnv({ connallyLeanDeg })} />
-              <Field label="Governatore: ferita a destra della mediana" unit="in" value={env.connallyWoundRightIn ?? 7.25} step={0.25} onChange={(connallyWoundRightIn) => patchEnv({ connallyWoundRightIn })} />
-              <Field label="Anteriore piegato dal frame" unit="Z" value={env.slumpFrame} step={1} min={133} max={9999} onChange={(slumpFrame) => patchEnv({ slumpFrame })} />
-              <Field label="Piegato verso sinistra" unit="ft" value={env.slumpLeft} step={0.1} onChange={(slumpLeft) => patchEnv({ slumpLeft })} />
-              <Field label="Piegato in basso" unit="ft" value={env.slumpDown} step={0.1} onChange={(slumpDown) => patchEnv({ slumpDown })} />
-              <Field label="Scala chioma" unit="×" value={env.foliageScale} step={0.05} min={0.5} max={1.6} onChange={(foliageScale) => patchEnv({ foliageScale })} />
-              <Field label="Fascia passeggeri" unit="in" value={env.toleranceIn} step={1} min={1} max={24} onChange={(toleranceIn) => patchEnv({ toleranceIn })} />
-              <Field label="Cordolo di Main (Tague), stazione" unit="ft" value={env.curbS} step={5} onChange={(curbS) => patchEnv({ curbS })} />
-              <Field label="Cordolo di Main (Tague), nord" unit="ft" value={env.curbY} step={1} onChange={(curbY) => patchEnv({ curbY })} />
-              <Field label="Dal-Tex, stazione" unit="ft" value={env.daltexS} step={1} onChange={(daltexS) => patchEnv({ daltexS })} />
-              <Field label="Dal-Tex, nord" unit="ft" value={env.daltexY} step={1} onChange={(daltexY) => patchEnv({ daltexY })} />
-              <Field label="Dal-Tex, quota" unit="ft" value={env.daltexZ} step={0.5} onChange={(daltexZ) => patchEnv({ daltexZ })} />
-              <Field label="Main, stazione" unit="ft" value={env.tagueS} step={5} onChange={(tagueS) => patchEnv({ tagueS })} />
-              <Field label="Main, nord" unit="ft" value={env.tagueY} step={1} onChange={(tagueY) => patchEnv({ tagueY })} />
-              <Field label="Main, quota" unit="ft" value={env.tagueZ} step={0.5} onChange={(tagueZ) => patchEnv({ tagueZ })} />
+              {ENV_FIELDS.map((f) => (
+                <Fragment key={f.key}>
+                  <Field label={f.label} unit={f.unit} value={env[f.key] ?? f.def ?? 0} step={f.step} min={f.min} max={f.max} onChange={(v) => patchEnv({ [f.key]: v })} />
+                  {f.key === "connallyDn" && (
+                    <div className="col-span-full flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-mute">Posizione del Governatore:</span>
+                      {GOVERNOR_POSTURES.map((p) => (
+                        <button key={p.id} type="button" className="border-rule min-h-9 border px-2.5" onClick={() => patchEnv(p.env)}>
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
+              ))}
             </div>
             <button type="button" className="border-rule mt-3 min-h-11 border px-3 text-sm" onClick={() => setEnv(DEFAULT_ENV)}>
               Ripristina l'ambiente

@@ -86,6 +86,12 @@
     height: clamp(16rem, calc(100svh - 22.5rem), 70rem);
   }
 }
+/* con l'avviso del link aperto la barra del tempo resta comunque in vista */
+@media (min-width: 40.01rem) {
+  .con-avviso .viewport {
+    height: clamp(16rem, calc(100svh - 22.5rem), 70rem);
+  }
+}
 .palco.fixed .viewport {
   height: 100%;
 }

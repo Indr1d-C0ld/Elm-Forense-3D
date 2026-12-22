@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { CameraMode, LensState, PlazaScene, Quality, SceneState } from "@/scene/plaza3d";
 import { EVENT_CAMERAS } from "@/forense/cameras";
 import { Group, Joystick, Slider, Toggle } from "@/ui/controls";
 import { FilmPanel, FilmScreen, useFilm } from "@/ui/Film";
 import type { SplitView, TourStop } from "@/forense/tour";
+import type { SavedView } from "@/forense/share";
 
 const QUALITY_KEY = "elm-forense-qualita";
 /** livello scelto dall'automatico in questa visita: si riparte da lì invece di rallentare di nuovo */
@@ -52,6 +53,19 @@ const SPLIT_VIEWS: { group: string; items: { id: SplitView; label: string }[] }[
 
 const VIEW = new Map(VIEWS.flatMap((g) => g.items).map((v) => [v.id, v]));
 
+const splitLabel = (v: SplitView) => SPLIT_VIEWS.flatMap((g) => g.items).find((x) => x.id === v)?.label ?? "";
+
+/** Quello che la pagina può chiedere alla scena per il link e per il rapporto. */
+export interface ViewApi {
+  /** null finché il motore 3D non è pronto */
+  view: () => SavedView | null;
+  /** null = inquadratura d'insieme di partenza */
+  apply: (v: SavedView | null) => void;
+  picture: () => Promise<{ png: string; caption: string } | null>;
+}
+
+const LENS: LensState = { focalMm: 35, dof: false, fStop: 2.8, exposure: 1, film1963: false, walk: true, track: true };
+
 /** Nome della tesi mostrata in un riquadro. */
 function PaneTag({ text }: { text: string }) {
   return <div className="pointer-events-none absolute top-2 right-2 bg-black/70 px-2 py-1 text-sm text-white">{text}</div>;
@@ -60,6 +74,8 @@ function PaneTag({ text }: { text: string }) {
 export function Viewport({
   state,
   initialMode,
+  initialView,
+  api,
   activeShot,
   onPlace,
   onJump,
@@ -75,6 +91,9 @@ export function Viewport({
 }: {
   state: SceneState;
   initialMode?: CameraMode;
+  /** inquadratura arrivata con un link */
+  initialView?: SavedView | null;
+  api?: RefObject<ViewApi | null>;
   activeShot?: string;
   onPlace?: (p: { s: number; y: number; z: number }) => void;
   onJump?: (frame: number) => void;
@@ -110,7 +129,7 @@ export function Viewport({
   const overlay = useRef<HTMLDivElement>(null);
   const scene = useRef<PlazaScene | null>(null);
   const [mode, setMode] = useState<CameraMode>("orbita");
-  const [lens, setLens] = useState<LensState>({ focalMm: 35, dof: false, fStop: 2.8, exposure: 1, film1963: false, walk: true, track: true });
+  const [lens, setLens] = useState<LensState>(LENS);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState<string | null>(null);
   const started = useRef(false);
@@ -159,6 +178,31 @@ export function Viewport({
       document.documentElement.classList.remove("palco-intero");
     };
   }, [full, toggleFull]);
+
+  const applyView = (v: SavedView | null) => {
+    const sc = scene.current;
+    if (!sc) return;
+    if (!v) sc.overview();
+    else if (v.mode === "fotografo") lookFrom(v.cam);
+    else sc.setMode(v.mode);
+    sc.setLens(v?.lens ?? LENS);
+    if (v) sc.setPose(v.pose);
+    setLens(sc.getLens());
+    if (v?.split) film.setOpen(false);
+    setSplit(v?.split ?? null);
+  };
+  useImperativeHandle(api, () => ({
+    view: () => (scene.current && done ? { mode, cam: camId, pose: scene.current.getPose(), lens: scene.current.getLens(), split } : null),
+    apply: applyView,
+    picture: async () => {
+      if (!scene.current || !done) return null;
+      const png = await scene.current.screenshot(1600);
+      const main = `${mode === "fotografo" ? cam.label : view?.label}, ${Math.round(scene.current.getLens().focalMm)} mm`;
+      if (!split) return { png, caption: main };
+      const [a, b] = split.theses ? ["Tesi A: ", "Tesi B: "] : ["A sinistra: ", "A destra: "];
+      return { png, caption: `${a}${main}. ${b}${split.view === "uguale" ? "stessa vista" : splitLabel(split.view)}` };
+    },
+  }));
 
   // Il motore 3D sta in un file a parte: la pagina si apre subito e lo scarica in sottofondo.
   useEffect(() => {
@@ -209,8 +253,10 @@ export function Viewport({
     scene.current?.setState(sceneState);
     if (!started.current && scene.current) {
       started.current = true;
-      scene.current.setMode(initialMode ?? "orbita");
+      if (initialView) applyView(initialView);
+      else scene.current.setMode(initialMode ?? "orbita");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sceneState, initialMode, engineUp]);
 
   useEffect(() => {
@@ -341,7 +387,7 @@ export function Viewport({
             <div className="viewport relative w-full overflow-hidden border border-ink bg-black">
               <canvas ref={canvas2} className="block h-full w-full" role="img" aria-label="Seconda inquadratura" />
               <div ref={overlay2} className="pointer-events-none absolute inset-0 overflow-hidden" />
-              {tour && <div className="pointer-events-none absolute top-2 left-2 bg-black/70 px-2 py-1 text-sm text-white">{SPLIT_VIEWS.flatMap((g) => g.items).find((v) => v.id === split.view)?.label}</div>}
+              {tour && <div className="pointer-events-none absolute top-2 left-2 bg-black/70 px-2 py-1 text-sm text-white">{splitLabel(split.view)}</div>}
               <div hidden={!!tour} className={`absolute top-2 left-2 max-w-[70%] flex-wrap items-center gap-x-3 bg-black/70 px-2 text-sm text-white ${tour ? "" : "flex"}`}>
                 <label className="flex min-w-0 items-center gap-2">
                   <span className="sr-only">Vista del secondo riquadro</span>

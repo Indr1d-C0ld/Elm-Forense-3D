@@ -124,6 +124,17 @@ function angleDiff(a: number, b: number): number {
   return d;
 }
 
+const rated = new WeakMap<ThesisResult, { env: Environment; tp: TerminalParams; rating: Rating }>();
+
+/** Valutazione intera della tesi, rifatta solo se cambiano risultati o parametri: pagina e rapporto usano la stessa. */
+export function thesisRating(thesis: Thesis, result: ThesisResult, env: Environment, tp: TerminalParams): Rating {
+  const old = rated.get(result);
+  if (old && old.env === env && old.tp === tp) return old.rating;
+  const rating = rateThesis(thesis, result, env, tp);
+  rated.set(result, { env, tp, rating });
+  return rating;
+}
+
 /** Aderenza di una tesi ai vincoli del banco. I vincoli netti sono gli stessi che Elm conta come "fuori fascia". */
 export function rateThesis(
   thesis: Thesis,

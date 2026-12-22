@@ -46,6 +46,9 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 | `src/ui/Viewport.tsx` | palco: viste, scena, pannello «Opzioni», schermo intero |
 | `src/ui/Timeline.tsx` | barra del tempo sotto la scena, con spari e momenti segnati |
 | `src/ui/Tour.tsx`, `src/forense/tour.ts` | visita guidata: striscia dei comandi; tappe, testi e inquadrature |
+| `src/ui/ShareBar.tsx`, `src/forense/share.ts` | link che riapre tutto: pulsanti e avvisi; codifica, lettura e controllo dei valori |
+| `src/forense/report.ts`, `pdf.ts`, `pdfwidths.ts` | rapporto PDF: impaginazione, scrittore di PDF, larghezze dei caratteri standard |
+| `src/forense/fields.ts` | campi modificabili con etichetta e unità, usati da banco, link e rapporto |
 | `src/ui/controls.tsx` | gruppi, interruttori, cursori e leva per camminare col dito |
 | `src/ui/RatingPanel.tsx` | schede di valutazione |
 | `src/App.tsx` | pagina: stato, schede, banco originale |
@@ -166,7 +169,7 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 ### Controlli
 
-`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati, i contorni del terreno, le tappe e i numeri della visita guidata. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
+`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, il verso delle facce nei modelli esportati da Blender, i visi degli occupanti e l'allineamento dei filmati, i contorni del terreno, le tappe e i numeri della visita guidata, il link (andata e ritorno, valori impossibili) e il rapporto PDF. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
 
 Verifica visiva: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader (lento). Con una GPU: `chromium --headless=new --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist`.
 
@@ -214,6 +217,8 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 - **Opzioni**: tesi mostrate e colpo attivo, postazione, cosa mostrare (etichette, corpi trasparenti, motore 2004, chioma, ora del sole), obiettivo, movimento, grafica e «Salva fotogramma».
 - **Visita**: dieci tappe con titolo, testo, inquadratura e un tratto da rivedere (`?visita=1` la apre subito). Carica le due tesi predefinite, perché i testi citano i loro numeri, e all'uscita rimette tesi, ambiente e impostazioni com'erano; intanto non salva nulla. Chi ha chiesto meno movimento al sistema vede le tappe ferme e può avviare i tratti a mano.
 - **Affianca**: un secondo riquadro nello stesso istante. «Stessa vista» segue la camera del primo; le altre sono fisse e inseguono l'auto: postazioni, dietro l'auto, dall'alto, Zapruder e gli altri undici filmati e foto. «Una tesi per parte» mostra i segni della tesi A nel primo e della B nel secondo. Si alterna con il lettore del filmato, e «Salva fotogramma» salva i due riquadri insieme.
+- **Copia il link** (sul telefono «Condividi il link»), sotto la scena: vedi «Link e rapporto».
+- **Scarica il rapporto PDF**, sotto la scena.
 - **Schermo intero**: pulsante o tasto F, Esc per uscire. Dove il browser non concede lo schermo intero vero, la scena riempie comunque la pagina.
 - **Telefono e tablet**: un dito ruota o guarda intorno, due dita ingrandiscono e spostano; in prima persona la leva in basso a destra fa camminare.
 - **Schede**: in vista restano i criteri fuori fascia o sul bordo; quelli nella fascia, i reperti con le fonti e i parametri si aprono a richiesta.
@@ -225,6 +230,21 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 ![Z313 dalla finestra con la tesi A e dalla staccionata con la tesi B](docs/affiancata.png)
 
 ![Una tappa della visita guidata](docs/visita.png)
+
+## Link e rapporto
+
+![Una ricostruzione aperta da un link](docs/link.png)
+
+**Link.** Tutto sta nell'indirizzo dopo `#s=`: il browser quella parte non la manda al server, quindi nessuno riceve le tesi di chi condivide. Si scrivono solo le differenze dai valori predefiniti, e un link normale resta sotto i 500 caratteri.
+- **Dentro**: le due tesi, ambiente e balistica terminale, istante, vista con posizione della camera e obiettivo, secondo riquadro, scheda aperta, cosa mostrare, frammenti e retta a ritroso disegnati.
+- **Fuori**: il filmato aperto dal disco, la qualità grafica, i risultati delle ricerche lunghe (esplorazione delle postazioni, robustezza), che si rifanno con un clic.
+- **Chi lo apre** vede un avviso sopra la scena. La sua ricostruzione salvata resta com'era: «Tieni questa» la sostituisce, «Torna alla mia» la riapre.
+- **Se il modello cambia** in una versione successiva, il link se ne accorge: porta con sé velocità ed energie di quando è stato creato e, se quelle di oggi differiscono, l'avviso lo dice.
+- **Valori controllati**: numeri, tesi e viste si verificano uno per uno; un codice rovinato o con valori impossibili non si apre.
+
+![Le prime due pagine del rapporto PDF](docs/rapporto.png)
+
+**Rapporto PDF.** Una dozzina di pagine in A4 con testo selezionabile e segnalibri: indici, scena com'è inquadrata (o i due riquadri), colpi, criteri uno per uno, balistica sui corpi, accordo con i rilievi, parametri cambiati e completi, registro dei reperti con le fonti cliccabili. I numeri sono quelli della pagina. Il file si crea nel browser con uno scrittore di PDF interno (`pdf.ts`), senza librerie né server.
 
 ## Camere
 
