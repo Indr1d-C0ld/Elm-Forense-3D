@@ -44,6 +44,7 @@ import {
 } from "./babylon";
 import { ENGINE_2004 } from "@/forense/engine2004";
 import type { FixedView, SplitView } from "@/forense/tour";
+import { ASSETS } from "@/lang";
 import {
   ANCHORS,
   anteriorePoint,
@@ -61,7 +62,7 @@ import {
   type Vec,
 } from "@/forense/model";
 import type { Compare2004 } from "@/forense/rating";
-import { CAR_LAYOUT, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
+import { CAR_LAYOUT, HEAD_PART, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY, partsOf, type BodyTrace, type FragmentRun, type Shape, type TerminalParams } from "@/forense/body";
 import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
@@ -109,6 +110,8 @@ export interface SceneState {
   terminal: TerminalParams;
   fragments: { side: "a" | "b"; frame: number; run: FragmentRun }[];
   gapLine: { frame: number; pts: Vec[] } | null;
+  /** cerchi del 50% e del 90% dei colpi attorno al bersaglio (scheda Balistica) */
+  spread: { center: Vec; dir: Vec; r50Ft: number; r90Ft: number } | null;
 }
 
 export interface LensState {
@@ -229,6 +232,8 @@ export class PlazaScene {
   private fragRef: SceneState["fragments"] | null = null;
   private fragNodes: { node: TransformNode; frame: number }[] = [];
   private gapRef: SceneState["gapLine"] = null;
+  private spreadRef: SceneState["spread"] = null;
+  private spreadMeshes: AbstractMesh[] = [];
   private headMarks: { entry: Mesh; exit: Mesh; nose: Mesh } | null = null;
   private ssao: SSAO2RenderingPipeline | null = null;
   private sky!: Mesh;
@@ -457,7 +462,7 @@ export class PlazaScene {
    * al suo posto restano le forme procedurali.
    */
   private async loadAssets() {
-    const base = `${import.meta.env.BASE_URL}models/`;
+    const base = `${ASSETS}models/`;
     let n = 0;
     const step = <T,>(what: string, job: Promise<T>): Promise<T | null> =>
       job
@@ -647,6 +652,27 @@ export class PlazaScene {
     if (mk !== this.marksKey) {
       this.marksKey = mk;
       this.buildMarks(state.terminal);
+    }
+    if (state.spread !== this.spreadRef) {
+      this.spreadRef = state.spread;
+      for (const m of this.spreadMeshes) m.dispose(false, true);
+      this.spreadMeshes = [];
+      if (state.spread) {
+        const { center, dir, r50Ft, r90Ft } = state.spread;
+        const look = Quaternion.FromUnitVectorsToRef(new Vector3(0, 1, 0), W(dir).normalize(), new Quaternion());
+        const mat = new StandardMaterial("rosa", this.scene);
+        mat.emissiveColor = Color3.FromHexString("#ff8a5c");
+        mat.disableLighting = true;
+        for (const [r, t] of [[r50Ft, 0.035], [r90Ft, 0.02]] as const) {
+          const ring = MeshBuilder.CreateTorus("rosa dei colpi", { diameter: 2 * r, thickness: t, tessellation: 48 }, this.scene);
+          ring.position = W(center);
+          ring.rotationQuaternion = look.clone();
+          ring.material = mat;
+          ring.isPickable = false;
+          ring.renderingGroupId = 1; // sopra i corpi, che altrimenti lo coprono
+          this.spreadMeshes.push(ring);
+        }
+      }
     }
     if (state.gapLine !== this.gapRef) {
       this.gapRef = state.gapLine;
@@ -1853,7 +1879,7 @@ export class PlazaScene {
     if (!d) return;
     const env = st.env;
     const shape = (name: string) => parts.find((p) => p.part === name)?.shape;
-    const [capo, td, ts] = [shape("capo"), shape("coscia destra"), shape("coscia sinistra")];
+    const [capo, td, ts] = [shape(HEAD_PART), shape("coscia destra"), shape("coscia sinistra")];
     if (capo?.kind !== "sfera" || td?.kind !== "capsula" || ts?.kind !== "capsula") return;
     const hip = W(td.a).add(W(ts.a)).scale(0.5);
     // i volumi del calcolo siedono molto bassi: le anche della figura affondano un poco nella seduta, così il busto non si schiaccia

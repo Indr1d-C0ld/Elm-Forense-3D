@@ -17,7 +17,8 @@ export interface EnvField {
 
 export const ENV_FIELDS: EnvField[] = [
   { key: "fps", label: "Cadenza cinepresa", unit: "fps", step: 0.1, min: 16, max: 20 },
-  { key: "v0", label: "Velocità iniziale", unit: "ft/s", step: 10, min: 1000, max: 3000 },
+  { key: "v0", label: "Velocità iniziale (C2766)", unit: "ft/s", step: 10, min: 1000, max: 3000 },
+  { key: "bcG1", label: "Coefficiente balistico G1 (0 = perdita misurata a Edgewood)", unit: "", step: 0.01, min: 0, max: 2, def: 0 },
   { key: "tempF", label: "Temperatura", unit: "°F", step: 1 },
   { key: "pressureInHg", label: "Pressione", unit: "inHg", step: 0.01 },
   { key: "windMph", label: "Vento", unit: "mph", step: 1, min: 0, max: 40 },

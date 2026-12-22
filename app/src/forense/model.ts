@@ -6,6 +6,7 @@
  * 23–24 maggio 1964) fissano pendenza e volata. Z207 e l'angolo a Z210
  * sono controlli di chiusura, non dati di taratura.
  */
+import { dragAt, dragG1, speedAfter, weaponOf, type Drag, type WeaponId } from "./armi.ts";
 import { ELM_CHORD_BEARING_DEG, elmPose } from "./elmcurve.ts";
 import { backWoundGeometry } from "./autopsy.ts";
 import { CURB_TAGUE, DALTEX_POINT, HSCA_KNOLL, KNOLL_HSCA, TSBD_CORNER, TSBD_PTS, inPolygon } from "./plazaosm.ts";
@@ -28,6 +29,8 @@ export interface ShotInput {
   shooter: ShooterKind;
   aim: AimKind;
   libero: Vec;
+  /** arma del colpo; assente = l'arma C2766 con la taratura del banco */
+  weapon?: WeaponId;
 }
 
 export interface Thesis {
@@ -38,7 +41,10 @@ export interface Thesis {
 
 export interface Environment {
   fps: number;
+  /** velocità iniziale dell'arma C2766 */
   v0: number;
+  /** coefficiente balistico G1 dell'arma C2766; 0 o assente = perdita misurata a Edgewood, 1904 ft/s a 180 ft */
+  bcG1?: number;
   tempF: number;
   pressureInHg: number;
   windMph: number;
@@ -240,6 +246,9 @@ const RAD = Math.PI / 180;
 function sigma(tempF: number, pInHg: number): number {
   return (pInHg / 29.92) * (518.67 / (tempF + 459.67));
 }
+
+/** Densità dell'aria rispetto a quella standard (59 °F, 29,92 inHg). */
+export const airDensity = (env: Pick<Environment, "tempF" | "pressureInHg">): number => sigma(env.tempF, env.pressureInHg);
 
 export function soundSpeed(tempF: number): number {
   return 1087 * Math.sqrt((tempF + 459.67) / 491.67);
@@ -589,6 +598,7 @@ function cacheKey(env: Environment): string {
     env.pressureInHg,
     env.fps,
     env.v0,
+    env.bcG1 ?? 0,
     env.elmCurve ?? 1,
   ].join("|");
 }
@@ -612,7 +622,7 @@ export function plazaOf(env: Environment): Plaza {
   const sig = sigma(env.tempF, env.pressureInHg) / sigma(T_REF, P_REF);
   const beta = ANCHORS.betaRef * sig;
   const cSound = soundSpeed(env.tempF);
-  const v180Still = env.v0 * Math.exp(-beta * RANGE_180);
+  const v180Still = env.bcG1 ? speedAfter(env.v0, dragG1(env.bcG1, sigma(env.tempF, env.pressureInHg), cSound), RANGE_180) : env.v0 * Math.exp(-beta * RANGE_180);
   const tofAnalytic313 = (Math.exp(beta * SLANT_313) - 1) / (env.v0 * beta);
   const spanFrames = SURVEY_STATIONS[SURVEY_STATIONS.length - 1]!.frame - SURVEY_STATIONS[0]!.frame;
   const plaza: Plaza = {
@@ -650,10 +660,10 @@ export function windVector(env: Environment): Vec {
   return { s: vE * sE + vN * sN, y: vE * yE + vN * yN, z: 0 };
 }
 
-function accel(v: Vec, wind: Vec, beta: number): Vec {
+function accel(v: Vec, wind: Vec, drag: Drag): Vec {
   const rel = sub(v, wind);
   const sp = len(rel);
-  const a = mul(rel, -beta * sp);
+  const a = mul(rel, -dragAt(drag, sp) * sp);
   a.z -= G;
   return a;
 }
@@ -668,7 +678,7 @@ function integrate(
   origin: Vec,
   vel0: Vec,
   wind: Vec,
-  beta: number,
+  drag: Drag,
   target: Vec,
 ): { samples: Sample[]; closest: Vec; closestVel: Vec; tof: number; miss: number } {
   const dt = 0.0004;
@@ -681,13 +691,13 @@ function integrate(
   const samples: Sample[] = [{ t: 0, pos, vel }];
   let rising = 0;
   for (let i = 1; i <= 4000; i++) {
-    const a1 = accel(vel, wind, beta);
+    const a1 = accel(vel, wind, drag);
     const v2 = add(vel, mul(a1, dt / 2));
-    const a2 = accel(v2, wind, beta);
+    const a2 = accel(v2, wind, drag);
     const v3 = add(vel, mul(a2, dt / 2));
-    const a3 = accel(v3, wind, beta);
+    const a3 = accel(v3, wind, drag);
     const v4 = add(vel, mul(a3, dt));
-    const a4 = accel(v4, wind, beta);
+    const a4 = accel(v4, wind, drag);
     pos = add(
       pos,
       mul(add(add(vel, mul(v2, 2)), add(mul(v3, 2), v4)), dt / 6),
@@ -708,6 +718,15 @@ function integrate(
     }
     if (t > 1.4) break;
   }
+  // Il punto più vicino cade quasi sempre fra due passi (a 2600 ft/s un passo è lungo un piede): si cerca lungo la velocità.
+  const toTarget = sub(target, bestPos);
+  const shift = Math.min(dt, Math.max(-dt, dot(toTarget, bestVel) / dot(bestVel, bestVel)));
+  if (bestT + shift > 0) {
+    bestPos = add(bestPos, mul(bestVel, shift));
+    bestVel = add(bestVel, mul(accel(bestVel, wind, drag), shift));
+    bestT += shift;
+    bestD = len(sub(bestPos, target));
+  }
   return { samples, closest: bestPos, closestVel: bestVel, tof: bestT, miss: bestD };
 }
 
@@ -716,11 +735,11 @@ function shoot(
   aim: Vec,
   v0: number,
   wind: Vec,
-  beta: number,
+  drag: Drag,
   target: Vec,
 ): { samples: Sample[]; closest: Vec; closestVel: Vec; tof: number; miss: number; dir: Vec } {
   const dir = norm(sub(aim, origin));
-  const fired = integrate(origin, mul(dir, v0), wind, beta, target);
+  const fired = integrate(origin, mul(dir, v0), wind, drag, target);
   return { ...fired, dir };
 }
 
@@ -729,14 +748,14 @@ function solveShot(
   target: Vec,
   v0: number,
   wind: Vec,
-  beta: number,
+  drag: Drag,
 ): { samples: Sample[]; vel: Vec; dir: Vec; tof: number; miss: number; impactVel: Vec } {
   let aim = { ...target };
-  let last = shoot(origin, aim, v0, wind, beta, target);
+  let last = shoot(origin, aim, v0, wind, drag, target);
   for (let i = 0; i < 7; i++) {
     if (last.miss < 0.02) break;
     aim = add(aim, sub(target, last.closest));
-    last = shoot(origin, aim, v0, wind, beta, target);
+    last = shoot(origin, aim, v0, wind, drag, target);
   }
   return {
     samples: last.samples,
@@ -782,6 +801,9 @@ export interface ShotResult {
   muzzleTime: number;
   impactSpeed: number;
   energyFtLb: number;
+  weapon: WeaponId;
+  v0: number;
+  grains: number;
   slantFt: number;
   declinationDeg: number;
   commissionAngleDeg: number;
@@ -817,6 +839,14 @@ function shooterPos(shot: ShotInput, env: Environment, plaza: Plaza): Vec {
   if (shot.shooter === "staccionata") return plaza.fence.pos;
   if (shot.shooter === "daltex") return { s: env.daltexS, y: env.daltexY, z: env.daltexZ };
   return shot.libero;
+}
+
+/** Velocità iniziale e resistenza dell'aria per l'arma di un colpo. */
+export function ballisticsOf(weapon: WeaponId | undefined, env: Environment, plaza: Plaza): { v0: number; drag: Drag; grains: number } {
+  const w = weaponOf(weapon);
+  const g1 = (bc: number) => dragG1(bc, airDensity(env), plaza.cSound);
+  if (w.id === "carcano") return { v0: env.v0, drag: env.bcG1 ? g1(env.bcG1) : plaza.beta, grains: w.grains };
+  return { v0: w.v0, drag: g1(w.bcG1), grains: w.grains };
 }
 
 function shooterKey(shot: ShotInput, env: Environment): string {
@@ -937,8 +967,9 @@ export function evaluateThesis(thesis: Thesis, env: Environment, plaza: Plaza): 
   const shots: ShotResult[] = thesis.shots.map((shot) => {
     const muzzle = shooterPos(shot, env, plaza);
     const target = aimPoint(shot, env);
-    const solved = solveShot(muzzle, target, env.v0, wind, plaza.beta);
-    const stillSolved = solveShot(muzzle, target, env.v0, still, plaza.beta);
+    const { v0, drag, grains } = ballisticsOf(shot.weapon, env, plaza);
+    const solved = solveShot(muzzle, target, v0, wind, drag);
+    const stillSolved = solveShot(muzzle, target, v0, still, drag);
     const los = sub(target, muzzle);
     const slantFt = len(los);
     const declinationDeg = (Math.atan2(-los.z, Math.hypot(los.s, los.y)) * 180) / Math.PI;
@@ -999,7 +1030,10 @@ export function evaluateThesis(thesis: Thesis, env: Environment, plaza: Plaza): 
       tof: solved.tof,
       muzzleTime: shot.frame / env.fps - solved.tof,
       impactSpeed: len(solved.impactVel),
-      energyFtLb: energyFtLb(len(solved.impactVel)),
+      energyFtLb: energyFtLb(len(solved.impactVel), grains),
+      weapon: shot.weapon ?? "carcano",
+      v0,
+      grains,
       slantFt,
       declinationDeg,
       commissionAngleDeg: declinationDeg - ANCHORS.gradeDeg,
@@ -1016,7 +1050,9 @@ export function evaluateThesis(thesis: Thesis, env: Environment, plaza: Plaza): 
 
   const groups = new Map<string, ShotResult[]>();
   thesis.shots.forEach((shot, i) => {
-    const key = shooterKey(shot, env);
+    // un semiautomatico non ha l'otturatore da manovrare; armi diverse sparano ognuna per conto suo
+    if (weaponOf(shot.weapon).semiauto) return;
+    const key = `${shooterKey(shot, env)}|${shot.weapon ?? "carcano"}`;
     const list = groups.get(key) ?? [];
     const result = shots[i];
     if (result) list.push(result);
@@ -1065,6 +1101,8 @@ export function n(x: number, digits = 1): string {
   return x.toLocaleString("it-IT", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
+    // 1904 ft/s senza separatore, come nei testi: in inglese sarebbe 1,904
+    useGrouping: false,
   });
 }
 

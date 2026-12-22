@@ -7,6 +7,7 @@
  * Il punteggio di un criterio è exp(−dev²/2); l'indice è la media pesata × 100.
  * È un indice di coerenza con i vincoli scelti, non una probabilità di verità.
  */
+import { weaponOf } from "./armi.ts";
 import { ENGINE_2004, shot2004 } from "./engine2004.ts";
 import { HSCA_POSITION, TERMINAL_DEFAULTS, backToBackBand, connallyCheck, hscaComparison, connallyMidlineIn, connallySequence, deduceWrist, jumpSeatBand, fragmentStats, thighRequirement, traceBodies, vForDepth, vSkinAt, type TerminalParams } from "./body.ts";
 import { buildingBoxes, lineBlocked } from "./obstacles.ts";
@@ -71,7 +72,7 @@ function summarize(criteria: Criterion[]): Rating {
 }
 
 const f = (x: number, d = 1) =>
-  Number.isFinite(x) ? x.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+  Number.isFinite(x) ? x.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }) : "—";
 
 /** Riferimenti documentati per i parametri fisici, con la tolleranza usata. */
 export const PARAM_REFS = {
@@ -185,6 +186,22 @@ export function rateThesis(
         hard: true,
       }),
     );
+    if (shot.weapon !== "carcano" && shot.aim !== "cordolo") {
+      const w = weaponOf(shot.weapon);
+      const other = result.shots.some((x) => x.weapon === "carcano" && x.aim !== "cordolo");
+      c.push(
+        crit({
+          group: tag,
+          label: "Arma e proiettili recuperati",
+          value: `${w.name}, ${f(w.grains, 0)} gr`,
+          reference: "CE 399, 567 e 569: sparati dall'arma C2766, a esclusione di altre (Nicol)",
+          dev: other ? 1.5 : 3,
+          weight: 2,
+          hard: false,
+          note: other ? "di quest'altra arma non c'è nessun frammento attribuito" : "nessun colpo della tesi spiega i proiettili recuperati",
+        }),
+      );
+    }
     if (shot.connallyMissIn !== null) {
       c.push(
         crit({
@@ -406,7 +423,7 @@ export function rateThesis(
             }),
           );
           const req = thighRequirement(tr2, shot.frame, dw.env, tp);
-          const thighHit = sq.thigh && sq.thigh.side === "sinistra";
+          const thighHit = sq.thigh?.left;
           const vth = thighHit ? sq.thigh!.vIn : req?.vArrive ?? NaN;
           // velocità d'ingresso perché si fermi entro 1,5 in, di traverso (il caso più favorevole)
           const vMax = vForDepth(1.5, 90, tp);

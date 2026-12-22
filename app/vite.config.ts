@@ -4,6 +4,11 @@ import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { inglese } from "./lang/en.ts";
+import { traduci } from "./lang/testi.ts";
+
+/** Lingua da costruire: `LINGUA=en` traduce il codice e scrive in dist/en, accanto alla versione italiana. */
+const EN = process.env.LINGUA === "en";
 
 /** Copia gzip dei modelli binari, che il server manderebbe interi: la apre scene/download.ts. */
 const packModels = (): Plugin => {
@@ -20,12 +25,55 @@ const packModels = (): Plugin => {
   };
 };
 
+/** Versione inglese: i testi si traducono qui, prima di ogni altro passaggio. */
+const translate = (): Plugin => {
+  const root = import.meta.dirname;
+  return {
+    name: "versione-inglese",
+    enforce: "pre",
+    transform(code, id) {
+      const file = id.split("?")[0]!;
+      if (!file.startsWith(`${root}/src/`) || !/\.tsx?$/.test(file) || file.endsWith(".d.ts")) return null;
+      return { code: traduci(code, file.slice(root.length + 1), inglese), map: null };
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => html.replace(/<html lang="it">/, '<html lang="en">').replace(/(<meta name="description" content=")[^"]*/, `$1${DESCRIPTION_EN}`),
+    },
+  };
+};
+const DESCRIPTION_EN = "Interactive 3D reconstruction of Dealey Plaza, November 22, 1963: two theories, trajectories, ballistics through the bodies, acoustics and films, compared with the documented measurements.";
+
+/** Ogni versione dichiara dove sta l'altra, e l'icona è quella della radice. */
+const alternates = (): Plugin => {
+  let base = "/";
+  return {
+    name: "lingue",
+    configResolved: (c) => {
+      base = EN ? c.base.replace(/en\/$/, "") : c.base;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler: (html) => ({
+        html: html.replace(/href="[^"]*favicon\.svg"/, `href="${base}favicon.svg"`),
+        tags: [
+          ["it", base],
+          ["en", `${base}en/`],
+        ].map(([hreflang, href]) => ({ tag: "link", attrs: { rel: "alternate", hreflang: hreflang!, href: href! } })),
+      }),
+    },
+  };
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), packModels()],
+  base: EN ? "/en/" : "/",
+  publicDir: EN ? false : "public",
+  plugins: [...(EN ? [translate()] : [packModels()]), react(), tailwindcss(), alternates()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
-  define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version) },
-  worker: { format: "es" },
+  define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version), __LANG__: JSON.stringify(EN ? "en" : "it") },
+  worker: { format: "es", plugins: () => (EN ? [translate()] : []) },
   build: {
+    outDir: EN ? "dist/en" : "dist",
     chunkSizeWarningLimit: 2500,
     rollupOptions: {
       output: {

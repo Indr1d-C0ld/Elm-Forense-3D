@@ -8,6 +8,7 @@
 import { inPolygon, polygonTest } from "./polygon";
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, RawTexture, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import type { Vec } from "@/forense/model";
+import { ASSETS } from "@/lang";
 import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
 
 export interface CityCtx {
@@ -32,7 +33,7 @@ const TEX = {
 } as const;
 type TexKey = keyof typeof TEX;
 
-const url = (dir: string, map: string) => `${import.meta.env.BASE_URL}tex/${dir}/${map}.jpg`;
+const url = (dir: string, map: string) => `${ASSETS}tex/${dir}/${map}.jpg`;
 
 /** Larghezza di una campata e altezza nominale di un piano nella texture di facciata, piedi. */
 const BAY = 10;

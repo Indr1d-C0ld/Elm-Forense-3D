@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { explore, ramp, type ExploreRequest, type ExploreResult } from "@/forense/explore";
 import { n, type Environment, type Thesis, type Vec } from "@/forense/model";
+import { AIM_NAME } from "@/forense/nomi";
 import type { TerminalParams } from "@/forense/body";
 import { sceneRef } from "@/scene/current";
 
@@ -115,7 +116,7 @@ export function ExplorePanel({
           <select className="border-rule bg-paper min-h-9 border px-2" value={shot?.id} onChange={(e) => setShotId(e.target.value)}>
             {thesis.shots.map((s) => (
               <option key={s.id} value={s.id}>
-                Z{s.frame} · {s.aim}
+                Z{s.frame} · {AIM_NAME[s.aim]}
               </option>
             ))}
           </select>

@@ -3,10 +3,11 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { SurveyMap, SurveySection } from "@/ui/survey";
 import { Viewport, type ViewApi } from "@/ui/Viewport";
 import { LinkNotice, ShareBar } from "@/ui/ShareBar";
-import { decodeShare, encodeShare, resultMarks, sameMarks, shareCode, shareUrl, type SavedPage } from "@/forense/share";
+import { decodeShare, encodeShare, packThesis, resultMarks, sameMarks, savedThesis, shareCode, shareUrl, type SavedPage } from "@/forense/share";
 import { Timeline } from "@/ui/Timeline";
 import { TourStrip } from "@/ui/Tour";
 import { TOUR } from "@/forense/tour";
+import { OTHER_LANG, REPORT_FILE, saveSwitch, takeSwitch } from "@/lang";
 import { ENV_FIELDS } from "@/forense/fields";
 import { Group, Slider, Toggle } from "@/ui/controls";
 import { RatingPanel } from "@/ui/RatingPanel";
@@ -16,6 +17,8 @@ import { acousticMap, witnesses } from "@/forense/acoustics";
 import { backProject } from "@/forense/analysis";
 import { WitnessPanel, type ShotRef } from "@/ui/WitnessPanel";
 import { ExplorePanel } from "@/ui/ExplorePanel";
+import { BallisticsPanel, type ShotSpread } from "@/ui/BallisticsPanel";
+import { WEAPONS, weaponOf, type WeaponId } from "@/forense/armi";
 import type { ExploreResult } from "@/forense/explore";
 import { terrainZ } from "@/forense/terrain";
 import type { SceneState } from "@/scene/plaza3d";
@@ -46,6 +49,7 @@ import {
 
 const RatingTab = memo(RatingPanel);
 const WitnessTab = memo(WitnessPanel);
+const BallisticsTab = memo(BallisticsPanel);
 const ExploreTab = memo(ExplorePanel);
 
 /** Momenti dell'evento sulla barra del tempo (fotogrammi del filmato Zapruder; fuori dal filmato sono stime). */
@@ -63,7 +67,9 @@ const URLP = typeof window !== "undefined" ? new URLSearchParams(window.location
 /** Ricostruzione arrivata con un link: null se non c'è, "rovinato" se non si legge. */
 const LINK_CODE = typeof window !== "undefined" ? shareCode(window.location.hash) : null;
 const LINK = LINK_CODE === null ? null : (decodeShare(LINK_CODE) ?? ("rovinato" as const));
-const SHARED = LINK === "rovinato" ? null : LINK;
+/** Chi cambia lingua ritrova il proprio lavoro dov'era: non è il link di un altro, quindi niente avviso. */
+const SWITCHED = LINK_CODE === null ? takeSwitch() : null;
+const SHARED = LINK === "rovinato" ? null : (LINK ?? (SWITCHED ? decodeShare(SWITCHED) : null));
 const CAMS = ["orbita", "libera", "finestra", "mirino", "zapruder", "staccionata", "auto", "proiettile", "testimone"] as const;
 const URL_CAM = CAMS.find((c) => c === URLP.get("cam"));
 const URL_FRAME = URLP.has("frame") ? Number(URLP.get("frame")) : null;
@@ -160,8 +166,8 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(SHARED?.page.speed ?? 0.25);
-  const [tab, setTab] = useState<"valutazione" | "testimoni" | "postazioni" | "banco">(
-    (["testimoni", "postazioni", "banco"] as const).find((t) => t === URLP.get("tab")) ?? SHARED?.page.tab ?? "valutazione",
+  const [tab, setTab] = useState<SavedPage["tab"]>(
+    (["testimoni", "postazioni", "banco", "balistica"] as const).find((t) => t === URLP.get("tab")) ?? SHARED?.page.tab ?? "valutazione",
   );
   const [exploreMap, setExploreMap] = useState<ExploreResult | null>(null);
   const [acSel, setAcSel] = useState<ShotRef | null>(SHARED?.page.sound ?? null);
@@ -176,6 +182,7 @@ export function App() {
     const t = URLP.get("testa")?.split(",").map(Number);
     return t && t.length >= 2 && t.every(Number.isFinite) ? { ...TERMINAL_DEFAULTS, headYawDeg: t[0]!, headPitchDeg: t[1]! } : TERMINAL_DEFAULTS;
   });
+  const [spread, setSpread] = useState<ShotSpread | null>(null);
   const [gapLine, setGapLine] = useState<{ frame: number; pts: { s: number; y: number; z: number }[] } | null>(null);
   const [fragViz, setFragViz] = useState<{ side: "a" | "b"; frame: number; run: FragmentRun }[]>([]);
   const [xray, setXray] = useState(SHARED?.page.xray ?? URLP.get("xray") === "1");
@@ -218,8 +225,8 @@ export function App() {
       if (raw) {
         const saved = JSON.parse(raw) as {
           env?: Environment;
-          a?: Thesis;
-          b?: Thesis;
+          a?: unknown;
+          b?: unknown;
           frame?: number;
         };
         // Fino al 2 dicembre 2026 l'azimut di Elm predefinito era 240°: la corda vera (OpenStreetMap) è ~212,5°.
@@ -233,8 +240,9 @@ export function App() {
           ...(old?.connallyLat === 0.1 && (old.connallyYawDeg ?? 15) === 15 ? { connallyLat: DEFAULT_ENV.connallyLat, connallyYawDeg: DEFAULT_ENV.connallyYawDeg } : {}),
         };
         if (saved.env) setEnv({ ...DEFAULT_ENV, ...saved.env, ...migrate });
-        if (saved.a?.shots?.length) setThesisA(saved.a);
-        if (saved.b?.shots?.length) setThesisB(saved.b);
+        const [a, b] = [savedThesis(saved.a), savedThesis(saved.b)];
+        if (a) setThesisA(a);
+        if (b) setThesisB(b);
         if (typeof saved.frame === "number") setFrame(saved.frame);
       }
     } catch {
@@ -251,7 +259,7 @@ export function App() {
     // si salva quando ci si ferma: in riproduzione il fotogramma cambia 60 volte al secondo
     // la visita usa le tesi predefinite: quelle dell'utente restano salvate com'erano
     if (!ready || playing || tour !== null || guest) return;
-    const t = window.setTimeout(() => localStorage.setItem(STORE, JSON.stringify({ env, a: thesisA, b: thesisB, frame })), 400);
+    const t = window.setTimeout(() => localStorage.setItem(STORE, JSON.stringify({ env, a: packThesis(thesisA), b: packThesis(thesisB), frame })), 400);
     return () => window.clearTimeout(t);
   }, [ready, playing, env, thesisA, thesisB, frame, guest]);
 
@@ -380,8 +388,8 @@ export function App() {
   }, []);
   const showWitnesses = tab === "testimoni";
   const sceneState: SceneState = useMemo(
-    () => ({ env: envBodies, plaza, a: resultA, b: resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, witnesses: showWitnesses ? witnessList : [], selectedWitness, acoustic: tab === "postazioni" ? exploreMap : acMap, terminal, fragments: fragViz, gapLine }),
-    [envBodies, plaza, resultA, resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, showWitnesses, witnessList, selectedWitness, acMap, terminal, fragViz, tab, exploreMap, gapLine],
+    () => ({ env: envBodies, plaza, a: resultA, b: resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, witnesses: showWitnesses ? witnessList : [], selectedWitness, acoustic: tab === "postazioni" ? exploreMap : acMap, terminal, fragments: fragViz, gapLine, spread: tab === "balistica" ? spread : null }),
+    [envBodies, plaza, resultA, resultB, a2004, b2004, frame, show, show2004, showCrown, showLabels, hourCST, bodiesA, bodiesB, xray, showWitnesses, witnessList, selectedWitness, acMap, terminal, fragViz, tab, exploreMap, gapLine, spread],
   );
   const iframe = Math.round(frame);
   const shotMarks = useMemo(() => {
@@ -454,9 +462,17 @@ export function App() {
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
-    a.download = `elm-forense-rapporto-${date.toLocaleDateString("sv-SE")}.pdf`;
+    a.download = `${REPORT_FILE}-${date.toLocaleDateString("sv-SE")}.pdf`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  };
+  /** La stessa pagina nell'altra lingua: con un link aperto si porta dietro il link, durante la visita si riparte dalla visita. */
+  const changeLanguage = () => {
+    if (tour !== null) return window.location.assign(`${OTHER_LANG.url}?visita=1`);
+    const link = getLink();
+    if (guest) return window.location.assign(shareUrl(OTHER_LANG.url, shareCode(new URL(link).hash)!));
+    saveSwitch(shareCode(new URL(link).hash)!);
+    window.location.assign(OTHER_LANG.url);
   };
   const dropLink = () => {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -514,6 +530,25 @@ export function App() {
   );
   const acRef = useMemo(() => (acShot ? { side: acShot.side, id: acShot.shot.id } : null), [acShot]);
 
+  /** l'arma C2766 è quella predefinita e non si scrive: così una tesi rimessa com'era torna uguale alla predefinita */
+  const setWeapon = useCallback(
+    (id: string, weapon: WeaponId) => {
+      const set = side === "a" ? setThesisA : setThesisB;
+      set((prev) => ({ ...prev, shots: prev.shots.map(({ weapon: old, ...x }) => (x.id !== id ? { ...x, ...(old ? { weapon: old } : {}) } : weapon === "carcano" ? x : { ...x, weapon })) }));
+    },
+    [side],
+  );
+  const pickShot = useCallback((sideX: "a" | "b", id: string) => {
+    setSide(sideX);
+    setShotId(id);
+  }, []);
+
+  const showFrame = useCallback((f: number) => {
+    setPlaying(false);
+    setFrame(f);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   const patchShot = (id: string, partial: Partial<ShotInput>) => {
     setActive((prev) => ({
       ...prev,
@@ -555,10 +590,25 @@ export function App() {
           <h1 className="font-serif text-3xl font-medium tracking-tight">Elm Forense 3D</h1>
           <p className="text-mute text-sm text-pretty">Dealey Plaza, 22 novembre 1963. Due tesi, gli stessi vincoli: il banco misura, non dichiara un colpevole.</p>
         </div>
-        <p className="text-mute text-sm whitespace-nowrap tabular-nums max-lg:hidden">
-          <span className="text-ink font-serif text-2xl">Z{iframe}</span> · {tRel >= 0 ? "+" : "−"}
-          {n(Math.abs(tRel), 2)} s · {formatFt(station(frame))} · {n(segMph, 1)} mph{seg.extrapolated ? " (estrapolata)" : ""}
-        </p>
+        <div className="flex shrink-0 items-baseline gap-x-6">
+          <p className="text-mute text-sm whitespace-nowrap tabular-nums max-lg:hidden">
+            <span className="text-ink font-serif text-2xl">Z{iframe}</span> · {tRel >= 0 ? "+" : "−"}
+            {n(Math.abs(tRel), 2)} s · {formatFt(station(frame))} · {n(segMph, 1)} mph{seg.extrapolated ? " (estrapolata)" : ""}
+          </p>
+          <a
+            className="text-sm underline max-sm:self-start max-sm:py-2"
+            href={OTHER_LANG.url}
+            hrefLang={OTHER_LANG.code}
+            lang={OTHER_LANG.code}
+            onClick={(e) => {
+              if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+              e.preventDefault();
+              changeLanguage();
+            }}
+          >
+            {OTHER_LANG.name}
+          </a>
+        </div>
       </header>
 
       {opened && tour === null && <LinkNotice opened={opened} onKeep={dropLink} onBack={backToMine} />}
@@ -649,7 +699,7 @@ export function App() {
                   ).flatMap(([sd, t]) =>
                     t.shots.map((x) => (
                       <option key={`${sd}:${x.id}`} value={`${sd}:${x.id}`}>
-                        {sd.toUpperCase()} · {t.name} · Z{x.frame} · {x.shooter === "libero" ? `libera (${n(x.libero.s, 0)}, ${n(x.libero.y, 0)}, ${n(x.libero.z, 0)})` : x.shooter}
+                        {sd.toUpperCase()} · {t.name} · Z{x.frame} · {x.shooter === "libero" ? `libera (${n(x.libero.s, 0)}, ${n(x.libero.y, 0)}, ${n(x.libero.z, 0)})` : SHOOTERS.find((q) => q.id === x.shooter)!.label}
                       </option>
                     )),
                   )}
@@ -692,6 +742,7 @@ export function App() {
         {(
           [
             ["valutazione", "Valutazione e confronto"],
+            ["balistica", "Balistica"],
             ["testimoni", "Testimoni e acustica"],
             ["postazioni", "Esplora le postazioni"],
             ["banco", "Banco: tesi, ambiente, rilievo"],
@@ -715,6 +766,24 @@ export function App() {
           onLine={setGapLine}
           setEnv={patchEnv}
           onFragments={showFragments}
+        />
+      )}
+
+      {tab === "balistica" && (
+        <BallisticsTab
+          env={env}
+          envBodies={envBodies}
+          plaza={plaza}
+          thesisA={thesisA}
+          thesisB={thesisB}
+          side={side}
+          shotId={shotId}
+          terminal={terminal}
+          onPick={pickShot}
+          onWeapon={setWeapon}
+          onFrame={showFrame}
+          setEnv={patchEnv}
+          onSpread={setSpread}
         />
       )}
 
@@ -944,7 +1013,7 @@ export function App() {
                         Togli
                       </button>
                     </div>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       <Field
                         label="Frame di arrivo"
                         unit="Z"
@@ -978,6 +1047,20 @@ export function App() {
                           {AIMS.map((item) => (
                             <option key={item.id} value={item.id}>
                               {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-mute">Arma</span>
+                        <select
+                          className="border-rule bg-sheet min-h-11 border px-2"
+                          value={shot.weapon ?? "carcano"}
+                          onChange={(event) => setWeapon(shot.id, event.target.value as WeaponId)}
+                        >
+                          {WEAPONS.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
                             </option>
                           ))}
                         </select>
@@ -1130,6 +1213,7 @@ function ResultCard({
             <p className="font-medium">
               Z{shot.frame} · {shot.shooterLabel} · {shot.aimLabel}
               {shot.extrapolated ? " · fuori da Z161–Z313" : ""}
+              {shot.weapon !== "carcano" ? ` · ${weaponOf(shot.weapon).name}` : ""}
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm tabular-nums">
               <Pair k="Gittata" v={formatFt(shot.slantFt)} />
@@ -1144,7 +1228,7 @@ function ResultCard({
               <Pair k="Correzione di vento" v={`${n(shot.windMoa, 1)} MOA`} />
               <Pair
                 k="Chioma"
-                v={shot.occlusion === "libera" ? "libera" : shot.occlusion === "bordo" ? "sul bordo" : "ostruita"}
+                v={shot.occlusion === "libera" ? "mira libera" : shot.occlusion === "bordo" ? "sul bordo" : "mira ostruita"}
                 bad={shot.shooter === "finestra" && shot.occlusion === "ostruita" && shot.aim !== "cordolo"}
               />
               <Pair

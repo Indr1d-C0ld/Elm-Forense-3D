@@ -1,13 +1,14 @@
 {
   "name": "elm-forense-3d",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Piattaforma forense 3D su Dealey Plaza (22 novembre 1963): traiettorie, balistica sui corpi, frammenti, acustica e rating delle ricostruzioni",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5317",
-    "build": "tsc --noEmit && vite build",
+    "dev:en": "LINGUA=en vite --host 127.0.0.1 --port 5319",
+    "build": "tsc --noEmit && vite build && LINGUA=en vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5318",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",

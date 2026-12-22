@@ -9,6 +9,7 @@ import {
   type Perception,
   type Witness,
 } from "@/forense/acoustics";
+import { ARRIVAL_NAME } from "@/forense/nomi";
 import { n, type Environment, type Plaza, type ShotResult, type Vec } from "@/forense/model";
 import { play, renderHearing } from "@/audio/synth";
 import { sceneRef } from "@/scene/current";
@@ -17,6 +18,9 @@ export interface ShotRef {
   side: "a" | "b";
   id: string;
 }
+
+/** L'orecchio punta altrove? (fuori da className, che la build inglese non tocca) */
+const elsewhere = (sector: string) => sector !== "deposito";
 
 const KIND_COLOR: Record<Arrival["kind"], string> = {
   schiocco: "var(--color-oxide)",
@@ -184,9 +188,9 @@ export function WitnessPanel({
                   {w.label}
                   {w.source === "schema" ? <span className="text-mute"> · schema</span> : null}
                 </td>
-                <td>{p.arrivals[0]?.kind ?? "—"}</td>
+                <td>{p.arrivals[0] ? ARRIVAL_NAME[p.arrivals[0].kind] : "—"}</td>
                 <td>{n(p.firstAfterImpact * 1000, 0)} ms</td>
-                <td className={p.sector !== "deposito" && shot.shooter === "finestra" ? "text-oxide" : ""}>{p.sector}</td>
+                <td className={elsewhere(p.sector) && shot.shooter === "finestra" ? "text-oxide" : ""}>{p.sector}</td>
                 <td>{n(p.errorDeg, 0)}°</td>
                 <td>
                   {p.arrivals.length}
@@ -227,7 +231,7 @@ export function WitnessPanel({
             {chosen.p.arrivals.map((a, i) => (
               <li key={i} className="border-rule flex flex-wrap gap-x-3 border-t py-1">
                 <span className="w-28" style={{ color: KIND_COLOR[a.kind] }}>
-                  {a.kind}
+                  {ARRIVAL_NAME[a.kind]}
                   {a === chosen.p.lead ? " ◂" : ""}
                 </span>
                 <span className="w-20">{n(a.t * 1000, 1)} ms</span>

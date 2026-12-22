@@ -4,6 +4,7 @@
  * più qualche risultato: se un domani il modello cambia, chi apre il link lo viene a sapere.
  * Il contenuto arriva da fuori, quindi ogni valore si controlla prima di usarlo.
  */
+import { WEAPON_IDS } from "./armi.ts";
 import { TERMINAL_DEFAULTS, type BodyTrace, type TerminalParams } from "./body.ts";
 import { EVENT_CAMERAS } from "./cameras.ts";
 import { ENV_FIELDS } from "./fields.ts";
@@ -24,7 +25,8 @@ import { EVENT_FRAMES } from "./route.ts";
 import type { SplitView } from "./tour.ts";
 
 export const VIEW_MODES = ["orbita", "libera", "finestra", "mirino", "zapruder", "staccionata", "auto", "proiettile", "testimone", "fotografo"] as const;
-export const TABS = ["valutazione", "testimoni", "postazioni", "banco"] as const;
+/** L'ordine è scritto nei link: le schede nuove vanno in fondo. */
+export const TABS = ["valutazione", "testimoni", "postazioni", "banco", "balistica"] as const;
 
 export interface SavedLens {
   focalMm: number;
@@ -79,12 +81,20 @@ export interface Shared {
 }
 
 const PRESETS: Record<string, Thesis> = { c: PRESET_COMMISSION, m: PRESET_COMMISSION_LATE, q: PRESET_FOLIAGE, s: PRESET_FENCE, d: PRESET_DALTEX };
+/** Nomi italiani delle tesi predefinite, com'erano scritti per esteso nel browser fino alla versione 0.6.0. */
+const OLD_NAMES: Record<string, string> = {
+  "Commissione, tre colpi": "c",
+  "Commissione, mancato a Z257": "m",
+  "Primo colpo in chioma": "q",
+  "Capo dalla staccionata": "s",
+  "Schema Dal-Tex": "d",
+};
 const SHOOTERS: ShooterKind[] = ["finestra", "staccionata", "daltex", "libero"];
 const AIMS: AimKind[] = ["dorso", "capo", "anteriore", "cordolo"];
 const ENV_KEYS = [...new Set([...(Object.keys(DEFAULT_ENV) as (keyof Environment)[]).filter((k) => typeof DEFAULT_ENV[k] === "number"), ...ENV_FIELDS.map((f) => f.key)])];
 const TP_KEYS = Object.keys(TERMINAL_DEFAULTS) as (keyof TerminalParams)[];
 /** Valori che allungano il calcolo o lo dividono per zero: fuori da qui il link non li accetta. */
-const LIMITS: Record<string, [number, number]> = { fps: [1, 100], v0: [100, 10000], fragCount: [1, 200], foliageScale: [0, 10], grains: [1, 5000], caliberMm: [0.5, 50] };
+const LIMITS: Record<string, [number, number]> = { fps: [1, 100], v0: [100, 10000], fragCount: [1, 200], foliageScale: [0, 10], bcG1: [0, 5], grains: [1, 5000], caliberMm: [0.5, 50] };
 
 const MAX_CODE = 20000;
 const MAX_SHOTS = 12;
@@ -110,28 +120,45 @@ export function sameMarks(a: number[], b: number[]): boolean {
   return a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) <= 1 + 0.01 * Math.abs(x));
 }
 
-function packThesis(t: Thesis): unknown {
+/**
+ * Una tesi predefinita si scrive con la sua sigla, e con la sigla al posto di nome e nota se cambiano solo i colpi:
+ * così chi la riapre nell'altra lingua legge i testi nella sua.
+ */
+export function packThesis(t: Thesis): unknown {
   const text = JSON.stringify(t);
   for (const [k, p] of Object.entries(PRESETS)) if (JSON.stringify(p) === text) return k;
-  return { n: t.name, t: t.note, s: t.shots.map((x) => [x.id, x.frame, SHOOTERS.indexOf(x.shooter), AIMS.indexOf(x.aim), x.libero.s, x.libero.y, x.libero.z]) };
+  const own = Object.entries(PRESETS).find(([, p]) => p.name === t.name && p.note === t.note);
+  return { ...(own ? { p: own[0] } : { n: t.name, t: t.note }), s: t.shots.map((x) => [x.id, x.frame, SHOOTERS.indexOf(x.shooter), AIMS.indexOf(x.aim), x.libero.s, x.libero.y, x.libero.z, ...(x.weapon && x.weapon !== "carcano" ? [WEAPON_IDS.indexOf(x.weapon)] : [])]) };
 }
 
-function readThesis(x: unknown): Thesis | null {
+/** Tesi salvata nel browser: sigla e colpi, oppure per intero come si faceva fino alla versione 0.6.0 (sempre in italiano). */
+export function savedThesis(x: unknown): Thesis | null {
+  if (!isObj(x) || !Array.isArray(x.shots)) return readThesis(x);
+  const t = x as unknown as Thesis;
+  if (!t.shots.length) return null;
+  const k = OLD_NAMES[t.name];
+  return k ? { ...t, name: PRESETS[k]!.name, note: PRESETS[k]!.note } : t;
+}
+
+export function readThesis(x: unknown): Thesis | null {
   if (typeof x === "string") return Object.hasOwn(PRESETS, x) ? structuredClone(PRESETS[x]!) : null;
   if (!isObj(x) || !Array.isArray(x.s) || x.s.length < 1 || x.s.length > MAX_SHOTS) return null;
   const ids = new Set<string>();
   const shots = [];
   for (const row of x.s as unknown[]) {
     if (!Array.isArray(row)) return null;
-    const [id, frame, shooter, aim, s, y, z] = row as unknown[];
+    const [id, frame, shooter, aim, s, y, z, arm] = row as unknown[];
     if (!num(frame, EVENT_FRAMES.start, EVENT_FRAMES.end) || !num(s) || !num(y) || !num(z)) return null;
     const who = SHOOTERS[shooter as number];
     const what = AIMS[aim as number];
     const key = str(id, 24);
-    if (!who || !what || !key || ids.has(key)) return null;
+    const weapon = arm === undefined ? undefined : WEAPON_IDS[arm as number];
+    if (!who || !what || !key || ids.has(key) || (arm !== undefined && !weapon)) return null;
     ids.add(key);
-    shots.push({ id: key, frame, shooter: who, aim: what, libero: { s, y, z } });
+    shots.push({ id: key, frame, shooter: who, aim: what, libero: { s, y, z }, ...(weapon ? { weapon } : {}) });
   }
+  const own = typeof x.p === "string" && Object.hasOwn(PRESETS, x.p) ? PRESETS[x.p]! : null;
+  if (own) return { name: own.name, note: own.note, shots };
   return { name: str(x.n, 120) || "Tesi senza nome", note: str(x.t, 1200) ?? "", shots };
 }
 

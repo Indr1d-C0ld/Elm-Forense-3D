@@ -9,7 +9,7 @@
  *  3. Sensibilità: un parametro alla volta, punto medio d'impatto dei frammenti sul vetro.
  */
 import { TERMINAL_DEFAULTS, carCenterY, carGlass, connallyCheck, firstObstacleInCar, fragmentStats, traceBodies, type TerminalParams } from "./body.ts";
-import { ANCHORS, capoCar as capoPoint, carToWorld, dirToCar, dorsoCar, evaluateThesis, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
+import { ANCHORS, capoCar as capoPoint, carToWorld, dirToCar, dorsoCar, evaluateThesis, n, plazaOf, worldToCar, type Environment, type ShotResult, type Thesis, type Vec } from "./model.ts";
 import { buildingBoxes } from "./obstacles.ts";
 import { elmAtChord } from "./elmcurve.ts";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, entryMismatchDeg, sprayAxis } from "./head.ts";
@@ -25,6 +25,8 @@ const dot = (a: Vec, b: Vec) => a.s * b.s + a.y * b.y + a.z * b.z;
 const deg = (r: number) => (r * 180) / Math.PI;
 
 export interface BackHit {
+  /** ostacolo; `what` aggiunge il piano */
+  name: string;
   what: string;
   at: Vec;
   distFt: number;
@@ -63,11 +65,11 @@ function firstObstacle(from: Vec, dir: Vec, env: Environment, maxFt = 1200): Bac
   const boxes = buildingBoxes(plaza, env);
   for (let t = 2; t < maxFt; t += 0.5) {
     const p = { s: from.s + dir.s * t, y: from.y + dir.y * t, z: from.z + dir.z * t };
-    if (p.z < terrainZ(p.s, p.y, plaza.overpassS)) return { what: "terreno", at: p, distFt: t };
+    if (p.z < terrainZ(p.s, p.y, plaza.overpassS)) return { name: "terreno", what: "terreno", at: p, distFt: t };
     for (const b of boxes) {
       if (p.s > b.s0 && p.s < b.s1 && p.y > b.y0 && p.y < b.y1 && p.z > b.z0 && p.z < b.z1) {
         const floor = Math.max(1, Math.round((p.z - b.z0) / 12));
-        return { what: `${b.name}${b.name === "deposito" || b.name === "Dal-Tex" ? `, ~${floor}° piano` : ""}`, at: p, distFt: t };
+        return { name: b.name, what: `${b.name}${b.name === "deposito" || b.name === "Dal-Tex" ? `, ~${floor}° piano` : ""}`, at: p, distFt: t };
       }
     }
   }
@@ -120,7 +122,7 @@ export function backProject(shot: ShotResult, env: Environment, tp: TerminalPara
     const h = { s: head.s + q.s * 0.31, y: head.y + q.y * 0.31, z: head.z + q.z * 0.31 };
     const d = norm(sub(h, mark));
     const fh = firstObstacle(h, d, env);
-    const k = fh ? fh.what.replace(/, ~\d+° piano/, "") : "nessun ostacolo entro 1200 ft (cielo)";
+    const k = fh ? fh.name : "nessun ostacolo entro 1200 ft (cielo)";
     count.set(k, (count.get(k) ?? 0) + 1);
   }
   const end = hit ? hit.at : { s: head.s + back.s * 600, y: head.y + back.y * 600, z: head.z + back.z * 600 };
@@ -333,7 +335,7 @@ export interface DirectionBudget {
   levers: DirectionLever[];
 }
 
-const it = (x: number, d = 0) => x.toFixed(d).replace(".", ",");
+const it = (x: number, d = 0) => n(x, d);
 const latIn = (x: number) => (Math.abs(x) < 0.5 ? "sull'asse" : `${it(Math.abs(x))} in a ${x < 0 ? "sinistra" : "destra"} dell'asse`);
 const azOf = (v: Vec) => deg(Math.atan2(v.y, v.s));
 const elOf = (v: Vec) => deg(Math.asin(Math.max(-1, Math.min(1, v.z / (len(v) || 1)))));

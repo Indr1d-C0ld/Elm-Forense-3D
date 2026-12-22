@@ -41,10 +41,10 @@ const angle = (a: Vec, b: Vec) => (Math.acos(Math.max(-1, Math.min(1, a.s * b.s 
 
 export const SHED = { count: 4, grains: [0.2, 0.6] as [number, number], spreadDeg: 20 };
 
-const DOCUMENTED: Record<string, string> = {
-  "polso destro": "frammenti di metallo sull'osso (documentati)",
-  torace: "quinta costola fratturata (documentata)",
-};
+const DOCUMENTED: { part: string; what: string }[] = [
+  { part: "polso destro", what: "frammenti di metallo sull'osso (documentati)" },
+  { part: "torace", what: "quinta costola fratturata (documentata)" },
+];
 
 export function* otherShotSources(theses: Thesis[], env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 600): Generator<OtherShotRow> {
   for (const th of theses) {
@@ -63,7 +63,7 @@ export function* otherShotSources(theses: Thesis[], env: Environment, tp: Termin
         const own = p.occupant.startsWith("Strapuntino destro");
         sources.push({
           label: `${p.occupant} · ${p.part}${p.bone ? " (osso)" : ""}`,
-          documented: own ? DOCUMENTED[p.part] ?? null : null,
+          documented: own ? DOCUMENTED.find((d) => d.part === p.part)?.what ?? null : null,
           vOut: p.vOut,
           deviationDeg: angle(dir, norm(toMark)),
           distFt: len(toMark),

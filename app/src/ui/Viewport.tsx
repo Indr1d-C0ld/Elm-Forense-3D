@@ -4,6 +4,8 @@ import { EVENT_CAMERAS } from "@/forense/cameras";
 import { Group, Joystick, Slider, Toggle } from "@/ui/controls";
 import { FilmPanel, FilmScreen, useFilm } from "@/ui/Film";
 import type { SplitView, TourStop } from "@/forense/tour";
+import { n } from "@/forense/model";
+import { QUALITY_NAME, STATUS_NAME } from "@/forense/nomi";
 import type { SavedView } from "@/forense/share";
 
 const QUALITY_KEY = "elm-forense-qualita";
@@ -452,9 +454,9 @@ export function Viewport({
           {sceneOptions}
           <Group title="Obiettivo">
             <Slider label={`Focale, equivalente 35 mm: ${lens.focalMm} mm`} value={lens.focalMm} min={14} max={400} step={1} set={(focalMm) => patch({ focalMm })} />
-            <Slider label={`Esposizione: ${lens.exposure.toFixed(2).replace(".", ",")}`} value={lens.exposure} min={0.3} max={2.5} step={0.05} set={(exposure) => patch({ exposure })} />
+            <Slider label={`Esposizione: ${n(lens.exposure, 2)}`} value={lens.exposure} min={0.3} max={2.5} step={0.05} set={(exposure) => patch({ exposure })} />
             <Toggle label="Profondità di campo" on={lens.dof} set={(dof) => patch({ dof })} />
-            {lens.dof && <Slider label={`Diaframma: f/${lens.fStop.toFixed(1).replace(".", ",")}`} value={lens.fStop} min={1.4} max={22} step={0.1} set={(fStop) => patch({ fStop })} />}
+            {lens.dof && <Slider label={`Diaframma: f/${n(lens.fStop, 1)}`} value={lens.fStop} min={1.4} max={22} step={0.1} set={(fStop) => patch({ fStop })} />}
             <Toggle label="Pellicola 1963" on={lens.film1963} set={(film1963) => patch({ film1963 })} />
           </Group>
           <Group title="Movimento">
@@ -465,7 +467,7 @@ export function Viewport({
             <label className="flex min-h-10 items-center gap-2">
               <span className="text-mute">Grafica</span>
               <select className="border-rule bg-paper min-h-10 flex-1 border px-2" value={quality} onChange={(e) => setQuality(e.target.value as Quality | "auto")}>
-                <option value="auto">Automatica ({level})</option>
+                <option value="auto">Automatica ({QUALITY_NAME[level]})</option>
                 <option value="alta">Alta</option>
                 <option value="media">Media</option>
                 <option value="bassa">Bassa</option>
@@ -510,13 +512,13 @@ export function Viewport({
             </label>
             <span className="text-mute">Vai a</span>
             {cam.syncs.map((sy) => (
-              <button key={sy.label} type="button" className="border-rule min-h-10 border px-2.5 text-left" title={`sincronia: ${sy.status}`} onClick={() => onJump?.(sy.frame)}>
+              <button key={sy.label} type="button" className="border-rule min-h-10 border px-2.5 text-left" title={`sincronia: ${STATUS_NAME[sy.status]}`} onClick={() => onJump?.(sy.frame)}>
                 {sy.label}
               </button>
             ))}
           </div>
           <p className={full ? "hidden" : "text-pretty"}>
-            <span className="text-mute">Posizione ({cam.whereStatus}):</span> {cam.where}
+            <span className="text-mute">Posizione ({STATUS_NAME[cam.whereStatus]}):</span> {cam.where}
           </p>
           <p className={full ? "hidden" : "text-mute text-pretty"}>
             {cam.lens}; vista a {cam.focalMm} mm equivalenti. Fonte:{" "}

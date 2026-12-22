@@ -22,7 +22,9 @@ DRY=""; [[ ${1:-} == --prova ]] && DRY="--dry-run"
 echo "== controllo e build (base $BASE) =="
 npm --prefix app run -s typecheck
 npm --prefix app test --silent >/dev/null || { echo "   test non superati: npm --prefix app test"; exit 1; }
+# prima l'italiano, che svuota dist; poi l'inglese in dist/en
 (cd app && npx vite build --base "$BASE" --logLevel warn)
+(cd app && LINGUA=en npx vite build --base "${BASE}en/" --logLevel warn)
 
 VERSION=$(node -p "require('./app/package.json').version")
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "?")
@@ -43,4 +45,6 @@ echo "== verifica =="
 code=$(curl -s -o /dev/null -w '%{http_code}' "$URL")
 ver=$(curl -s "${URL}version.json" | node -pe 'JSON.parse(require("fs").readFileSync(0)).commit' 2>/dev/null || echo "?")
 echo "   $URL → HTTP $code, commit pubblicato $ver"
-[[ $code == 200 && $ver == "$COMMIT" ]]
+en=$(curl -s "${URL}en/" | grep -c '<html lang="en"' || true)
+echo "   ${URL}en/ → $([[ $en == 1 ]] && echo 'in inglese' || echo 'NON in inglese')"
+[[ $code == 200 && $ver == "$COMMIT" && $en == 1 ]]

@@ -2,10 +2,13 @@
  * Rapporto in PDF: le due tesi con valutazione, criteri, balistica sui corpi, parametri cambiati e fonti.
  * I numeri sono gli stessi della pagina: qui si impaginano soltanto.
  */
+import { WEAPONS, weaponOf } from "./armi.ts";
+import { REST_MIL, SHOOTERS_1964, TARGETS, compareWeapons, hitProbability, milToIn, shotUncertainty, speedCheck, terminalChecks } from "./balistica.ts";
 import { TERMINAL_DEFAULTS, type BodyTrace, type TerminalParams } from "./body.ts";
 import { EVIDENCE } from "./evidence.ts";
 import { ENV_FIELDS, TERMINAL_FIELDS } from "./fields.ts";
-import { DEFAULT_ENV, formatDeg, n, type Environment, type Plaza, type Thesis, type ThesisResult } from "./model.ts";
+import { DEFAULT_ENV, ballisticsOf, formatDeg, n, type Environment, type Plaza, type Thesis, type ThesisResult } from "./model.ts";
+import { STATUS_NAME } from "./nomi.ts";
 import { PAGE, Pdf, textWidth, wrap, type Font, type Rgb } from "./pdf.ts";
 import { rateReconstruction, thesisRating, type Criterion, type Rating } from "./rating.ts";
 
@@ -147,7 +150,7 @@ function shotsOf(sh: Sheet, side: ReportInput["a"]) {
     ],
     side.result.shots.map((s) => [
       { t: `Z${plain(s.frame)}`, font: "grassetto" },
-      { t: muzzleText(s) },
+      { t: muzzleText(s) + (s.weapon === "carcano" ? "" : ` · ${weaponOf(s.weapon).name}`) },
       { t: s.aimLabel },
       { t: `${n(s.slantFt, 1)} ft` },
       { t: formatDeg(s.declinationDeg) },
@@ -215,6 +218,88 @@ function bodiesOf(sh: Sheet, traces: BodyTrace[]) {
       );
     sh.para(`Il proiettile ${t.end}.`, { size: 8.5, color: MUTE, after: 3 });
   }
+}
+
+/** Il volo dei colpi, le altre armi, la precisione e il confronto con le prove del 1964. */
+function ballisticsPart(sh: Sheet, r: ReportInput) {
+  const size = 8.5;
+  sh.h1("Balistica esterna", 160);
+  sh.para("Volo di ogni colpo, dalla volata al bersaglio. Le fasce sono il 5% e il 95% di 200 varianti con velocità iniziale, resistenza dell'aria e vento dentro la loro incertezza. «Capo» è la probabilità di colpire un cerchio di 4 in mirando al centro, con l'errore dei tiratori esperti del 1964 in serie rapida: non dice chi sparò.", { size: 9, color: MUTE });
+  const mil = SHOOTERS_1964.find((x) => x.id === "terzo")!.mil;
+  for (const [title, side] of [["Tesi A", r.a], ["Tesi B", r.b]] as const) {
+    sh.h2(`${title}: ${side.thesis.name}`);
+    sh.table(
+      [
+        { head: "Arrivo", w: 0.09 },
+        { head: "Arma", w: 0.23 },
+        { head: "Volata", w: 0.1, right: true },
+        { head: "All'arrivo, ft/s", w: 0.17, right: true },
+        { head: "Energia", w: 0.12, right: true },
+        { head: "Caduta", w: 0.1, right: true },
+        { head: "Vento", w: 0.1, right: true },
+        { head: "Capo", w: 0.09, right: true },
+      ],
+      side.thesis.shots.map((x) => {
+        const s = side.result.shots.find((q) => q.id === x.id)!;
+        const u = shotUncertainty(x, r.env, r.plaza);
+        const inch = (moa: number) => (moa * Math.PI * s.slantFt * 12) / 10800;
+        return [
+          { t: `Z${plain(s.frame)}`, font: "grassetto" as const },
+          { t: weaponOf(s.weapon).name },
+          { t: `${n(s.v0, 0)}` },
+          { t: `${n(s.impactSpeed, 0)} (${n(u.v.p5, 0)}–${n(u.v.p95, 0)})` },
+          { t: `${n(s.energyFtLb, 0)} ft·lb` },
+          { t: `${n(inch(s.holdoverMoa), 1)} in` },
+          { t: `${n(inch(s.windMoa), 1)} in` },
+          { t: s.aim === "cordolo" ? "—" : `${n(hitProbability(TARGETS.capo, milToIn(mil, s.slantFt)) * 100, 0)}%` },
+        ];
+      }),
+    );
+  }
+  const pick = r.a.thesis.shots.find((x) => x.aim === "capo") ?? r.a.thesis.shots[0]!;
+  sh.h2(`Lo stesso colpo con altre armi: tesi A, Z${plain(pick.frame)}`, 110);
+  sh.para("Cambia solo l'arma. A queste distanze la caduta varia di pochi pollici: a distinguere le armi sono i reperti. CE 399, 567 e 569 furono attribuiti all'arma C2766 a esclusione di ogni altra (Nicol).", { size, color: MUTE, after: 3 });
+  sh.table(
+    [
+      { head: "Arma e munizione", w: 0.42 },
+      { head: "Volata", w: 0.1, right: true },
+      { head: "Arrivo", w: 0.1, right: true },
+      { head: "Energia", w: 0.13, right: true },
+      { head: "Volo", w: 0.09, right: true },
+      { head: "Caduta", w: 0.08, right: true },
+      { head: "Stabilità", w: 0.08, right: true },
+    ],
+    compareWeapons(pick, r.env, r.env, r.plaza, r.terminal).map((w) => [
+      { t: `${w.weapon.name} · ${w.weapon.ammo}`, font: w.weapon.id === (pick.weapon ?? "carcano") ? ("grassetto" as const) : ("testo" as const) },
+      { t: n(w.shot.v0, 0) },
+      { t: n(w.shot.impactSpeed, 0) },
+      { t: `${n(w.shot.energyFtLb, 0)} ft·lb` },
+      { t: `${n(w.shot.tof, 3)} s` },
+      { t: `${n(w.dropIn, 1)} in` },
+      { t: n(w.sg, 1) },
+    ]),
+  );
+  sh.para(`Dati: ${WEAPONS.slice(1).map((w) => `${w.name}, ${w.source}`).join(" ")} Dispersione su cavalletto ${n(REST_MIL, 2)} mil, misurata solo sull'arma C2766.`, { size: 8, color: MUTE });
+  const esito = { dentro: "torna", bordo: "al limite", fuori: "non torna" };
+  const colore = { dentro: INK, bordo: BRASS, fuori: OXIDE };
+  sh.h2("Il banco contro le prove del 1964", 110);
+  sh.table(
+    [
+      { head: "Prova", w: 0.4 },
+      { head: "Misurato", w: 0.22 },
+      { head: "Banco", w: 0.18 },
+      { head: "Fonte", w: 0.2 },
+    ],
+    [
+      ...speedCheck(ballisticsOf("carcano", r.env, r.plaza).drag).map((t) => [
+        { t: `${t.label}, ${t.ft} ft (${t.shots})` },
+        { t: `${t.v0} → ${t.v} ft/s` },
+        { t: `${n(t.model, 0)} ft/s`, color: Math.abs(t.diff) <= 25 ? INK : Math.abs(t.diff) <= 50 ? BRASS : OXIDE },
+        { t: t.source, color: MUTE },
+      ]),
+      ...terminalChecks(r.terminal).map((c) => [{ t: c.label }, { t: c.measured }, { t: `${c.model}: ${esito[c.verdict]}`, color: colore[c.verdict] }, { t: c.source, color: MUTE }]),
+    ],
+  );
 }
 
 interface Param {
@@ -290,6 +375,8 @@ export function buildReport(r: ReportInput): Uint8Array<ArrayBuffer> {
     criteriaOf(sh, rating);
   }
 
+  ballisticsPart(sh, r);
+
   sh.h1("Balistica sui corpi", 160);
   sh.para("Percorso medio nel riferimento dell'auto, attraverso volumi semplici che stanno al posto degli occupanti, con la perdita di velocità nei tessuti e nell'osso. Sono entrate, uscite, velocità ed energia, non ferite. «Schema» indica un volume senza misura documentata.", { size: 9, color: MUTE });
   for (const [title, side] of [["Tesi A", r.a], ["Tesi B", r.b]] as const) {
@@ -319,7 +406,7 @@ export function buildReport(r: ReportInput): Uint8Array<ArrayBuffer> {
   sh.para("«Documentato»: il valore è scritto nella fonte. «Schema»: è una scelta della ricostruzione, dove la fonte non dà una misura. «Misto»: in parte l'uno, in parte l'altro.", { size: 9, color: MUTE });
   for (const e of EVIDENCE) {
     sh.need(52);
-    sh.para(`${e.title} (${e.status})`, { font: "grassetto", size: 9, after: 0, color: e.status === "schema" ? OXIDE : e.status === "misto" ? BRASS : INK });
+    sh.para(`${e.title} (${STATUS_NAME[e.status]})`, { font: "grassetto", size: 9, after: 0, color: e.status === "schema" ? OXIDE : e.status === "misto" ? BRASS : INK });
     sh.para(e.what, { size: 8.5, after: 0 });
     sh.para(`Uso: ${e.use}`, { size: 8, color: MUTE, after: 0 });
     sh.para(e.source, { size: 8, color: MUTE, url: e.url, after: 7 });

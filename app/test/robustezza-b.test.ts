@@ -7,5 +7,7 @@ import { runMonteCarlo } from "../src/forense/montecarlo.ts";
 test(`robustezza: ${PRESET_FENCE.name}`, () => {
   const mc = runMonteCarlo({ thesis: PRESET_FENCE, env: DEFAULT_ENV, runs: 60, seed: 7 });
   assert.equal(mc.runs, 60);
-  assert.ok(mc.closed / mc.runs > 0.5 && mc.closed < mc.runs, `chiude ${mc.closed}/${mc.runs}`);
+  assert.ok(mc.closed / mc.runs > 0.5, `chiude ${mc.closed}/${mc.runs}`);
+  // una variante cade per un vincolo, mai perché il calcolo non trova il bersaglio (difetto fino alla 0.6.0)
+  assert.deepEqual(Object.keys(mc.failures).filter((k) => k.includes("non risolta")), []);
 });

@@ -6,19 +6,21 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 ![Vista dalla finestra del sesto piano del deposito di libri a Z313](app/docs/copertina.png)
 
-**Online:** <https://timrouter.dns.army/elm-forense-3d/> · serve un browser con WebGL (Chrome, Firefox, Edge su desktop).
+**Online:** <https://timrouter.dns.army/elm-forense-3d/> · in inglese: <https://timrouter.dns.army/elm-forense-3d/en/> · serve un browser con WebGL (Chrome, Firefox, Edge su desktop).
 
 ## Cosa fa
 
 - **Scena 3D esplorabile** (Babylon.js): prima persona con collisioni, orbita libera e camere sui punti di vista documentati (finestra del sesto piano, mirino 4×, Zapruder, staccionata, dietro l'auto, testimoni, segui il proiettile). Sole calcolato per Dallas all'ora dell'evento, ombre a cascata, PBR, profondità di campo, modalità «pellicola 1963».
 - **Traiettorie esterne**: integrazione RK4 con resistenza dell'aria tarata sui dati FBI (2160 → 1904 ft/s a 180 ft) e vento; la piazza è costruita dai numeri del rilievo FBI del 1964, e l'auto segue la curva vera di Elm Street presa da OpenStreetMap e posata sul rilievo.
+- **Studio balistico**: per ogni colpo velocità, energia, caduta, deriva, anticipo e stabilità; lo stesso colpo rifatto con sei armi (Carcano, Mauser 7,65, M1 Garand, Winchester 94, AR-15, Remington XP-100); probabilità di colpire con l'errore dei tiratori esperti del 1964, disegnata anche nella scena; fascia d'incertezza su 200 varianti. In fondo il banco si confronta con le prove di tiro del 1963–1964 e dice dove non torna.
 - **Piazza reale**: edifici del 1963, strade, prati, pergole, vasche, staccionata e Triple Underpass da OpenStreetMap, con texture fotografiche CC0 di Poly Haven. Le stesse sagome danno le ostruzioni del calcolo e le facciate degli echi; staccionata (punto acustico dell'HSCA), cordolo di Tague e postazione Dal-Tex stanno sulla piazza vera.
 - **L'evento intero**: la barra del tempo segue il corteo da Main, lungo Houston e su Elm fino al sottopasso, tarata sugli istanti dei filmati (svolta su Houston ~31 s e su Elm ~17,7 s prima del colpo al capo).
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
 - **Il filmato originale accanto alla scena**: apri la tua copia ufficiale del filmato Zapruder (gli Archivi Nazionali lasciano scaricarla per studio) o di Nix, Muchmore, Bronson, Hughes, Towner e Dorman, segna uno o due istanti e il video segue riproduzione, rallentatore e barra del tempo, accanto o sovrapposto alla scena. Il file resta sul tuo computer: il sito non lo riceve e non lo distribuisce.
 - **Visita guidata**: dieci tappe, dall'arrivo del corteo su Main al segno sul parabrezza, con l'inquadratura e il tratto di filmato giusti per ognuna. Alla fine tesi e impostazioni di prima tornano al loro posto.
 - **Link che riapre tutto**: «Copia il link» mette nell'indirizzo tesi, parametri, istante e inquadratura. Chi lo apre vede la stessa scena, e la sua ricostruzione salvata non si tocca finché non lo decide.
-- **Rapporto PDF**: valutazione delle due tesi, criteri uno per uno, balistica sui corpi, parametri cambiati e fonti cliccabili, con l'immagine della scena e il link per riaprirla.
+- **Italiano e inglese**: tutta l'applicazione, visita guidata e rapporto PDF compresi. Un link creato in una lingua si apre anche nell'altra.
+- **Rapporto PDF**: valutazione delle due tesi, criteri uno per uno, balistica esterna, balistica sui corpi, parametri cambiati e fonti cliccabili, con l'immagine della scena e il link per riaprirla.
 - **Vista affiancata**: due inquadrature dello stesso istante, per esempio la finestra e la cinepresa di Zapruder, oppure la stessa inquadratura con una tesi per parte.
 - **Scena in primo piano**: riempie lo schermo appena si apre e passa a schermo intero con un tasto (F). La barra del tempo sta sotto la scena, con gli spari e i momenti dell'evento segnati; tutto il resto è raccolto nel pannello «Opzioni». Le schede di valutazione mostrano subito ciò che non torna e aprono il resto a richiesta.
 - **Anche dal telefono**: un dito ruota o guarda intorno, due dita ingrandiscono, una leva sullo schermo fa camminare in prima persona.
@@ -35,6 +37,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 
 | | |
 |---|---|
+| ![Scheda Balistica: colpo in esame, traiettorie a confronto e tavola di tiro](app/docs/balistica-esterna.png) | ![I cerchi con metà e nove decimi dei colpi, disegnati sul bersaglio](app/docs/cerchi-colpi.png) |
 | ![La vista ricostruita dalla posizione di Altgens a Z255](app/docs/camera-altgens.png) | ![Pubblico, moto e auto di scorta dal piedistallo di Zapruder](app/docs/pubblico-zapruder.png) |
 | ![La piazza da OpenStreetMap](app/docs/piazza-osm.png) | ![L'auto presidenziale nella scena](app/docs/ss100x-scena.png) |
 | ![Gli occupanti dell'auto](app/docs/persone-blender.png) | ![Il filmato aperto dal proprio computer, sincronizzato con la scena (qui un video di prova numerato)](app/docs/filmato-sincronizzato.png) |
@@ -62,9 +65,10 @@ Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti Typ
 cd app
 npm install
 npm run dev        # http://127.0.0.1:5317
-npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati, visita
+npm test           # controlli con asserzioni: rilievo, indici, piazza, contorni, modelli 3D, visi, filmati, visita, balistica, inglese
 npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
+LINGUA=en npx vite build   # versione inglese in app/dist/en/ (dopo quella italiana)
 ```
 
 Per condividere il proprio lavoro c'è «Copia il link», sotto la scena. Per aprire una vista precisa bastano i parametri nell'indirizzo: `?cam=finestra&frame=313`, `?cam=auto&frame=313&frammenti=1&retta=1`, `?tab=testimoni`, `?esplora=1`, `?visita=1` (tutti i parametri nel [README tecnico](app/README.md)).
@@ -74,6 +78,7 @@ Per condividere il proprio lavoro c'è «Copia il link», sotto la scena. Per ap
 | Percorso | Contenuto |
 |---|---|
 | `app/src/forense/` | modello: traiettorie, corpi, frammenti, testa, acustica, valutazione, reperti, analisi |
+| `app/lang/` | dizionario inglese e modulo che traduce i sorgenti durante la build |
 | `app/src/scene/` | scena Babylon.js: piazza OSM, auto, persone, sole, camere, caricamento dei modelli |
 | `app/blender/` | script Blender (eseguiti senza interfaccia) che costruiscono auto, persone, veicoli, alberi e dettagli |
 | `app/public/models/`, `app/public/tex/` | modelli esportati dagli script Blender; texture CC0 di Poly Haven |
@@ -93,6 +98,9 @@ Per condividere il proprio lavoro c'è «Copia il link», sotto la scena. Per ap
 
 - [Rapporto della Commissione Warren, cap. III](https://www.archives.gov/research/jfk/warren-commission-report/chapter-3.html) (National Archives)
 - [Deposizione di Robert A. Frazier, FBI](https://www.jfk-assassination.net/russ/testimony/frazr2.htm), udienze della Commissione Warren, vol. V
+- [Deposizione di Alfred G. Olivier, Edgewood Arsenal](https://www.jfk-assassination.net/russ/testimony/olivier.htm), vol. V: velocità in volo e prove su gelatina, carne e osso
+- [Deposizione di Ronald Simmons, Ballistic Research Laboratory](https://www.jfk-assassination.net/russ/testimony/simmons.htm), vol. III: dispersione dell'arma C2766 ed errore dei tiratori
+- Larry M. Sturdivan, udienze dell'HSCA, vol. I: comportamento del proiettile nella gelatina e nell'osso
 - [The Henry Ford, 1961 Lincoln Continental Presidential Limousine (SS-100-X)](https://www.thehenryford.org/collections/explore/artifact/375708)
 - [HSCA, Final Report](https://www.archives.gov/research/jfk/select-committee-report/part-1b.html) e vol. VI (gruppo fotografico, analisi della traiettoria)
 - [Deposizione di Lyndal L. Shaneyfelt, FBI](https://www.jfk-assassination.net/russ/testimony/shaneyf2.htm), vol. V: filmati Nix e Muchmore, rilievo
@@ -107,7 +115,7 @@ L'elenco completo, valore per valore, è nel registro dei reperti (`app/src/fore
 
 ## Limiti
 
-È un modello, non una perizia. I corpi del calcolo sono volumi semplici, non anatomie (le figure modellate li vestono soltanto); auto, persone ed edifici da Blender sono proporzioni generiche, non rilievi; alcune misure non sono documentate (dimensioni del parabrezza, posizioni esatte sui sedili, direzioni anatomiche nel cranio) e sono marcate come *schema* nel banco, con un intervallo provato nell'analisi di sensibilità. Il dettaglio è nella sezione «Limiti dichiarati» del [README tecnico](app/README.md).
+È un modello, non una perizia. Per le armi diverse dal Carcano alcuni dati vengono da cataloghi o schede e non da fonti primarie: la scheda «Balistica» li segna come ipotesi, e il loro passaggio nei corpi è indicativo. I corpi del calcolo sono volumi semplici, non anatomie (le figure modellate li vestono soltanto); auto, persone ed edifici da Blender sono proporzioni generiche, non rilievi; alcune misure non sono documentate (dimensioni del parabrezza, posizioni esatte sui sedili, direzioni anatomiche nel cranio) e sono marcate come *schema* nel banco, con un intervallo provato nell'analisi di sensibilità. Il dettaglio è nella sezione «Limiti dichiarati» del [README tecnico](app/README.md).
 
 ## Licenza
 

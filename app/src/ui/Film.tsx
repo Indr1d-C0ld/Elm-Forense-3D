@@ -361,7 +361,7 @@ export function FilmPanel({ f, frame, onCamera, onJump }: { f: FilmState; frame:
               <select className="border-rule bg-paper min-h-9 border px-2" value={f.copyFps} onChange={(e) => f.setCopyFps(Number(e.target.value))}>
                 {FPS.map((v) => (
                   <option key={v} value={v}>
-                    {String(v).replace(".", ",")}
+                    {v.toLocaleString("it-IT")}
                     {v === f.film.fps ? " (velocità reale)" : ""}
                   </option>
                 ))}

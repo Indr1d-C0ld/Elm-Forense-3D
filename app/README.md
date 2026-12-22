@@ -18,6 +18,7 @@ npm install
 npm run dev        # http://127.0.0.1:5317
 npm run selfcheck  # controlli numerici da riga di comando
 npm run build      # build statica in dist/
+LINGUA=en npx vite build   # versione inglese in dist/en/, dopo quella italiana
 ```
 
 ## Perché Babylon.js
@@ -36,7 +37,11 @@ Se servirà il fotorealismo, la scena può essere esportata in glTF e portata in
 
 | File | Ruolo |
 |---|---|
-| `src/forense/model.ts` | modello di Elm Forense (invariato, salvo un limite alla cache) |
+| `src/forense/model.ts` | modello di Elm Forense, esteso ad altre armi e ad altre misure della resistenza dell'aria |
+| `src/forense/armi.ts` | sei armi con proiettile, velocità, coefficiente balistico, passo e fonte; legge di resistenza G1; stabilità |
+| `src/forense/balistica.ts` | tavole di tiro, probabilità di colpire, incertezze, confronto con le prove del 1963–1964 |
+| `src/ui/BallisticsPanel.tsx` | scheda «Balistica» |
+| `lang/`, `src/lang.ts`, `src/forense/nomi.ts` | traduzione in inglese durante la build, lingua corrente, nomi mostrati al posto di quelli interni |
 | `src/forense/engine2004.ts` | fisica del proiettile di JFK Reloaded 1.1, ricostruita con Ghidra |
 | `src/forense/rating.ts` | indici di realismo e di aderenza, e confronto con il 2004 |
 | `src/forense/body.ts` | volumi degli occupanti e attraversamento dei corpi nel riferimento dell'auto |
@@ -231,6 +236,10 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 
 ![Una tappa della visita guidata](docs/visita.png)
 
+## Italiano e inglese
+
+I sorgenti restano in italiano. Con `LINGUA=en` un modulo di Vite (`lang/modulo.ts`) sostituisce i testi con quelli di `lang/en.ts` e scrive la versione inglese in `dist/en/`. Se manca una traduzione i test si fermano, e con loro la pubblicazione. I nomi interni non cambiano, quindi un link vale in tutte e due le lingue. I test controllano che i calcoli diano gli stessi risultati cifra per cifra e che nei testi inglesi non resti italiano.
+
 ## Link e rapporto
 
 ![Una ricostruzione aperta da un link](docs/link.png)
@@ -244,7 +253,7 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 
 ![Le prime due pagine del rapporto PDF](docs/rapporto.png)
 
-**Rapporto PDF.** Una dozzina di pagine in A4 con testo selezionabile e segnalibri: indici, scena com'è inquadrata (o i due riquadri), colpi, criteri uno per uno, balistica sui corpi, accordo con i rilievi, parametri cambiati e completi, registro dei reperti con le fonti cliccabili. I numeri sono quelli della pagina. Il file si crea nel browser con uno scrittore di PDF interno (`pdf.ts`), senza librerie né server.
+**Rapporto PDF.** Una dozzina di pagine in A4 con testo selezionabile e segnalibri: indici, scena com'è inquadrata (o i due riquadri), colpi, criteri uno per uno, balistica esterna, balistica sui corpi, accordo con i rilievi, parametri cambiati e completi, registro dei reperti con le fonti cliccabili. I numeri sono quelli della pagina. Il file si crea nel browser con uno scrittore di PDF interno (`pdf.ts`), senza librerie né server.
 
 ## Camere
 
@@ -258,6 +267,38 @@ La scena occupa quasi tutto lo schermo; sotto c'è la barra del tempo, sopra una
 - **Filmati e foto**: dalla posizione di chi filmava o fotografava (vedi sopra).
 
 Per l'inquadratura si regolano focale (in mm equivalenti 35 mm), diaframma e profondità di campo con fuoco automatico sull'auto, esposizione e un look "pellicola 1963". Il pulsante "Salva fotogramma" esporta un PNG a 1920×1080.
+
+## Balistica esterna e armi
+
+![Scheda Balistica: colpo in esame, traiettorie e tavola di tiro](docs/balistica-esterna.png)
+
+La scheda «Balistica» studia un colpo alla volta, scelto fra quelli delle due tesi.
+
+- **Il colpo in esame**: velocità ed energia alla volata e all'arrivo, numero di Mach, tempo di volo, caduta, deriva di vento, anticipo e stabilità giroscopica (regola di Miller). «Mostra nella scena» porta la barra del tempo a quel fotogramma.
+- **Resistenza dell'aria**: quella predefinita è tarata sulla prova di Edgewood (2160 → 1904 ft/s a 180 ft). Si può scegliere la misura di Simmons (2200 → 2000 ft/s a 200 ft, BC G1 0,26) o un coefficiente qualunque nei parametri.
+- **Altre armi**: Carcano C2766, Mauser 7,65, M1 Garand, Winchester 94, AR-15 e Remington XP-100 dalla stessa postazione, sullo stesso bersaglio. «Usa» mette l'arma nella tesi: scena, corpi, suoni, otturatore, valutazione, link e rapporto si ricalcolano. A queste distanze la caduta cambia di pochi pollici, quindi la geometria non distingue le armi: le distinguono i reperti, e la valutazione ne tiene conto con il criterio «Arma e proiettili recuperati».
+- **Probabilità di colpire**: la dispersione dell'arma su cavalletto (0,29 mil) e l'errore dei tre tiratori esperti del 1964, con la legge di Rayleigh usata da Simmons. Rifà la sua tabella entro 0,01, tranne un valore: a 240 ft il verbale dà 0,74, più che a 175 ft. Il calcolo dà 0,47, e le cifre sembrano scambiate nella trascrizione. Si può aggiungere lo spostamento del mirino trovato dall'FBI. Non dice chi sparò, né se ne era capace.
+- **Incertezza**: 200 varianti con velocità alla volata (±25 ft/s, dai sette colpi misurati nel 1963), coefficiente balistico (0,18–0,27) e vento.
+
+![I cerchi con metà e nove decimi dei colpi, sul bersaglio](docs/cerchi-colpi.png)
+
+**Il confronto con le prove del 1963–1964** è nella scheda e nel rapporto PDF:
+
+| Prova | Misurato | Banco |
+|---|---|---|
+| Edgewood, 180 ft (Olivier, 5 H 77) | 1904 ft/s | 1904 ft/s, è la taratura |
+| Edgewood, 210 ft, torace di capra (5 H 79) | 1929 ft/s | 1864 ft/s |
+| Edgewood, 210 ft, polso (5 H 81–82) | 1858 ft/s | 1864 ft/s |
+| Ballistic Research Laboratory, 200 ft (Simmons, 3 H 443) | ~2000 ft/s | 1912 ft/s |
+| Collo simulato: gelatina, cavallo, capra (5 H 77) | esce a 1772–1798 ft/s | 1785 ft/s |
+| Polso, tiro diretto (5 H 81–82) | esce a 1776 ft/s | 1754 ft/s |
+| 38 cm di gelatina (Sturdivan, 1 HSCA 393–395) | quasi nessuna imbardata | 96°: **non torna** |
+
+Le misure di velocità non vanno d'accordo fra loro: nessun coefficiente le spiega tutte. L'ultima riga è un difetto noto del modello terminale, che fa cominciare l'imbardata troppo presto: nei passaggi lunghi il proiettile può perdere più velocità del dovuto.
+
+**Dati senza fonte primaria.** Il passo di rigatura del Carcano (8,47 in) viene da fonti di collezionisti; velocità e coefficienti delle altre armi da cataloghi e schede delle cartucce. La scheda li elenca con la fonte e segna quelli ipotizzati.
+
+**Una correzione al calcolo.** Fino alla 0.6.0 il punto più vicino al bersaglio si cercava solo alla fine di ogni passo d'integrazione, e in alcune varianti il colpo risultava a torto «non risolto». Ora si cerca anche dentro il passo. Indici e vincoli delle tesi predefinite non cambiano; la robustezza sale (su 300 varianti con lo stesso seme, il colpo dalla staccionata da 238 a 289, la Commissione con il mancato a Z257 da 198 a 231).
 
 ## Balistica sui corpi
 

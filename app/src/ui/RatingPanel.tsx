@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINE_2004 } from "@/forense/engine2004";
 import { n, type Environment, type Plaza, type Thesis, type ThesisResult } from "@/forense/model";
 import { EVIDENCE } from "@/forense/evidence";
+import { STATUS_NAME } from "@/forense/nomi";
 import { TERMINAL_FIELDS } from "@/forense/fields";
 import { GapAnalysis, TorsoAnalysis } from "@/ui/GapAnalysis";
 import type { Vec } from "@/forense/model";
@@ -528,7 +529,7 @@ function EvidenceCard() {
               <span
                 className={`border px-1.5 text-xs ${e.status === "documentato" ? "border-ink" : e.status === "misto" ? "border-brass text-brass" : "border-oxide text-oxide"}`}
               >
-                {e.status}
+                {STATUS_NAME[e.status]}
               </span>
             </p>
             <p className="mt-0.5">{e.what}</p>

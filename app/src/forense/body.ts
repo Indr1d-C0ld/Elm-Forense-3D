@@ -14,6 +14,7 @@
  * Nessuna ferita è simulata: entrate, uscite, velocità ed energia ceduta.
  */
 // Corpi, parabrezza e abitacolo stanno nel sistema dell'auto: i punti d'ancoraggio sono quelli «Car».
+import { weaponOf } from "./armi.ts";
 import {
   anterioreCar as anteriorePoint,
   capoCar as capoPoint,
@@ -68,6 +69,9 @@ export function occupantAnchor(o: Occupant, frame: number, env: Environment): Ve
   return add(rear, o.ds, o.dy, o.dz);
 }
 
+/** Nome del volume del capo, per chi lo cerca da un altro file. */
+export const HEAD_PART = "capo";
+
 /** Volumi di un occupante seduto, rivolto verso +s, con il dorso nel punto d'ancoraggio. */
 export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
   let d = occupantAnchor(o, frame, env);
@@ -81,7 +85,7 @@ export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
   }
   const P = (part: string, shape: Shape, schema = false): Part => ({ occupant: o.label, part, shape, schema });
   const parts: Part[] = [
-    P("capo", { kind: "sfera", c: add(head, 0.05, 0, 0), r: 0.31 }),
+    P(HEAD_PART, { kind: "sfera", c: add(head, 0.05, 0, 0), r: 0.31 }),
     P("collo", { kind: "capsula", a: add(head, 0.08, 0, -0.62), b: add(head, 0.05, 0, -0.3), r: 0.17 }),
     // Base del collo e torace alto: la ferita al dorso del banco sta qui (tragitto di pochi pollici).
     ...(o.anchor === "dorso"
@@ -108,7 +112,7 @@ export function partsOf(o: Occupant, frame: number, env: Environment): Part[] {
     const tr = (v: Vec) => fr.apply(v);
     const shiftOnly = (v: Vec): Vec => ({ s: v.s, y: v.y - (env.connallyWoundRightIn ?? 7.25) / 12, z: v.z });
     const out = parts.map((pt) => {
-      if (pt.part.startsWith("coscia") && pt.shape.kind === "capsula") {
+      if (pt.part.includes("coscia") && pt.shape.kind === "capsula") {
         // le cosce non ruotano con il busto: si spostano sulla linea mediana e seguono la postura delle gambe
         const hip = shiftOnly(pt.shape.a);
         return { ...pt, shape: { ...pt.shape, a: hip, b: thighKnee(hip, env) } };
@@ -363,7 +367,7 @@ export interface Passage {
   bone: boolean;
   /** Il proiettile si ferma qui dentro */
   lodged: boolean;
-  /** Osso attraversato sopra 1500 ft/s: frammentazione probabile, non modellata. */
+  /** Osso attraversato sopra la velocità di rottura: frammentazione probabile. */
   fragmentRisk: boolean;
 }
 
@@ -402,8 +406,13 @@ const INTENDED: Record<ShotResult["aim"], string> = {
 const GRAIN_KG = 6.479891e-5;
 const FT = 0.3048;
 
+/** Parametri terminali del proiettile di questo colpo: massa, calibro e comportamento cambiano con l'arma. */
+export function bulletParams(shot: Pick<ShotResult, "weapon">, tp: TerminalParams): TerminalParams {
+  return shot.weapon === "carcano" ? tp : { ...tp, ...weaponOf(shot.weapon).terminal };
+}
+
 /** Coefficiente α (1/ft) della legge v(x) = v0·e^(−αx). */
-function alphaPerFt(rhoGcc: number, cd: number, tp: TerminalParams): number {
+export function alphaPerFt(rhoGcc: number, cd: number, tp: TerminalParams): number {
   const m = tp.grains * GRAIN_KG;
   const r = tp.caliberMm / 2000;
   const A = Math.PI * r * r;
@@ -919,7 +928,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
       sigmaInDeg: c.sigmaIn,
       bone: c.bone,
       lodged,
-      fragmentRisk: c.bone && c.vIn > 1500,
+      fragmentRisk: c.bone && c.vIn > tp.vFrag,
     });
     if (!lodged && !cone && passages.length === 1) {
       cone = { from: { ...p }, dir: { ...dir }, sigmaDeg: Math.sqrt(sigma2), lengthFt: 0 };
@@ -1028,6 +1037,7 @@ function fly(start: Start, shot: ShotResult, parts: Part[], tp: TerminalParams, 
  * con il modello terminale. Il percorso è quello medio, senza deviazioni casuali.
  */
 export function traceBodies(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): BodyTrace {
+  tp = bulletParams(shot, tp);
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
   const f = fly(start, shot, parts, tp);
@@ -1060,6 +1070,7 @@ export interface Dispersion {
 
 /** Ripete il volo terminale con deviazioni casuali (passeggiata nel tessuto + salti nell'osso). */
 export function dispersion(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 150, seed = 22): Dispersion {
+  tp = bulletParams(shot, tp);
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
   let a = seed >>> 0;
@@ -1390,6 +1401,7 @@ export function shedFragments(
   src: { p: Vec; dir: Vec; v: number },
   opts: { runs?: number; count?: number; grains?: [number, number]; spreadDeg?: number; seed?: number; nearIn?: number } = {},
 ): ShedStats {
+  tp = bulletParams(shot, tp);
   const { runs = 1000, count = 4, grains = [0.2, 0.8], spreadDeg = 20, seed = 77, nearIn = 6 } = opts;
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
@@ -1449,6 +1461,7 @@ export function firstObstacleInCar(frame: number, env: Environment, a: Vec, b: V
 
 /** Punto di rottura, asse della rosa e volumi dei corpi per un colpo: base comune delle analisi sui frammenti. */
 export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS) {
+  tp = bulletParams(shot, tp);
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
   const brk = untilBreak(start, parts, tp);
@@ -1475,6 +1488,7 @@ export function fragmentOrigin(shot: ShotResult, env: Environment, tp: TerminalP
 
 /** Frammentazione Monte Carlo di un colpo: probabilità di riprodurre i reperti del parabrezza e della cornice. */
 export function fragmentStats(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 60, seed = 313, nearIn = 3): FragmentStats {
+  tp = bulletParams(shot, tp);
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
   const empty: FragmentStats = { runs: 0, breaks: false, vAtBreak: 0, where: "", pCrack: 0, pCrackNear: 0, pPierce: 0, pDent: 0, pDentNear: 0, pEvidence: 0, pDentThenCrack: 0, pDentThenCrackNear: 0, pBounceToSeat: 0, bodies: [], pBigOnSeat: 0, pSidesMatch: 0, nearVia: [], glassHits: null, bigGrains: [0, 0], representative: null };
@@ -1580,7 +1594,7 @@ export interface ConnallySequence {
   chestVOut: number;
   wrist: { vIn: number; vOut: number } | null;
   /** coscia colpita dopo il torace */
-  thigh: { side: "sinistra" | "destra"; vIn: number; depthIn: number; lodged: boolean; aboveKneeIn: number } | null;
+  thigh: { left: boolean; vIn: number; depthIn: number; lodged: boolean; aboveKneeIn: number } | null;
 }
 
 /** Torace, polso e coscia del Governatore lungo il percorso medio. */
@@ -1593,7 +1607,7 @@ export function connallySequence(trace: BodyTrace, frame: number, env: Environme
   while (i1 + 1 < ps.length && own(ps[i1 + 1]!) && (ps[i1 + 1]!.part === "torace" || ps[i1 + 1]!.part === "torace alto")) i1++;
   const after = ps.slice(i1 + 1).filter(own);
   const w = after.find((p) => p.part === "polso destro");
-  const th = after.find((p) => p.part.startsWith("coscia"));
+  const th = after.find((p) => p.part.includes("coscia"));
   let thigh: ConnallySequence["thigh"] = null;
   if (th) {
     // distanza dell'ingresso dal ginocchio lungo l'asse della coscia
@@ -1607,7 +1621,7 @@ export function connallySequence(trace: BodyTrace, frame: number, env: Environme
       const t = ((th.entry.s - a.s) * ab.s + (th.entry.y - a.y) * ab.y + (th.entry.z - a.z) * ab.z) / L;
       above = (L - t) * 12;
     }
-    thigh = { side: th.part === "coscia sinistra" ? "sinistra" : "destra", vIn: th.vIn, depthIn: th.lengthIn, lodged: th.lodged, aboveKneeIn: above };
+    thigh = { left: th.part === "coscia sinistra", vIn: th.vIn, depthIn: th.lengthIn, lodged: th.lodged, aboveKneeIn: above };
   }
   return {
     chestYawInDeg: ps[i0]!.yawInDeg,
@@ -1685,6 +1699,7 @@ export function deduceLegs(shot: ShotResult, env: Environment, from: Vec, dir: V
 }
 
 export function deduceWrist(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): { env: Environment; reachFt: number; ok: boolean; legs: LegPosture | null } {
+  tp = bulletParams(shot, tp);
   const away = { ...env, connallyWrist: { s: 40, y: 0, z: 0 } };
   const tr = traceBodies(shot, away, tp);
   const ps = tr.passages;
@@ -1829,6 +1844,7 @@ export interface ThighBudget {
  * servirebbe per entrare nella finestra (più energia persa nel polso o nel torace, tessuto più resistente).
  */
 export function thighBudget(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS): ThighBudget | null {
+  tp = bulletParams(shot, tp);
   const tr = traceBodies(shot, env, tp);
   const own = (p: Passage) => p.occupant.startsWith("Strapuntino destro");
   const chest = tr.passages.filter((p) => own(p) && (p.part === "torace" || p.part === "torace alto"));
@@ -1910,6 +1926,7 @@ export interface ThighStats {
 
 /** Monte Carlo del colpo al dorso dopo il torace del Governatore: polso e coscia sinistra. */
 export function thighStats(shot: ShotResult, env: Environment, tp: TerminalParams = TERMINAL_DEFAULTS, runs = 300, seed = 231): ThighStats {
+  tp = bulletParams(shot, tp);
   const parts = allParts(shot.frame, env);
   const start = approach(shot, env, parts, tp);
   const rand = rng(seed);
