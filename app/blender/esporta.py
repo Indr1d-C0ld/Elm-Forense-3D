@@ -2,8 +2,9 @@
 Esportazione comune degli script Blender di Elm Forense 3D: un JSON (parti, materiali, offset) e un binario
 (Float32 posizioni e normali, Uint32 indici), letti dalla scena senza loader esterni (src/scene/carmodel.ts).
 
-Assi: Blender (x avanti, y sinistra, z su) → scena (x avanti, y su, z sinistra); il cambio specchia, quindi si
-inverte il verso dei triangoli. Le normali sono quelle d'angolo (spigoli vivi dove lo dice lo smoothing).
+Assi: Blender (x avanti, y sinistra, z su) → scena (x avanti, y su, z sinistra). Lo scambio di assi specchia la
+geometria, ma la scena è sinistrorsa: con l'ordine originale dei vertici le facce restano rivolte all'esterno
+(prodotto dei lati opposto alla normale, come nelle forme di Babylon). Le normali sono quelle d'angolo (spigoli vivi dove lo dice lo smoothing).
 Ogni oggetto può avere la proprietà "asset": raggruppa le parti di uno stesso modello nel file.
 """
 import json
@@ -52,7 +53,7 @@ def export_scene(out, mats, extra=None):
                         pos += [p.x, p.z, p.y]
                         nrm += [n.x, n.z, n.y]
                     corners.append(k)
-                idx += [corners[0], corners[2], corners[1]]
+                idx += corners
             pad4()
             po = len(buf)
             buf += struct.pack(f"<{len(pos)}f", *pos)

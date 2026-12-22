@@ -88,9 +88,9 @@ Questi effetti sono calcolati con la postura del Governatore stimata sulla retta
 ## Resa grafica
 
 - **Luce**: sole calcolato per l'ora scelta, ombre a cascata, luce ambientale ricavata dal cielo (sonda cubica che illumina i materiali PBR), occlusione ambientale (SSAO2), tone mapping ACES.
-- **Auto presidenziale da Blender**: la carrozzeria della SS-100-X è costruita da zero con uno script Python per Blender (`blender/ss100x.py`, eseguito senza interfaccia: `blender -b -P app/blender/ss100x.py -- app/public/models/ss100x`). Usa le misure del registro (21 ft, passo 156 in, larghezza 80 in) e quelle del calcolo: linea di cintura 3,45 ft, pianale 1,6 ft, apertura dell'abitacolo da x −6,0 alla base del parabrezza, binari delle portiere a ±3,2 ft, sedile anteriore come in `carGlass`, schienale posteriore subito dietro il dorso del Presidente. Così quello che si vede coincide con i volumi del calcolo. Muso, calandra con barre orizzontali, fari doppi, paraurti, fanali, maniglie e predellini degli agenti sono una ricostruzione dalle proporzioni del modello 1961, non un rilievo. Lo script scrive un JSON (parti e materiali) e un binario (posizioni, normali, indici) in `public/models`, che la scena carica senza loader esterni (`scene/carmodel.ts`). Parabrezza, cornice cromata, specchietto, strapuntini e bandierine restano costruiti dalla scena. Finché il file non è arrivato, o se manca, resta l'auto procedurale.
+- **Auto presidenziale da Blender**: la carrozzeria della SS-100-X è costruita da zero con uno script Python per Blender (`blender/ss100x.py`, eseguito senza interfaccia: `blender -b -P app/blender/ss100x.py -- app/public/models/ss100x`). Usa le misure del registro (21 ft, passo 156 in, larghezza 80 in) e quelle del calcolo: linea di cintura 3,45 ft, pianale 1,6 ft, apertura dell'abitacolo da x −6,0 alla base del parabrezza, binari delle portiere a ±3,2 ft, sedile anteriore come in `carGlass`, schienale posteriore subito dietro il dorso del Presidente. Così quello che si vede coincide con i volumi del calcolo. Muso, calandra con barre orizzontali, fari doppi, paraurti, fanali, maniglie e predellini degli agenti sono una ricostruzione dalle proporzioni del modello 1961, non un rilievo. Lo script scrive un JSON (parti e materiali) e un binario (posizioni, normali, indici) in `public/models`, che la scena carica senza loader esterni (`scene/carmodel.ts`). Fino al 22 dicembre 2026 l'esportatore scriveva i triangoli con il verso opposto e i modelli mostravano le facce interne: corretto, con un test che lo controlla. Parabrezza, cornice cromata, specchietto, strapuntini e bandierine restano costruiti dalla scena. Finché il file non è arrivato, o se manca, resta l'auto procedurale.
 
-  ![SS-100-X costruita in Blender (anteprima Workbench)](docs/ss100x-blender.png)
+  ![La SS-100-X nella scena, Z200](docs/ss100x-scena.png)
 
 - **Persone da Blender**: `blender/persone.py` costruisce da zero figure generiche (nessuna persona reale è ritratta) da uno scheletro con il modificatore Skin più suddivisione. Ci sono tre figure in piedi (uomo, donna, uomo col cappello), due teste e le parti che vestono gli occupanti: polpacci con scarpe e mani. Abiti, pelle, capelli, scarpe e cappello sono parti separate, così la scena varia i colori per istanza.
   - **Pubblico**: figure in piedi rivolte verso la carreggiata, con abiti, carnagione e capelli variati (istanze sottili, una mesh per variante e materiale).
@@ -150,7 +150,19 @@ Il raggio fra staccionata e linea della cinepresa vale ora 5,7 ft contro i 43 ft
 
 ![La piazza da OpenStreetMap con le texture di Poly Haven, Z313](docs/piazza-osm.png)
 
-Verifica senza GPU: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader.
+### Prestazioni e caricamento
+
+- **Pagina prima, motore 3D dopo.** Babylon.js sta in un file a parte (1,7 MB, con importazioni mirate in `scene/babylon.ts`; prima era un unico file da 6,5 MB) e si scarica in sottofondo con una barra di avanzamento. La scena si monta una volta sola, quando i quattro modelli sono arrivati; se uno manca restano le forme semplici.
+- **Meno chiamate di disegno.** Le mesh statiche con lo stesso materiale si uniscono (`mergeStatic`), auto e veicoli hanno una mesh per materiale, occupanti, agenti e moto sono istanze di campioni comuni, il pubblico usa figure alleggerite. Nella vista d'insieme si passa da ~2.770 a ~500 chiamate per fotogramma, e il tempo di processore da ~93 a ~30 ms, misurati sullo stesso computer, sotto carico.
+- **Si disegna solo quando serve.** A scena ferma non si disegna nulla; camera, comandi e riproduzione la tengono sveglia.
+- **Grafica**: alta, media, bassa o automatica (scende di un livello se per due finestre di 3 s resta sotto 30 fotogrammi al secondo). Cambiano ombre, occlusione ambientale, risoluzione e bagliore; il calcolo mai.
+- **Etichette**: l'interruttore vale per tutte, quelle sovrapposte si nascondono in ordine d'importanza. Ferite, percorsi e coni di un colpo si vedono attorno al suo istante, o sempre con i corpi trasparenti.
+
+### Controlli
+
+`npm test` confronta il modello con i numeri pubblicati e fallisce se qualcosa si sposta: rilievo FBI, indici predefiniti (85, 88, 78), otturatore, piazza reale, continuità del percorso, camere e reperti, robustezza con seme fisso, e il verso delle facce nei modelli esportati da Blender. `deploy/pubblica.sh` lo esegue prima di pubblicare. `npm run selfcheck` stampa invece il dettaglio dei numeri, senza verificarli.
+
+Verifica visiva: `OUT=docs scripts/shots.sh nome "cam=zapruder&frame=218"` usa Chromium headless con SwiftShader (lento). Con una GPU: `chromium --headless=new --use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist`.
 
 ## L'evento intero e le camere di filmati e foto
 
@@ -766,7 +778,7 @@ L'indice è la media pesata di exp(−scarto²/2) × 100. Misura la coerenza con
 
 ## Limiti dichiarati
 
-- Elm è un piano inclinato rettilineo. La curva della strada e il profilo del knoll sono schemi.
+- Elm segue in pianta la curva vera (OpenStreetMap) e in quota un piano inclinato fra le stazioni del rilievo. Il profilo del poggio è uno schema.
 - Gli occupanti dell'auto sono manichini nelle posizioni del banco: dorso, capo e anteriore seguono il modello, gli altri sono uno schema. Non si simulano ferite.
 - Edifici di contorno, lampioni, pergola e staccionata sono schemi di contesto.
 - Il modello non usa il filmato Zapruder: la timeline usa la sua numerazione dei fotogrammi come orologio.

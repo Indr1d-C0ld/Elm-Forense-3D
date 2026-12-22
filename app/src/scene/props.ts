@@ -17,7 +17,7 @@ import {
   type CascadedShadowGenerator,
   type Scene,
   type TransformNode,
-} from "@babylonjs/core";
+} from "./babylon";
 
 export interface PropCtx {
   scene: Scene;

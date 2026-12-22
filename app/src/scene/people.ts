@@ -3,7 +3,7 @@
  * vestono gli occupanti senza toccare i volumi del calcolo (teste, polpacci con scarpe, mani).
  * Ogni asset è diviso per materiale (abiti, pelle, capelli, scarpe, cappello, camicia): la scena sceglie i colori.
  */
-import { Color3, Matrix, Mesh, PBRMaterial, Quaternion, TransformNode, Vector3, VertexData, type CascadedShadowGenerator, type Scene } from "@babylonjs/core";
+import { Color3, Matrix, Mesh, PBRMaterial, Quaternion, TransformNode, Vector3, VertexData, type CascadedShadowGenerator, type Scene } from "./babylon";
 import { chunkData, fetchModel, type MatDef } from "./carmodel";
 
 export type PersonPart = "abiti" | "pelle" | "capelli" | "scarpe" | "cappello" | "camicia";
@@ -57,6 +57,8 @@ function matFor(scene: Scene, cache: Map<string, PBRMaterial>, key: string, colo
 
 export class People {
   private mats = new Map<string, PBRMaterial>();
+  /** mesh campione, invisibili: le figure mobili ne sono istanze (una sola chiamata di disegno per campione) */
+  private masters = new Map<string, Mesh>();
   constructor(
     private scene: Scene,
     private shadows: CascadedShadowGenerator,
@@ -67,24 +69,84 @@ export class People {
     return [...this.mats.values()];
   }
 
-  /** Un'istanza di un asset con i colori indicati (materiali senza colore: quelli dell'esportazione). */
-  instance(asset: string, parent: TransformNode, colors: Partial<Record<PersonPart, string>>, name = asset): TransformNode {
+  /**
+   * Un'istanza di un asset con i colori indicati (materiali senza colore: quelli dell'esportazione).
+   * shared: per ciò che resta in scena (auto, moto, occupanti) usa istanze di un campione comune; le figure
+   * ricostruite con la scena statica hanno invece mesh proprie, che poi vengono unite.
+   */
+  instance(asset: string, parent: TransformNode, colors: Partial<Record<PersonPart, string>>, name = asset, shared = false): TransformNode {
     const root = new TransformNode(name, this.scene);
     root.parent = parent;
     const byMat = this.assets.parts.get(asset);
     if (!byMat) return root;
+    if (shared && ![...byMat.keys()].some((k) => (this.assets.materials[k]?.metal ?? 0) > 0.3)) {
+      // persone: tutte le parti in una mesh sola, con il colore nei vertici
+      const i = this.painted(asset, byMat, colors).createInstance(name);
+      i.parent = root;
+      i.isPickable = false;
+      this.shadows.addShadowCaster(i);
+      return root;
+    }
     for (const [mat, vd] of byMat) {
-      const m = new Mesh(`${name} · ${mat}`, this.scene);
-      vd.applyToMesh(m);
       const def = this.assets.materials[mat];
       const color = colors[mat as PersonPart] ?? (def ? Color3.FromArray(def.color).toGammaSpace().toHexString() : "#888888");
-      m.material = matFor(this.scene, this.mats, `persona ${mat} ${color}`, color, def?.rough ?? 0.8, colors[mat as PersonPart] ? undefined : def);
+      const material = matFor(this.scene, this.mats, `persona ${mat} ${color}`, color, def?.rough ?? 0.8, colors[mat as PersonPart] ? undefined : def);
+      if (shared) {
+        const key = `${asset}|${mat}|${color}`;
+        let master = this.masters.get(key);
+        if (!master) {
+          master = new Mesh(`campione ${key}`, this.scene);
+          vd.applyToMesh(master);
+          master.material = material;
+          master.isVisible = false;
+          master.isPickable = false;
+          master.receiveShadows = true;
+          this.masters.set(key, master);
+        }
+        const i = master.createInstance(`${name} · ${mat}`);
+        i.parent = root;
+        i.isPickable = false;
+        this.shadows.addShadowCaster(i);
+        continue;
+      }
+      const m = new Mesh(`${name} · ${mat}`, this.scene);
+      vd.applyToMesh(m);
+      m.material = material;
       m.parent = root;
       m.isPickable = false;
       this.shadows.addShadowCaster(m);
       m.receiveShadows = true;
     }
     return root;
+  }
+
+  /** Campione di un asset con i materiali fusi in uno solo e il colore di ogni parte scritto nei vertici. */
+  private painted(asset: string, byMat: Map<string, VertexData>, colors: Partial<Record<PersonPart, string>>): Mesh {
+    const key = `${asset}|dipinto|${JSON.stringify(colors)}`;
+    const hit = this.masters.get(key);
+    if (hit) return hit;
+    let all: VertexData | null = null;
+    for (const [mat, vd] of byMat) {
+      const def = this.assets.materials[mat];
+      const hex = colors[mat as PersonPart];
+      const c = hex ? Color3.FromHexString(hex).toLinearSpace() : Color3.FromArray(def?.color ?? [0.5, 0.5, 0.5]);
+      const n = vd.positions!.length / 3;
+      const part = new VertexData();
+      part.positions = Array.from(vd.positions!);
+      part.normals = Array.from(vd.normals!);
+      part.indices = Array.from(vd.indices!);
+      part.colors = Array.from({ length: n * 4 }, (_, i) => (i % 4 === 0 ? c.r : i % 4 === 1 ? c.g : i % 4 === 2 ? c.b : 1));
+      if (all) all.merge(part, true);
+      else all = part;
+    }
+    const m = new Mesh(`campione ${key}`, this.scene);
+    all!.applyToMesh(m);
+    m.material = matFor(this.scene, this.mats, "persona dipinta", "#ffffff", 0.75);
+    m.isVisible = false;
+    m.isPickable = false;
+    m.receiveShadows = true;
+    this.masters.set(key, m);
+    return m;
   }
 
   /** Istanze sottili di un asset con i suoi colori (alberi): una mesh per materiale. */

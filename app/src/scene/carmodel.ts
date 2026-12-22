@@ -3,7 +3,7 @@
  * semplice: un JSON con parti e materiali e un file binario con posizioni, normali e indici. Niente loader esterni.
  * Unità piedi, sistema dell'auto della scena: x avanti dal centro, y in alto dal piano stradale, z verso sinistra.
  */
-import { Color3, Mesh, PBRMaterial, VertexData, type Scene, type TransformNode } from "@babylonjs/core";
+import { Color3, Mesh, PBRMaterial, VertexData, type Scene, type TransformNode } from "./babylon";
 
 export interface Chunk {
   name: string;
@@ -73,11 +73,19 @@ export async function loadCarModel(scene: Scene, parent: TransformNode, base: st
     mats.set(name, m);
     return m;
   };
-  const out: Mesh[] = [];
+  // Una mesh per materiale: le 66 parti diventano una decina di chiamate di disegno.
+  const byMat = new Map<string, VertexData>();
   for (const c of meta.chunks) {
-    const m = new Mesh(`SS-100-X · ${c.name}`, scene);
-    chunkData(bin, c).applyToMesh(m);
-    m.material = matOf(c.material);
+    const vd = chunkData(bin, c);
+    const prev = byMat.get(c.material);
+    if (prev) prev.merge(vd, true);
+    else byMat.set(c.material, vd);
+  }
+  const out: Mesh[] = [];
+  for (const [mat, vd] of byMat) {
+    const m = new Mesh(`SS-100-X · ${mat}`, scene);
+    vd.applyToMesh(m);
+    m.material = matOf(mat);
     m.parent = parent;
     m.isPickable = false;
     out.push(m);

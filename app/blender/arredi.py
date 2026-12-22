@@ -26,7 +26,7 @@ from esporta import export_scene  # noqa: E402
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "arredi"
 
 MATS = {
-    "mattone": {"color": (0.5, 0.24, 0.16), "rough": 0.9, "metal": 0.0},
+    "mattone": {"color": (0.2, 0.075, 0.048), "rough": 0.9, "metal": 0.0},
     "pietra": {"color": (0.72, 0.66, 0.55), "rough": 0.8, "metal": 0.0},
     "ferro": {"color": (0.05, 0.05, 0.055), "rough": 0.55, "metal": 0.7},
     "palo": {"color": (0.22, 0.23, 0.24), "rough": 0.5, "metal": 0.6},

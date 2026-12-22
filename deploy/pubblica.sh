@@ -21,6 +21,7 @@ DRY=""; [[ ${1:-} == --prova ]] && DRY="--dry-run"
 
 echo "== controllo e build (base $BASE) =="
 npm --prefix app run -s typecheck
+npm --prefix app test --silent >/dev/null || { echo "   test non superati: npm --prefix app test"; exit 1; }
 (cd app && npx vite build --base "$BASE" --logLevel warn)
 
 VERSION=$(node -p "require('./app/package.json').version")

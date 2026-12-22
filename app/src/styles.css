@@ -33,6 +33,10 @@
     font: inherit;
     color: inherit;
   }
+  /* le tabelle larghe scorrono nella loro scheda: senza questo una griglia si allarga quanto la tabella */
+  .grid > * {
+    min-width: 0;
+  }
   :focus-visible {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
@@ -84,6 +88,8 @@
   background: rgba(20, 18, 14, 0.62);
   border-left: 2px solid #f4efe6;
   will-change: transform;
+  opacity: 0;
+  transition: opacity 0.12s;
 }
 .scene-label.brass {
   border-color: #e0b04f;

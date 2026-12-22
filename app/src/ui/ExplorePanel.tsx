@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { explore, ramp, type ExploreRequest, type ExploreResult } from "@/forense/explore";
 import { n, type Environment, type Thesis, type Vec } from "@/forense/model";
 import type { TerminalParams } from "@/forense/body";
-import { PlazaScene } from "@/scene/plaza3d";
+import { sceneRef } from "@/scene/current";
 
 const HEIGHTS: { label: string; h: number }[] = [
   { label: "In piedi · 4,5 ft", h: 4.5 },
@@ -184,7 +184,7 @@ export function ExplorePanel({
                     </td>
                     <td className="text-mute text-xs">{c.failing.join(" · ") || "—"}</td>
                     <td className="py-1">
-                      <button type="button" className="border-rule border px-2" onClick={() => PlazaScene.current?.lookFrom(c.pos, c.pos)}>
+                      <button type="button" className="border-rule border px-2" onClick={() => sceneRef.current?.lookFrom(c.pos, c.pos)}>
                         Guarda
                       </button>
                     </td>
@@ -198,7 +198,7 @@ export function ExplorePanel({
                     </td>
                     <td className="text-mute text-xs">{c.failing.join(" · ") || "—"}</td>
                     <td className="flex gap-2 py-1">
-                      <button type="button" className="border-rule border px-2" onClick={() => PlazaScene.current?.lookFrom(c.pos, c.pos)}>
+                      <button type="button" className="border-rule border px-2" onClick={() => sceneRef.current?.lookFrom(c.pos, c.pos)}>
                         Guarda
                       </button>
                       <button type="button" className="border-ink border px-2" onClick={() => shot && onApply(side, shot.id, c.pos)}>

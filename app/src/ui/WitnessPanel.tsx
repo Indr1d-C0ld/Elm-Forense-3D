@@ -11,7 +11,7 @@ import {
 } from "@/forense/acoustics";
 import { n, type Environment, type Plaza, type ShotResult, type Vec } from "@/forense/model";
 import { play, renderHearing } from "@/audio/synth";
-import { PlazaScene } from "@/scene/plaza3d";
+import { sceneRef } from "@/scene/current";
 
 export interface ShotRef {
   side: "a" | "b";
@@ -212,7 +212,7 @@ export function WitnessPanel({
                 type="button"
                 className="border-rule min-h-9 border px-2.5"
                 onClick={() => {
-                  const s = PlazaScene.current;
+                  const s = sceneRef.current;
                   if (!s) return;
                   s.lookFrom(chosen.w.pos, shot.target);
                 }}
@@ -248,7 +248,7 @@ export function WitnessPanel({
         type="button"
         className="border-rule self-start min-h-9 border px-2.5 text-sm"
         onClick={() => {
-          const s = PlazaScene.current;
+          const s = sceneRef.current;
           if (!s) return;
           const pos = s.cameraModelPos();
           setCamWitness({ id: "camera", label: "Posizione della camera attuale", pos, source: "schema", note: `s ${n(pos.s, 1)} · y ${n(pos.y, 1)} · quota ${n(pos.z, 1)} ft` });

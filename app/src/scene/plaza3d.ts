@@ -38,8 +38,9 @@ import {
   VertexBuffer,
   VertexData,
   type AbstractMesh,
+  type InstancedMesh,
   type LinesMesh,
-} from "@babylonjs/core";
+} from "./babylon";
 import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import { ENGINE_2004 } from "@/forense/engine2004";
 import {
@@ -63,6 +64,7 @@ import { CAR_LAYOUT, JUMP_SEAT, OCCUPANTS, jumpSeatBand, wsGeometry, carCenterY,
 import type { AcousticMap, Witness } from "@/forense/acoustics";
 import { ANATOMY_DEFAULT, ANATOMY_HIGH, anatomyFor, anatomicalDirs, headAxes } from "@/forense/head";
 import { sunAt } from "./sun";
+import { sceneRef } from "./current";
 import { loadCarModel } from "./carmodel";
 import { eventPose, eventStation, routeAt } from "@/forense/route";
 import { EVENT_CAMERAS } from "@/forense/cameras";
@@ -119,6 +121,21 @@ export interface LensState {
 
 const W = (v: Vec) => new Vector3(v.s, v.z, -v.y);
 
+export type Quality = "alta" | "media" | "bassa";
+const QUALITY: Record<Quality, { dpr: number; cascades: number; shadowMap: number; msaa: number; ssao: number; bloom: boolean }> = {
+  alta: { dpr: 2, cascades: 3, shadowMap: 2048, msaa: 4, ssao: 16, bloom: true },
+  media: { dpr: 1.5, cascades: 2, shadowMap: 1536, msaa: 2, ssao: 8, bloom: true },
+  bassa: { dpr: 1, cascades: 2, shadowMap: 1024, msaa: 1, ssao: 0, bloom: false },
+};
+
+/** Etichetta HTML ancorata a un punto; w = larghezza misurata una volta, key = ultima posizione ("" = nascosta). */
+interface SceneLabel {
+  el: HTMLDivElement;
+  pos: () => Vector3 | null;
+  w?: number;
+  key?: string;
+}
+
 /** Colori di riconoscimento dei volumi (raggi X) e abiti indicativi degli occupanti (figure generiche). */
 const idColor = (occ: { highlight?: boolean; anchor: string }) => (occ.highlight ? "#e0b45a" : occ.anchor === "anteriore" ? "#9fb6d6" : "#cdbfa8");
 const OUTFIT: Record<string, { suit: string; legs?: string; skin: string; hair: string; woman?: boolean }> = {
@@ -132,7 +149,6 @@ const OUTFIT: Record<string, { suit: string; legs?: string; skin: string; hair: 
 import { STREET_HALF, terrainZ } from "@/forense/terrain";
 import { CityMaterials, buildCity, buildUnderpass, houstonPolyline } from "./city";
 import { elmAtChord, onElm } from "@/forense/elmcurve";
-export { terrainZ };
 
 export class PlazaScene {
   readonly engine: Engine;
@@ -150,27 +166,27 @@ export class PlazaScene {
   private carFrame: TransformNode;
   private followCar: TransformNode;
   private bikes: TransformNode[] = [];
-  private bodyMeshes: { occ: (typeof OCCUPANTS)[number]; meshes: Mesh[] }[] = [];
+  private bodyMeshes: { occ: (typeof OCCUPANTS)[number]; meshes: AbstractMesh[] }[] = [];
   /** strapuntini (seduta e schienale), nel sistema dell'auto: misure di Kelley e del disegno Hess & Eisenhardt */
   private jumpSeats: { side: 1 | -1; cushion: Mesh; back: Mesh }[] = [];
   private bodyMats: PBRMaterial[] = [];
   private woundNodes: { node: TransformNode; frame: number }[] = [];
   private bullets: Mesh[] = [];
   private trajMeshes: AbstractMesh[] = [];
+  private impacts: Mesh[] = [];
   private crownCalc: Mesh | null = null;
-  private crownLeaves: Mesh[] = [];
   private static_: TransformNode;
   private probe: ReflectionProbe | null = null;
   private xrayApplied: boolean | null = null;
   private witnessNode: TransformNode | null = null;
-  private witnessLabels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private witnessLabels: SceneLabel[] = [];
   private witnessKey = "";
   private mapMesh: Mesh | null = null;
   private mapRef: SceneState["acoustic"] = null;
   private pickCb: ((p: Vec) => void) | null = null;
   private marksKey = "";
   private marksNode: TransformNode | null = null;
-  private markLabels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private markLabels: SceneLabel[] = [];
   private fragRef: SceneState["fragments"] | null = null;
   private fragNodes: { node: TransformNode; frame: number }[] = [];
   private gapRef: SceneState["gapLine"] = null;
@@ -182,23 +198,21 @@ export class PlazaScene {
   private state: SceneState | null = null;
   private lens: LensState = { focalMm: 35, dof: false, fStop: 2.8, exposure: 1, film1963: false, walk: true, track: true };
   private mode: CameraMode = "orbita";
-  private labels: { el: HTMLDivElement; pos: () => Vector3 | null }[] = [];
+  private labels: SceneLabel[] = [];
   private overlay: HTMLElement;
   private lastStaticKey = "";
   private lastTrajKey = "";
   onModeChange?: (mode: CameraMode) => void;
-  static current: PlazaScene | null = null;
   private witnessView: Vec | null = null;
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLElement) {
     this.overlay = overlay;
-    PlazaScene.current = this;
+    sceneRef.current = this;
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
     const scene = new Scene(this.engine);
     this.scene = scene;
     scene.clearColor = new Color4(0.72, 0.8, 0.9, 1);
     scene.collisionsEnabled = true;
-    scene.gravity = new Vector3(0, -32.17 / 60, 0);
     scene.fogMode = Scene.FOGMODE_EXP2;
     scene.fogDensity = 0.00045;
     scene.fogColor = new Color3(0.78, 0.82, 0.86);
@@ -209,7 +223,8 @@ export class PlazaScene {
     this.free.speed = 1.6;
     this.free.angularSensibility = 2500;
     this.free.inertia = 0.6;
-    this.free.ellipsoid = new Vector3(1, 2.85, 1);
+    // corpo di chi cammina: dal ginocchio in su, così urta muri e oggetti ma non il terreno e i marciapiedi
+    this.free.ellipsoid = new Vector3(1, 2, 1);
     this.free.keysUp = [87];
     this.free.keysDown = [83];
     this.free.keysLeft = [65];
@@ -235,7 +250,7 @@ export class PlazaScene {
     this.sun = new DirectionalLight("sole", new Vector3(-0.3, -1, 0.3), scene);
     this.sun.intensity = 3.2;
     this.shadows = new CascadedShadowGenerator(2048, this.sun);
-    this.shadows.numCascades = 4;
+    this.shadows.numCascades = 3;
     this.shadows.lambda = 0.85;
     this.shadows.shadowMaxZ = 900;
     this.shadows.stabilizeCascades = true;
@@ -291,30 +306,7 @@ export class PlazaScene {
     this.followCar = new TransformNode("auto di scorta", scene);
 
     this.buildVehicles();
-    void loadPeople(`${import.meta.env.BASE_URL}models/persone`)
-      .then((assets) => {
-        this.people = new People(this.scene, this.shadows, assets);
-        this.dressPeople();
-        this.xrayApplied = null;
-        this.lastStaticKey = "";
-        if (this.state) this.setState(this.state);
-      })
-      .catch((e: unknown) => console.warn("Persone da Blender non caricate, restano le figure semplici:", e));
-    void loadPeople(`${import.meta.env.BASE_URL}models/veicoli`)
-      .then((assets) => {
-        this.vehicles = new People(this.scene, this.shadows, assets);
-        this.dressVehicles();
-        this.lastStaticKey = "";
-        if (this.state) this.setState(this.state);
-      })
-      .catch((e: unknown) => console.warn("Veicoli e alberi da Blender non caricati, restano quelli semplici:", e));
-    void loadPeople(`${import.meta.env.BASE_URL}models/arredi`)
-      .then((assets) => {
-        this.kit = new People(this.scene, this.shadows, assets);
-        this.lastStaticKey = "";
-        if (this.state) this.setState(this.state);
-      })
-      .catch((e: unknown) => console.warn("Dettagli da Blender non caricati:", e));
+    void this.loadAssets();
 
     canvas.addEventListener("click", () => {
       if (this.mode === "libera" || this.mode === "finestra" || this.mode === "mirino") {
@@ -342,12 +334,120 @@ export class PlazaScene {
       cb(model);
     });
     scene.onBeforeRenderObservable.add(() => this.tick());
-    scene.onAfterRenderObservable.add(() => this.placeLabels());
-    this.engine.runRenderLoop(() => scene.render());
+    scene.onAfterRenderObservable.add(() => {
+      this.placeLabels();
+      this.watchFps();
+    });
+    // Si disegna solo quando serve: un comando, un movimento della camera o un nuovo stato tengono sveglia la scena
+    // per un attimo; da ferma non consuma nulla.
+    const wake = () => this.wake();
+    for (const ev of ["pointerdown", "pointermove", "wheel", "touchmove", "keydown"] as const) canvas.addEventListener(ev, wake, { passive: true });
+    this.engine.runRenderLoop(() => {
+      const busy = this.lens.film1963 || !this.loaded || performance.now() < this.awakeUntil || this.held.size > 0;
+      if (!busy) {
+        this.fpsWindow = { t: performance.now() + 500, n: 0 };
+        return;
+      }
+      // al primo fotogramma la matrice di vista non esiste ancora
+      const view = scene.getViewMatrix() as Matrix | undefined;
+      const before = view ? view.clone() : Matrix.Zero();
+      scene.render();
+      // la camera si muove ancora (inerzia, inseguimento dell'auto)
+      if (!scene.getViewMatrix().equalsWithEpsilon(before, 1e-5)) this.wake();
+    });
+    canvas.addEventListener("keydown", (e) => this.held.add(e.code));
+    canvas.addEventListener("keyup", (e) => this.held.delete(e.code));
+    canvas.addEventListener("blur", () => this.held.clear());
   }
 
+  private awakeUntil = 0;
+  /** tasti di movimento premuti: finché ce n'è uno la scena si disegna */
+  private held = new Set<string>();
+
+  private wake(ms = 700) {
+    this.awakeUntil = Math.max(this.awakeUntil, performance.now() + ms);
+  }
+
+  /** Avanzamento del caricamento per l'interfaccia: frazione 0–1 e che cosa si sta facendo; 1 = scena pronta. */
+  onProgress?: (done: number, what: string) => void;
+  private loaded = false;
+  private carBody: TransformNode | null = null;
+
+  /**
+   * Scarica insieme i quattro modelli Blender e monta la scena una volta sola. Un file che manca non blocca gli altri:
+   * al suo posto restano le forme procedurali.
+   */
+  private async loadAssets() {
+    const base = `${import.meta.env.BASE_URL}models/`;
+    let n = 0;
+    const step = <T,>(what: string, job: Promise<T>): Promise<T | null> =>
+      job
+        .catch((e: unknown) => {
+          console.warn(`${what}: modello non caricato, restano le forme semplici`, e);
+          return null;
+        })
+        .then((r) => {
+          n++;
+          if (!this.disposed) this.onProgress?.(0.1 + 0.15 * n, `Caricato: ${what}`);
+          return r;
+        });
+    this.onProgress?.(0.1, "Scarico i modelli");
+    const [car, people, vehicles, kit] = await Promise.all([
+      step("auto presidenziale", loadCarModel(this.scene, this.car, `${base}ss100x`)),
+      step("persone", loadPeople(`${base}persone`)),
+      step("veicoli e alberi", loadPeople(`${base}veicoli`)),
+      step("dettagli degli edifici", loadPeople(`${base}arredi`)),
+    ]);
+    if (this.disposed) return;
+    if (car) {
+      for (const m of car) {
+        this.shadows.addShadowCaster(m);
+        m.receiveShadows = true;
+      }
+      this.dropProcedural(this.carBody);
+    }
+    if (people) {
+      this.people = new People(this.scene, this.shadows, people);
+      this.dressPeople();
+      this.xrayApplied = null;
+    }
+    if (vehicles) {
+      this.vehicles = new People(this.scene, this.shadows, vehicles);
+      this.dressVehicles();
+    }
+    if (kit) this.kit = new People(this.scene, this.shadows, kit);
+    this.loaded = true;
+    this.onProgress?.(0.8, "Monto la piazza");
+    // un giro di pagina, così l'avanzamento si vede prima del lavoro pesante
+    await new Promise((r) => setTimeout(r, 30));
+    if (this.disposed) return;
+    const st = this.state;
+    if (st) {
+      this.state = null;
+      this.setState(st);
+      this.setMode(this.mode);
+    }
+    this.onProgress?.(0.9, "Preparo luci e materiali");
+    await this.scene.whenReadyAsync();
+    if (this.disposed) return;
+    this.fpsWindow = { t: performance.now() + 2500, n: 0 };
+    // le texture delle facciate e del suolo finiscono di arrivare: si continua a disegnare ancora per poco
+    this.wake(6000);
+    this.onProgress?.(1, "Pronta");
+  }
+
+  /** Toglie un gruppo procedurale (e le sue ombre) quando arriva il modello che lo sostituisce. */
+  private dropProcedural(node: TransformNode | null) {
+    if (!node) return;
+    for (const m of node.getChildMeshes()) this.shadows.removeShadowCaster(m);
+    node.dispose(false, false);
+  }
+
+  private disposed = false;
+
   dispose() {
-    if (PlazaScene.current === this) PlazaScene.current = null;
+    this.disposed = true;
+    if (sceneRef.current === this) sceneRef.current = null;
     this.engine.stopRenderLoop();
     for (const l of this.labels) l.el.remove();
     this.scene.dispose();
@@ -356,6 +456,70 @@ export class PlazaScene {
 
   resize() {
     this.engine.resize();
+    this.wake();
+  }
+
+  // ---------------------------------------------------------------- qualità
+
+  private quality: Quality = "alta";
+  private autoQuality = false;
+  onQualityChange?: (q: Quality) => void;
+
+  /**
+   * Livello grafico. In automatico si parte da «alta» e si scende di un gradino se la media resta sotto 30 fps:
+   * il calcolo non cambia mai, cambiano solo ombre, occlusione ambientale e risoluzione.
+   */
+  setQuality(q: Quality | "auto") {
+    this.autoQuality = q === "auto";
+    this.applyQuality(q === "auto" ? "alta" : q);
+  }
+
+  private applyQuality(q: Quality) {
+    this.quality = q;
+    const Q = QUALITY[q];
+    this.engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, Q.dpr));
+    this.shadows.numCascades = Q.cascades;
+    this.shadows.getShadowMap()!.resize(Q.shadowMap);
+    this.pipeline.samples = Q.msaa;
+    this.pipeline.bloomEnabled = Q.bloom;
+    const mgr = this.scene.postProcessRenderPipelineManager;
+    if (this.ssao) {
+      mgr.detachCamerasFromRenderPipeline("ao", [this.free, this.orbit]);
+      if (Q.ssao) {
+        this.ssao.expensiveBlur = q === "alta";
+        this.ssao.samples = Q.ssao;
+        mgr.attachCamerasToRenderPipeline("ao", [this.free, this.orbit]);
+      }
+    }
+    this.fpsWindow = { t: performance.now() + 2500, n: 0 };
+    this.wake(1500);
+    this.onQualityChange?.(q);
+  }
+
+  private fpsWindow = { t: 0, n: 0 };
+  private slow = 0;
+
+  /** Finestre di 3 s: due di fila sotto 30 fps e si scende di un livello. A pagina nascosta non si misura. */
+  private watchFps() {
+    if (!this.autoQuality || this.quality === "bassa" || !this.loaded) return;
+    const now = performance.now();
+    const w = this.fpsWindow;
+    if (document.hidden) {
+      this.fpsWindow = { t: now + 2500, n: 0 };
+      return;
+    }
+    if (now < w.t) return;
+    w.n++;
+    const dt = now - w.t;
+    if (dt < 3000) return;
+    const fps = (w.n * 1000) / dt;
+    this.fpsWindow = { t: now, n: 0 };
+    this.slow = fps < 30 ? this.slow + 1 : 0;
+    // due finestre di fila: un rallentamento passeggero del computer non basta
+    if (this.slow >= 2) {
+      this.slow = 0;
+      this.applyQuality(this.quality === "alta" ? "media" : "bassa");
+    }
   }
 
   // ---------------------------------------------------------------- stato
@@ -363,6 +527,11 @@ export class PlazaScene {
   setState(state: SceneState) {
     const prev = this.state;
     this.state = state;
+    this.wake();
+    // la scena si monta quando i modelli sono arrivati (loadAssets), una volta sola
+    if (!this.loaded) return;
+    // in riproduzione cambia solo il fotogramma: lo segue tick(), qui non c'è altro da fare
+    if (prev && (Object.keys(state) as (keyof SceneState)[]).every((k) => k === "frame" || state[k] === prev[k])) return;
     const e = state.env;
     const staticKey = [e.hRef, e.headUp, e.yTrack, e.foliageScale, e.tempF, e.pressureInHg, e.fps, e.v0, e.daltexS, e.daltexY, e.daltexZ, e.curbS, e.curbY, e.tagueS, e.tagueY, e.tagueZ, e.elmAzimuthDeg, e.elmCurve ?? 1, state.showCrown].join("|");
     if (staticKey !== this.lastStaticKey) {
@@ -375,7 +544,6 @@ export class PlazaScene {
       this.buildTrajectories(state);
     }
     if (!prev || prev.hourCST !== state.hourCST || prev.env.elmAzimuthDeg !== state.env.elmAzimuthDeg) this.placeSun(state);
-    for (const l of this.labels) l.el.style.display = state.showLabels ? "" : "none";
     const wKey = JSON.stringify([state.witnesses.map((w) => [w.id, w.pos]), state.selectedWitness]);
     if (wKey !== this.witnessKey) {
       this.witnessKey = wKey;
@@ -428,6 +596,7 @@ export class PlazaScene {
   }
 
   setLens(lens: Partial<LensState>) {
+    this.wake();
     this.lens = { ...this.lens, ...lens };
     const L = this.lens;
     const fov = 2 * Math.atan(12 / L.focalMm);
@@ -453,7 +622,6 @@ export class PlazaScene {
       cc.highlightsDensity = 30;
       cc.highlightsSaturation = 40;
     }
-    this.free.applyGravity = L.walk && this.mode === "libera";
     this.free.checkCollisions = L.walk && this.mode === "libera";
   }
 
@@ -528,15 +696,23 @@ export class PlazaScene {
     }
   }
 
+  /** Chi cammina tiene l'occhio a 5,6 ft dal suolo sotto di lui, con un piccolo ritardo che ammorbidisce i dislivelli. */
+  private followGround(st: SceneState) {
+    const p = this.free.position;
+    const y = terrainZ(Math.max(p.x, -46), -p.z, st.plaza.overpassS) + 5.6;
+    p.y += (y - p.y) * Math.min(1, this.engine.getDeltaTime() / 90);
+  }
+
   private tick() {
     const st = this.state;
-    if (!st) return;
+    if (!st || !this.loaded) return;
     const frame = st.frame;
     this.placeMotorcade(st, frame);
     this.placeBullets(st, frame);
     const ep = eventPose(frame, st.env, st.plaza.overpassS);
     const target = W(ep.world).add(new Vector3(0, 0.5, 0));
     const m = this.mode;
+    if (m === "libera" && this.lens.walk) this.followGround(st);
     if (m === "auto") {
       const hp = capoCar(frame, st.env);
       const cy = carCenterY(st.env);
@@ -668,10 +844,10 @@ export class PlazaScene {
       if (child.material) mats.add(child.material);
       child.dispose(false, false);
     }
+    for (const n of this.static_.getChildTransformNodes(true)) n.dispose(false, false);
     for (const m of mats) if (!cached.has(m as PBRMaterial)) m.dispose(false, true);
     for (const l of this.labels) l.el.remove();
     this.labels = [];
-    this.crownLeaves = [];
     this.crownCalc = null;
   }
 
@@ -683,25 +859,57 @@ export class PlazaScene {
     this.labels.push({ el, pos });
   }
 
+  /**
+   * Etichette sullo schermo. L'interruttore «Etichette» vale per tutte. Quelle che si sovrappongono a una più importante
+   * si nascondono: prima la scena (auto, finestra, testimoni), poi i nomi di contorno, poi i reperti dell'auto.
+   */
   private placeLabels() {
     const cam = this.scene.activeCamera;
     if (!cam) return;
+    const on = this.state?.showLabels ?? true;
+    this.overlay.style.display = on ? "" : "none";
+    if (!on) return;
     const w = this.engine.getRenderWidth();
     const h = this.engine.getRenderHeight();
     const vp = cam.viewport.toGlobal(w, h);
     const tm = this.scene.getTransformMatrix();
-    const scale = this.overlay.clientWidth / w;
-    for (const l of [...this.labels, ...this.witnessLabels, ...this.markLabels]) {
+    const W1 = this.overlay.clientWidth;
+    const H1 = this.overlay.clientHeight;
+    const scale = W1 / w;
+    const rank = (l: SceneLabel) => (l.el.classList.contains("mute") ? 1 : 0);
+    const near = Vector3.Distance(cam.globalPosition, this.car.absolutePosition) < 60;
+    const order = [...this.witnessLabels, ...this.labels.filter((l) => !rank(l)), ...this.labels.filter(rank), ...(near ? this.markLabels : [])];
+    if (!near) for (const l of this.markLabels) this.hideLabel(l);
+    const taken: [number, number, number, number][] = [];
+    for (const l of order) {
       const p = l.pos();
-      if (!p) {
-        l.el.style.opacity = "0";
+      const sp = p && Vector3.Project(p, Matrix.IdentityReadOnly, tm, vp);
+      if (!sp || sp.z < 0 || sp.z > 1) {
+        this.hideLabel(l);
         continue;
       }
-      const sp = Vector3.Project(p, Matrix.IdentityReadOnly, tm, vp);
-      const behind = sp.z < 0 || sp.z > 1;
-      l.el.style.opacity = behind ? "0" : "1";
-      l.el.style.transform = `translate(${sp.x * scale}px, ${sp.y * scale}px)`;
+      l.w ??= l.el.offsetWidth;
+      const x = Math.round(sp.x * scale);
+      const y = Math.round(sp.y * scale);
+      const box: [number, number, number, number] = [x + 4, y - 20, x + 10 + l.w, y + 2];
+      if (box[2] < 0 || box[0] > W1 || box[3] < 0 || box[1] > H1 || taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) {
+        this.hideLabel(l);
+        continue;
+      }
+      taken.push(box);
+      const key = `${x},${y}`;
+      if (l.key !== key) {
+        l.key = key;
+        l.el.style.opacity = "1";
+        l.el.style.transform = `translate(${x}px, ${y}px)`;
+      }
     }
+  }
+
+  private hideLabel(l: SceneLabel) {
+    if (l.key === "") return;
+    l.key = "";
+    l.el.style.opacity = "0";
   }
 
   private add(mesh: Mesh, opts: { shadow?: boolean; receive?: boolean; collide?: boolean } = {}) {
@@ -775,7 +983,7 @@ export class PlazaScene {
         k.rotation.z = -Math.atan(ANCHORS.tanGrade);
         k.rotation.y = q.psi;
         k.material = curbMat;
-        this.add(k, { shadow: false, collide: true });
+        this.add(k, { shadow: false });
       }
     }
 
@@ -836,7 +1044,6 @@ export class PlazaScene {
       blob.position = W(c);
       blob.material = leafMat;
       this.add(blob);
-      this.crownLeaves.push(blob);
     }
     const calc = MeshBuilder.CreateSphere("sfera di calcolo", { diameter: crown.r * 2, segments: 24 }, scene);
     calc.position = W(crown.center);
@@ -1042,23 +1249,42 @@ export class PlazaScene {
     this.addLabel("Houston", () => W({ s: -46, y: 150, z: terrainZ(-46, 150, over) + 2 }), "mute");
     this.addLabel("Elm", () => W({ s: 380, y: 0, z: terrainZ(380, 0, over) + 1 }), "mute");
     this.addLabel("Auto presidenziale", () => (this.state ? W(eventPose(this.state.frame, this.state.env, this.state.plaza.overpassS).world).add(new Vector3(0, 6, 0)) : null), "ink");
+    this.mergeStatic();
+  }
+
+  /**
+   * Unisce le mesh statiche che condividono materiale e opzioni: marciapiedi, linee, cornici, fotografi. Il costo della
+   * scena è il numero di chiamate di disegno, ripetute per ogni cascata delle ombre. Il terreno e le strade tengono il
+   * loro nome, che serve a posare le postazioni con un clic. Le istanze sottili restano come sono.
+   */
+  private mergeStatic() {
+    const casters = new Set<AbstractMesh>(this.shadows.getShadowMap()!.renderList ?? []);
+    const named = new Set(["terreno", "Elm", "strada", "marciapiede"]);
+    const groups = new Map<string, Mesh[]>();
+    for (const m of this.static_.getChildMeshes() as Mesh[]) {
+      m.computeWorldMatrix(true);
+      if (m === this.crownCalc || m.thinInstanceCount || !m.material || !m.getTotalVertices()) continue;
+      const kinds = (m.getVerticesDataKinds() ?? []).slice().sort().join(",");
+      const key = [m.material.uniqueId, casters.has(m), m.receiveShadows, m.checkCollisions, m.isPickable, kinds, named.has(m.name) ? m.name : ""].join("|");
+      const g = groups.get(key);
+      if (g) g.push(m);
+      else groups.set(key, [m]);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const first = list[0]!;
+      const o = { name: named.has(first.name) ? first.name : `unione · ${first.material!.name}`, shadow: casters.has(first), receive: first.receiveShadows, collide: first.checkCollisions, pick: first.isPickable };
+      for (const m of list) this.shadows.removeShadowCaster(m, false);
+      const merged = Mesh.MergeMeshes(list, true, true);
+      if (!merged) continue;
+      merged.name = o.name;
+      merged.isPickable = o.pick;
+      this.add(merged, o);
+    }
+    for (const m of this.static_.getChildMeshes()) m.freezeWorldMatrix();
   }
 
   // -------------------------------------------------------------- corteo
-
-  private mannequin(name: string, mat: PBRMaterial, headMat: PBRMaterial, parent: TransformNode) {
-    const body = MeshBuilder.CreateCapsule(name, { radius: 0.75, height: 2.6, tessellation: 12 }, this.scene);
-    body.material = mat;
-    body.parent = parent;
-    const head = MeshBuilder.CreateSphere(`${name} capo`, { diameter: 0.75, segments: 16 }, this.scene);
-    head.material = headMat;
-    head.parent = parent;
-    this.shadows.addShadowCaster(body);
-    this.shadows.addShadowCaster(head);
-    body.receiveShadows = true;
-    head.receiveShadows = true;
-    return { body, head };
-  }
 
   private buildVehicles() {
     // SS-100-X: prima la carrozzeria procedurale (proporzioni), poi quella costruita in Blender (public/models), che la
@@ -1067,15 +1293,7 @@ export class PlazaScene {
     body.parent = this.car;
     buildOpenCar(this.ctx, body, { color: "#18213a", length: 21, wheelbase: 13, flags: false, seat: "#2a3550" });
     buildOpenCar(this.ctx, this.car, { color: "#18213a", length: 21, wheelbase: 13, flags: true, flagsOnly: true, seat: "#2a3550" });
-    void loadCarModel(this.scene, this.car, `${import.meta.env.BASE_URL}models/ss100x`)
-      .then((meshes) => {
-        for (const m of meshes) {
-          this.shadows.addShadowCaster(m);
-          m.receiveShadows = true;
-        }
-        body.dispose(false, false);
-      })
-      .catch((e: unknown) => console.warn("SS-100-X da Blender non caricata, resta quella procedurale:", e));
+    this.carBody = body;
     // Auto di scorta, con agenti in piedi sulle pedane (schema); la carrozzeria da Blender la sostituisce appena caricata.
     this.followBody = new TransformNode("auto di scorta procedurale", this.scene);
     this.followBody.parent = this.followCar;
@@ -1097,8 +1315,6 @@ export class PlazaScene {
       const meshes = partsOf(occ, 200, { ...this.defaultEnvForBuild() }).map((part) => {
         const mesh = this.shapeMesh(`${occ.label} · ${part.part}`, part.shape, m);
         mesh.parent = this.carFrame;
-        this.shadows.addShadowCaster(mesh);
-        mesh.receiveShadows = true;
         return mesh;
       });
       this.bodyMeshes.push({ occ, meshes });
@@ -1188,6 +1404,8 @@ export class PlazaScene {
       this.placeDress(b.occ, parts, st);
     }
     const shift = station(frame);
+    // Ferite, percorsi e coni di ogni colpo si vedono attorno al loro istante (o sempre ai raggi X): altrove coprirebbero l'auto.
+    for (const w of this.woundNodes) w.node.setEnabled(st.xray || (frame >= w.frame - 1 && frame <= w.frame + 12));
     for (const w of [...this.woundNodes, ...this.fragNodes]) {
       if (w.node.name === "retroproiezione") continue; // retta nella piazza, non segue l'auto
       const d = shift - station(w.frame);
@@ -1207,10 +1425,7 @@ export class PlazaScene {
       });
       for (const b of this.bodyMeshes) {
         const head = b.meshes[0];
-        if (head) {
-          head.isVisible = !dressed;
-          for (const c of head.getChildMeshes()) c.isVisible = !dressed;
-        }
+        head?.setEnabled(!dressed);
       }
       for (const d of this.dress.values()) for (const n of [d.head, ...d.legs, ...d.hands]) n.setEnabled(dressed || n !== d.head);
       if (this.headMarks) this.headMarks.nose.isVisible = !dressed;
@@ -1240,6 +1455,10 @@ export class PlazaScene {
     const r = 0.31;
     const { entry, exit } = anatomicalDirs(pose, anatomyFor(tp.entryHigh));
     const { F } = headAxes(pose);
+    const headShots = [...st.a.shots, ...st.b.shots].filter((x) => x.aim === "capo");
+    const marks = st.xray || headShots.some((x) => frame >= x.frame - 1 && frame <= x.frame + 12);
+    this.headMarks.entry.setEnabled(marks);
+    this.headMarks.exit.setEnabled(marks);
     const at = (d: { s: number; y: number; z: number }, k = r) => W({ s: center.s + d.s * k, y: center.y + d.y * k, z: center.z + d.z * k });
     this.headMarks.entry.position = at(entry, r + 0.01);
     this.headMarks.exit.position = at(exit, r + 0.01);
@@ -1320,12 +1539,13 @@ export class PlazaScene {
   private dressVehicles() {
     const V = this.vehicles;
     if (!V) return;
-    this.followBody?.dispose(false, false);
+    this.dropProcedural(this.followBody);
     this.followBody = null;
     V.instance("scorta", this.followCar, {}, "auto di scorta");
     for (const b of this.bikes) {
+      for (const m of b.getChildMeshes()) this.shadows.removeShadowCaster(m);
       for (const c of b.getChildren()) c.dispose(false, false);
-      V.instance("moto", b, {}, "moto della scorta");
+      V.instance("moto", b, {}, "moto della scorta", true);
     }
   }
 
@@ -1335,16 +1555,16 @@ export class PlazaScene {
     if (!P) return;
     for (const occ of OCCUPANTS) {
       const o = OUTFIT[occ.id]!;
-      const head = P.instance(o.woman ? "capo donna" : "capo uomo", this.carFrame, { pelle: o.skin, capelli: o.hair }, `${occ.label} · testa`);
-      const legs = [0, 1].map((i) => P.instance("gamba seduta", this.carFrame, { abiti: o.legs ?? o.suit, pelle: o.skin }, `${occ.label} · gamba ${i}`));
-      const hands = [0, 1].map((i) => P.instance("mano", this.carFrame, { pelle: o.skin }, `${occ.label} · mano ${i}`));
+      const head = P.instance(o.woman ? "capo donna" : "capo uomo", this.carFrame, { pelle: o.skin, capelli: o.hair }, `${occ.label} · testa`, true);
+      const legs = [0, 1].map((i) => P.instance("gamba seduta", this.carFrame, { abiti: o.legs ?? o.suit, pelle: o.skin }, `${occ.label} · gamba ${i}`, true));
+      const hands = [0, 1].map((i) => P.instance("mano", this.carFrame, { pelle: o.skin }, `${occ.label} · mano ${i}`, true));
       this.dress.set(occ.id, { head, legs, hands });
     }
     for (const a of this.agentNodes) {
       const at = a.position.clone();
       this.shadows.removeShadowCaster(a);
       a.dispose();
-      const n = P.instance("in piedi uomo", this.followCar, { abiti: "#2f3238", pelle: "#d9ad8c", capelli: "#2e2118" }, "agente in piedi");
+      const n = P.instance("agente in piedi", this.followCar, { abiti: "#2f3238", pelle: "#d9ad8c", capelli: "#2e2118" }, "agente in piedi", true);
       n.position = at;
     }
     this.agentNodes = [];
@@ -1397,28 +1617,40 @@ export class PlazaScene {
     return this.state?.env ?? { fps: 18.3, v0: 2160, tempF: 65, pressureInHg: 29.35, windMph: 16, windFromDeg: 250, elmAzimuthDeg: 212.5, boltMinS: 2.3, hRef: 4, headUp: 0.85, yTrack: 1.6, connallyFwd: 2, connallyLat: -0.5, connallyDn: 0.35, foliageScale: 1, curbS: 420, curbY: -20, toleranceIn: 8, daltexS: -90, daltexY: 8, daltexZ: 24, tagueS: 460, tagueY: -70, tagueZ: 2, slumpFrame: 290, slumpLeft: 0.9, slumpDown: 1.0 };
   }
 
-  /** Mesh unitaria per una forma: le dimensioni reali si applicano in placeShape. */
-  private shapeMesh(name: string, shape: Shape, mat: PBRMaterial): Mesh {
-    const m =
-      shape.kind === "sfera"
-        ? MeshBuilder.CreateSphere(name, { diameter: 2, segments: 16 }, this.scene)
-        : MeshBuilder.CreateCylinder(name, { diameter: 2, height: 1, tessellation: 16 }, this.scene);
-    m.material = mat;
+  /** Campioni invisibili (sfera e cilindro unitari) per materiale: i volumi degli occupanti ne sono istanze. */
+  private shapeMasters = new Map<string, Mesh>();
+
+  private shapeInstance(name: string, kind: "sfera" | "cilindro", mat: PBRMaterial): InstancedMesh {
+    const key = `${kind}|${mat.uniqueId}`;
+    let master = this.shapeMasters.get(key);
+    if (!master) {
+      master = kind === "sfera" ? MeshBuilder.CreateSphere(`campione ${key}`, { diameter: 2, segments: 14 }, this.scene) : MeshBuilder.CreateCylinder(`campione ${key}`, { diameter: 2, height: 1, tessellation: 20 }, this.scene);
+      master.material = mat;
+      master.isVisible = false;
+      master.receiveShadows = true;
+      this.shapeMasters.set(key, master);
+    }
+    const i = master.createInstance(name);
+    this.shadows.addShadowCaster(i);
+    return i;
+  }
+
+  /** Forma unitaria: le dimensioni reali si applicano in placeShape. */
+  private shapeMesh(name: string, shape: Shape, mat: PBRMaterial): InstancedMesh {
+    const m = this.shapeInstance(name, shape.kind === "sfera" ? "sfera" : "cilindro", mat);
     m.rotationQuaternion = Quaternion.Identity();
     if (shape.kind === "capsula") {
       // Calotte della capsula come figli, scalate con il raggio.
       for (const end of [-0.5, 0.5]) {
-        const cap = MeshBuilder.CreateSphere(`${name} calotta`, { diameter: 2, segments: 12 }, this.scene);
-        cap.material = mat;
+        const cap = this.shapeInstance(`${name} calotta`, "sfera", mat);
         cap.parent = m;
         cap.metadata = { end };
-        this.shadows.addShadowCaster(cap);
       }
     }
     return m;
   }
 
-  private placeShape(m: Mesh, shape: Shape) {
+  private placeShape(m: AbstractMesh, shape: Shape) {
     if (shape.kind === "sfera") {
       m.position = W(shape.c);
       m.scaling.setAll(shape.r);
@@ -1449,6 +1681,7 @@ export class PlazaScene {
   private buildTrajectories(st: SceneState) {
     for (const m of this.trajMeshes) m.dispose(false, true);
     this.trajMeshes = [];
+    this.impacts = [];
     for (const b of this.bullets) b.dispose(false, true);
     this.bullets = [];
     const scene = this.scene;
@@ -1479,6 +1712,7 @@ export class PlazaScene {
         hm.disableLighting = true;
         hit.material = hm;
         this.trajMeshes.push(hit);
+        this.impacts.push(hit);
         const b = MeshBuilder.CreateSphere("proiettile", { diameter: 0.5, segments: 8 }, scene);
         b.material = bulletMat;
         b.setEnabled(false);
@@ -1571,6 +1805,9 @@ export class PlazaScene {
 
   private placeBullets(st: SceneState, frame: number) {
     const t = frame / st.env.fps;
+    // proiettili e anelli d'impatto sono segni, non oggetti in scala: si rimpiccioliscono avvicinandosi
+    const eye = this.scene.activeCamera!.globalPosition;
+    for (const m of [...this.bullets, ...this.impacts]) m.scaling.setAll(Math.min(1, Math.max(0.12, Vector3.Distance(eye, m.position) / 70)));
     for (const b of this.bullets) {
       const shot = b.metadata.shot as ThesisResult["shots"][number];
       const tt = t - shot.muzzleTime;
@@ -1710,13 +1947,16 @@ export class PlazaScene {
     crackMat.emissiveColor = new Color3(1, 1, 1);
     crackMat.disableLighting = true;
     // Incrinatura a stella: quattro trattini incrociati sul piano del vetro.
+    const star: Mesh[] = [];
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 4;
       const dir = new Vector3(-st * Math.cos(a), ct * Math.cos(a), Math.sin(a)).scale(0.12);
-      const l = MeshBuilder.CreateTube("incrinatura", { path: [crack.subtract(dir), crack.add(dir)], radius: 0.008 }, this.scene);
-      l.material = crackMat;
-      l.parent = node;
+      star.push(MeshBuilder.CreateTube("incrinatura", { path: [crack.subtract(dir), crack.add(dir)], radius: 0.008 }, this.scene));
     }
+    const l = Mesh.MergeMeshes(star, true)!;
+    l.name = "incrinatura";
+    l.material = crackMat;
+    l.parent = node;
     const dentMat = new StandardMaterial("ammaccatura", this.scene);
     dentMat.emissiveColor = new Color3(1, 0.25, 0.2);
     dentMat.disableLighting = true;

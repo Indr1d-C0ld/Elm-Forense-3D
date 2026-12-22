@@ -5,7 +5,7 @@
  *
  * Serve solo alla scena: il calcolo usa ancora le ostruzioni e le quote del banco.
  */
-import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Texture, Vector3, VertexData, type Scene } from "@babylonjs/core";
+import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Texture, Vector3, VertexData, type Scene } from "./babylon";
 import type { Vec } from "@/forense/model";
 import { OSM_PLAZA, type OsmBuilding, type P2 } from "@/forense/osmplaza";
 
@@ -340,7 +340,8 @@ export function buildCity(c: CityCtx, mats: CityMaterials, opts: { tsbdId: numbe
       vd.indices = parts[k];
       vd.applyToMesh(m);
       m.material = matOf[k];
-      c.add(m, { shadow: false, collide: true });
+      // niente collisione: chi cammina segue la quota del suolo (plaza3d.ts, followGround)
+      c.add(m, { shadow: false });
     }
   }
 

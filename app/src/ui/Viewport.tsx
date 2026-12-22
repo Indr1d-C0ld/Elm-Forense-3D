@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { PlazaScene, type CameraMode, type LensState, type SceneState } from "@/scene/plaza3d";
+import type { CameraMode, LensState, PlazaScene, Quality, SceneState } from "@/scene/plaza3d";
 import { EVENT_CAMERAS } from "@/forense/cameras";
+
+const QUALITY_KEY = "elm-forense-qualita";
 
 const MODES: { id: CameraMode; label: string; hint: string }[] = [
   { id: "orbita", label: "Orbita", hint: "Trascina per ruotare, rotella per lo zoom, destro per spostare" },
@@ -46,38 +48,62 @@ export function Viewport({
   const started = useRef(false);
   const [picking, setPicking] = useState(false);
 
+  const [load, setLoad] = useState<{ done: number; what: string }>({ done: 0.02, what: "Scarico il motore 3D" });
+  const [engineUp, setEngineUp] = useState(false);
+  const [quality, setQuality] = useState<Quality | "auto">(() => {
+    const q = localStorage.getItem(QUALITY_KEY);
+    return q === "alta" || q === "media" || q === "bassa" ? q : "auto";
+  });
+  const [level, setLevel] = useState<Quality>("alta");
+
+  // Il motore 3D sta in un file a parte: la pagina si apre subito e lo scarica in sottofondo.
   useEffect(() => {
-    if (!canvas.current || !overlay.current) return;
-    let s: PlazaScene;
-    try {
-      s = new PlazaScene(canvas.current, overlay.current);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    scene.current = s;
-    started.current = false;
-    s.onModeChange = (m) => {
-      setMode(m);
-      setLens(s.getLens());
-    };
-    const ro = new ResizeObserver(() => s.resize());
-    ro.observe(canvas.current);
-    (window as unknown as { __plaza?: PlazaScene }).__plaza = s;
+    let dead = false;
+    let s: PlazaScene | null = null;
+    let ro: ResizeObserver | null = null;
+    void import("@/scene/plaza3d")
+      .then(({ PlazaScene: Scene }) => {
+        if (dead || !canvas.current || !overlay.current) return;
+        const sc = new Scene(canvas.current, overlay.current);
+        s = sc;
+        scene.current = sc;
+        started.current = false;
+        sc.onProgress = (done, what) => setLoad({ done, what });
+        sc.onQualityChange = setLevel;
+        sc.onModeChange = (m) => {
+          setMode(m);
+          setLens(sc.getLens());
+        };
+        ro = new ResizeObserver(() => sc.resize());
+        ro.observe(canvas.current);
+        (window as unknown as { __plaza?: PlazaScene }).__plaza = sc;
+        setEngineUp(true);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     return () => {
-      ro.disconnect();
-      s.dispose();
+      dead = true;
+      ro?.disconnect();
+      s?.dispose();
       scene.current = null;
+      setEngineUp(false);
     };
   }, []);
 
   useEffect(() => {
+    if (!engineUp) return;
+    scene.current?.setQuality(quality);
+    if (quality === "auto") localStorage.removeItem(QUALITY_KEY);
+    else localStorage.setItem(QUALITY_KEY, quality);
+  }, [quality, engineUp]);
+
+  useEffect(() => {
+    if (!engineUp) return;
     scene.current?.setState(state);
     if (!started.current && scene.current) {
       started.current = true;
       scene.current.setMode(initialMode ?? "orbita");
     }
-  }, [state, initialMode]);
+  }, [state, initialMode, engineUp]);
 
   useEffect(() => {
     scene.current?.setLens(lens);
@@ -139,6 +165,17 @@ export function Viewport({
           Z{state.frame.toFixed(2)} · {((state.frame - 313) / state.env.fps).toFixed(2)} s da Z313 · {lens.focalMm} mm
         </div>
         <div className="pointer-events-none absolute bottom-2 left-2 max-w-[80%] bg-black/55 px-2 py-1 text-xs text-white/85">{hint}</div>
+        {!error && load.done < 1 && (
+          <div className="absolute inset-0 grid place-items-center bg-[#1b1914] p-6 text-center text-sm text-white" role="status">
+            <div className="w-full max-w-72">
+              <p className="font-serif text-lg">Dealey Plaza</p>
+              <div className="mt-3 h-1 w-full bg-white/20">
+                <div className="h-full bg-[#e0b04f] transition-[width] duration-300" style={{ width: `${Math.round(load.done * 100)}%` }} />
+              </div>
+              <p className="mt-2 text-white/75">{load.what}…</p>
+            </div>
+          </div>
+        )}
         {error && (
           <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center text-sm text-white">
             WebGL non disponibile: {error}
@@ -200,6 +237,15 @@ export function Viewport({
           >
             {shot ?? "Salva fotogramma"}
           </button>
+          <label className="flex min-h-9 items-center gap-2">
+            <span className="text-mute">Grafica</span>
+            <select className="border-rule bg-sheet min-h-9 border px-2" value={quality} onChange={(e) => setQuality(e.target.value as Quality | "auto")}>
+              <option value="auto">Automatica ({level})</option>
+              <option value="alta">Alta</option>
+              <option value="media">Media</option>
+              <option value="bassa">Bassa</option>
+            </select>
+          </label>
         </div>
       </div>
     </div>

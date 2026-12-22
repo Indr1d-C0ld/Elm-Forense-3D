@@ -1,5 +1,5 @@
 import { EVENT_FRAMES } from "./forense/route";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SurveyMap, SurveySection } from "@/ui/survey";
 import { Viewport } from "@/ui/Viewport";
 import { RatingPanel } from "@/ui/RatingPanel";
@@ -10,7 +10,7 @@ import { backProject } from "@/forense/analysis";
 import { WitnessPanel, type ShotRef } from "@/ui/WitnessPanel";
 import { ExplorePanel } from "@/ui/ExplorePanel";
 import type { ExploreResult } from "@/forense/explore";
-import { terrainZ } from "@/scene/plaza3d";
+import { terrainZ } from "@/forense/terrain";
 import type { SceneState } from "@/scene/plaza3d";
 import {
   ANCHORS,
@@ -36,6 +36,10 @@ import {
   segmentAt,
   station,
 } from "@/forense/model";
+
+const RatingTab = memo(RatingPanel);
+const WitnessTab = memo(WitnessPanel);
+const ExploreTab = memo(ExplorePanel);
 
 /** Momenti dell'evento sulla barra del tempo (fotogrammi del filmato Zapruder; fuori dal filmato sono stime). */
 const EVENT_MARKS = [
@@ -205,9 +209,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
-    localStorage.setItem(STORE, JSON.stringify({ env, a: thesisA, b: thesisB, frame }));
-  }, [ready, env, thesisA, thesisB, frame]);
+    // si salva quando ci si ferma: in riproduzione il fotogramma cambia 60 volte al secondo
+    if (!ready || playing) return;
+    const t = window.setTimeout(() => localStorage.setItem(STORE, JSON.stringify({ env, a: thesisA, b: thesisB, frame })), 400);
+    return () => window.clearTimeout(t);
+  }, [ready, playing, env, thesisA, thesisB, frame]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -279,7 +285,24 @@ export function App() {
   const tRel = (frame - 313) / env.fps;
   const bodyAvg = (plaza.predictedDeg210 + PUBLISHED.deg225) / 2 - ANCHORS.gradeDeg;
 
-  const patchEnv = (partial: Partial<Environment>) => setEnv((prev) => ({ ...prev, ...partial }));
+  // Funzioni stabili: i pannelli sono memorizzati e in riproduzione non si ridisegnano.
+  const patchEnv = useCallback((partial: Partial<Environment>) => setEnv((prev) => ({ ...prev, ...partial })), []);
+  const showFragments = useCallback(
+    (sideX: "a" | "b", runs: { frame: number; run: FragmentRun }[]) => setFragViz((prev) => [...prev.filter((x) => x.side !== sideX), ...runs.map((r) => ({ side: sideX, ...r }))]),
+    [],
+  );
+  const applyPosition = useCallback((sideX: "a" | "b", id: string, pos: { s: number; y: number; z: number }) => {
+    const set = sideX === "a" ? setThesisA : setThesisB;
+    set((prev) => ({ ...prev, shots: prev.shots.map((x) => (x.id === id ? { ...x, shooter: "libero", libero: { s: Math.round(pos.s * 10) / 10, y: Math.round(pos.y * 10) / 10, z: Math.round(pos.z * 10) / 10 } } : x)) }));
+  }, []);
+  const theses = useMemo(
+    () => [
+      { side: "a" as const, thesis: thesisA },
+      { side: "b" as const, thesis: thesisB },
+    ],
+    [thesisA, thesisB],
+  );
+  const acRef = useMemo(() => (acShot ? { side: acShot.side, id: acShot.shot.id } : null), [acShot]);
 
   const patchShot = (id: string, partial: Partial<ShotInput>) => {
     setActive((prev) => ({
@@ -307,7 +330,7 @@ export function App() {
       `Sottopasso: da Z161 ${n(PUBLISHED.station161 + PUBLISHED.over161, 1)} ft da C, da Z313 ${n(PUBLISHED.s313 + PUBLISHED.over313, 1)} ft.`,
       `Z210: modello ${formatDeg(plaza.predictedDeg210)}, rilievo ${formatDeg(PUBLISHED.deg210)}.`,
       `Angolo sul busto, media 210–225 meno la pendenza: ${formatDeg(bodyAvg)} (Commissione ${formatDeg(PUBLISHED.bodyDeg)}).`,
-      "Il proiettile è un punto. Nessuna ferita è simulata.",
+      "I corpi sono volumi semplici: entrate, uscite, velocità ed energia, non ferite.",
     ].join("\n");
     void navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
@@ -358,10 +381,10 @@ export function App() {
               {label}
             </button>
           ))}
-          <label className="ml-auto flex items-center gap-2 text-sm">
+          <label className="ml-auto flex max-w-full min-w-0 items-center gap-2 text-sm">
             <span className="text-mute">Colpo attivo</span>
             <select
-              className="border-rule bg-sheet min-h-9 border px-2"
+              className="border-rule bg-sheet min-h-9 min-w-0 flex-1 border px-2"
               value={`${side}:${shotId}`}
               onChange={(e) => {
                 const [sd, id] = e.target.value.split(":") as ["a" | "b", string];
@@ -469,7 +492,7 @@ export function App() {
         </div>
       </section>
 
-      <nav className="border-rule flex gap-1 border-b">
+      <nav className="border-rule flex gap-1 overflow-x-auto border-b">
         {(
           [
             ["valutazione", "Valutazione e confronto"],
@@ -481,7 +504,7 @@ export function App() {
           <button
             key={id}
             type="button"
-            className={`-mb-px min-h-11 border px-4 text-sm ${tab === id ? "border-rule border-b-paper bg-paper font-medium" : "text-mute border-transparent"}`}
+            className={`-mb-px min-h-11 shrink-0 border px-4 text-sm ${tab === id ? "border-rule border-b-paper bg-paper font-medium" : "text-mute border-transparent"}`}
             onClick={() => setTab(id)}
           >
             {label}
@@ -490,20 +513,20 @@ export function App() {
       </nav>
 
       {tab === "valutazione" && (
-        <RatingPanel env={env} plaza={plaza} thesisA={thesisA} thesisB={thesisB} resultA={resultA} resultB={resultB} bodiesA={bodiesA} bodiesB={bodiesB} terminal={terminal}
+        <RatingTab env={env} plaza={plaza} thesisA={thesisA} thesisB={thesisB} resultA={resultA} resultB={resultB} bodiesA={bodiesA} bodiesB={bodiesB} terminal={terminal}
           setTerminal={setTerminal}
           onLine={setGapLine}
           setEnv={patchEnv}
-          onFragments={(side, runs) => setFragViz((prev) => [...prev.filter((x) => x.side !== side), ...runs.map((r) => ({ side, ...r }))])}
+          onFragments={showFragments}
         />
       )}
 
       {tab === "testimoni" && (
-        <WitnessPanel
+        <WitnessTab
           env={env}
           plaza={plaza}
           shots={acShots}
-          sel={acShot ? { side: acShot.side, id: acShot.shot.id } : null}
+          sel={acRef}
           setSel={setAcSel}
           witnessList={witnessList}
           selectedWitness={selectedWitness}
@@ -515,18 +538,12 @@ export function App() {
       )}
 
       {tab === "postazioni" && (
-        <ExplorePanel
+        <ExploreTab
           env={env}
           tp={terminal}
-          theses={[
-            { side: "a", thesis: thesisA },
-            { side: "b", thesis: thesisB },
-          ]}
+          theses={theses}
           onResult={setExploreMap}
-          onApply={(sideX, id, pos) => {
-            const set = sideX === "a" ? setThesisA : setThesisB;
-            set((prev) => ({ ...prev, shots: prev.shots.map((x) => (x.id === id ? { ...x, shooter: "libero", libero: { s: Math.round(pos.s * 10) / 10, y: Math.round(pos.y * 10) / 10, z: Math.round(pos.z * 10) / 10 } } : x)) }));
-          }}
+          onApply={applyPosition}
         />
       )}
 
@@ -565,7 +582,7 @@ export function App() {
             />
             <figcaption className="text-mute px-3 py-2 text-sm">
               Pianta. Nord verso il knoll. Ottone = tesi A, tratteggio = tesi B. Il pallino ossido è il capo. Il
-              rettangolo ottone a est è Dal-Tex, schema. «Main» è un orecchio schematico, non Tague.
+              contorno ottone a est è il Dal-Tex (OpenStreetMap), con la postazione schematica. «Main» è un orecchio schematico, non Tague.
             </figcaption>
           </figure>
           <figure className="border-rule bg-sheet min-w-0 border">
@@ -857,9 +874,9 @@ export function App() {
               Alle 12 a Love Field: 63 °F, vento da ovest-sud-ovest a 15 mph. All'una: 67 °F, da ovest-nord-ovest
               a 20 mph. 65 °F e 16 mph da 250° sono un'interpolazione, non una misura in piazza. La soglia di 2,3 s
               è il minimo dichiarato dalla Commissione per due colpi mirati, non un tempo meccanico dell'otturatore.
-              Gli scostamenti dei sedili sono uno schema, non le misure dell'autopsia. Dal-Tex è un punto a est di
-              Houston, quota da secondo piano, non il rilievo FBI. L'orecchio «Main» sta a sud di Elm, verso il
-              sottopasso: Tague era fra Main e Commerce, e questa coordinata non è la sua.
+              La posizione nei sedili segue le misure di Kelley e dell'HSCA dove ci sono, il resto è uno schema. Il
+              Dal-Tex è l'edificio vero (OpenStreetMap); la finestra di sparo è uno schema. L'orecchio «Main» sta a sud
+              di Elm, verso il sottopasso: Tague era fra Main e Commerce, e questa coordinata non è la sua.
             </p>
           </details>
         </div>

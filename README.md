@@ -15,6 +15,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 - **Piazza reale**: edifici del 1963, strade, prati, pergole, vasche, staccionata e Triple Underpass da OpenStreetMap, con texture fotografiche CC0 di Poly Haven. Le stesse sagome danno le ostruzioni del calcolo e le facciate degli echi; staccionata (punto acustico dell'HSCA), cordolo di Tague e postazione Dal-Tex stanno sulla piazza vera.
 - **L'evento intero**: la barra del tempo segue il corteo da Main, lungo Houston e su Elm fino al sottopasso, tarata sugli istanti dei filmati (svolta su Houston ~31 s e su Elm ~17,7 s prima del colpo al capo).
 - **Filmati e foto come camere**: Nix, Muchmore, Bronson, Hughes, Dorman, Tina Towner, Altgens, Moorman, Willis, Betzner e Croft, ciascuno nella sua posizione, con la focale del suo obiettivo e gli istanti sincronizzati con il filmato Zapruder. Ogni camera dichiara se la posizione è documentata, ricavata da un ricercatore o stimata, e cita la fonte. Le immagini originali non sono incluse: si vede la ricostruzione da quel punto.
+- **Leggera e adattabile**: si apre subito e scarica il motore 3D in sottofondo, disegna solo quando qualcosa cambia, ha tre livelli di grafica con scelta automatica e funziona anche sul telefono.
 - **Modelli costruiti in Blender** da script Python (`app/blender/`), senza modelli di terzi: l'auto presidenziale SS-100-X sulle misure del banco, l'auto di scorta, le moto della polizia, il pubblico, gli agenti, gli occupanti vestiti sopra i volumi del calcolo, i fotografi in posa, gli alberi, i lampioni e i dettagli di facciata del deposito e del Dal-Tex.
 - **Balistica sui corpi**: volumi anatomici per ogni occupante dell'auto, tratti attraversati, perdita di velocità, imbardata, deformazione sull'osso, primo corpo colpito. Segue il colpo al dorso attraverso Presidente e Governatore fino a polso e coscia.
 - **Colpo alla testa**: postura della testa, ingresso e uscita anatomici, rosa dei frammenti, effetti su parabrezza e cornice cromata, rimbalzi, confronto con il segno misurato da Frazier e con i frammenti trovati sul sedile anteriore.
@@ -28,7 +29,7 @@ Il banco non dichiara un colpevole. Mette due tesi (o qualunque postazione tu sc
 | | |
 |---|---|
 | ![La vista ricostruita dalla posizione di Altgens a Z255](app/docs/camera-altgens.png) | ![Pubblico, moto e auto di scorta dal piedistallo di Zapruder](app/docs/pubblico-zapruder.png) |
-| ![La piazza da OpenStreetMap](app/docs/piazza-osm.png) | ![Gli occupanti vestiti, da dietro l'auto](app/docs/occupanti-dietro.png) |
+| ![La piazza da OpenStreetMap](app/docs/piazza-osm.png) | ![L'auto presidenziale nella scena](app/docs/ss100x-scena.png) |
 | ![Balistica sui corpi](app/docs/balistica-terminale.png) | ![Frammenti](app/docs/frammenti.png) |
 | ![Postura della testa](app/docs/testa-postura.png) | ![Esplorazione delle postazioni](app/docs/esplora-postazioni.png) |
 | ![Mappa acustica](app/docs/mappa-acustica.png) | ![Inquadrature](app/docs/inquadrature-realismo.png) |
@@ -49,7 +50,8 @@ Serve Node.js 22.18 o successivo (`selfcheck` esegue direttamente i sorgenti Typ
 cd app
 npm install
 npm run dev        # http://127.0.0.1:5317
-npm run selfcheck  # controlli numerici da riga di comando
+npm test           # controlli con asserzioni: rilievo, indici, piazza, modelli 3D
+npm run selfcheck  # stampa il dettaglio dei numeri del modello
 npm run build      # build statica in app/dist/
 ```
 
@@ -63,6 +65,7 @@ I link si possono condividere: `?cam=finestra&frame=313`, `?cam=auto&frame=313&f
 | `app/src/scene/` | scena Babylon.js: piazza OSM, auto, persone, sole, camere, caricamento dei modelli |
 | `app/blender/` | script Blender (eseguiti senza interfaccia) che costruiscono auto, persone, veicoli, alberi e dettagli |
 | `app/public/models/`, `app/public/tex/` | modelli esportati dagli script Blender; texture CC0 di Poly Haven |
+| `app/test/` | controlli automatici (`npm test`), eseguiti anche prima di ogni pubblicazione |
 | `app/scripts/` | controlli numerici, screenshot, generatore della piazza da OpenStreetMap |
 | `app/src/ui/` | pannelli React: valutazione, banco, testimoni, postazioni |
 | `app/docs/` | immagini |

@@ -7,7 +7,7 @@ Uso (headless):  blender -b -P app/blender/persone.py -- app/public/models/perso
 Figure generiche: nessuna persona reale è ritratta. Corpi da uno scheletro con il modificatore Skin più
 suddivisione; abiti, pelle, capelli e scarpe sono parti separate perché la scena varia i colori per istanza.
 Unità piedi. Blender: x avanti, y sinistra, z su; ogni asset ha l'origine indicata qui sotto.
-- in piedi (uomo, donna, cappello): piedi a terra in z = 0, rivolti verso +x, alti ~5,8 ft;
+- agente in piedi (dettaglio pieno) e in piedi (uomo, donna, cappello: versioni leggere per il pubblico): piedi a terra in z = 0, rivolti verso +x, alti ~5,8 ft;
 - capo (uomo, donna): centro della sfera del capo del calcolo (raggio 0,31 ft), viso verso +x, alto +z;
 - gamba seduta: ginocchio nell'origine, tibia verso il basso fino al pianale (1,45 ft), punta verso +x;
 - mano: polso nell'origine, dita verso +x.
@@ -242,9 +242,21 @@ def standing(asset, kind, pose=None):
         finish(cylinder(f"{asset}:nastro", (0.02, 0, 5.57), 0.305, 0.3, 0.06, 32), asset, "scarpe", subsurf=0, smooth_angle=50)
 
 
-standing("in piedi uomo", "uomo")
-standing("in piedi donna", "donna")
-standing("in piedi cappello", "cappello")
+def lighten(asset, ratio):
+    """Alleggerisce le parti di un asset: il pubblico conta centinaia di figure, viste quasi sempre da lontano."""
+    for o in [x for x in bpy.context.scene.objects if x.get("asset") == asset and len(x.data.polygons) > 60]:
+        bpy.context.view_layer.objects.active = o
+        for x in bpy.context.view_layer.objects:
+            x.select_set(x == o)
+        m = o.modifiers.new("leggero", "DECIMATE")
+        m.ratio = ratio
+        bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+standing("agente in piedi", "uomo")
+for asset, kind in (("in piedi uomo", "uomo"), ("in piedi donna", "donna"), ("in piedi cappello", "cappello")):
+    standing(asset, kind)
+    lighten(asset, 0.2)
 standing("fotografo cinepresa", "uomo", "cinepresa")
 standing("fotografa cinepresa", "donna", "cinepresa")
 standing("fotografo macchina", "uomo", "macchina")
